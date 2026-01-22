@@ -1,4 +1,4 @@
 <?php
 declare(strict_types=1);
 
-return true;
+return false;

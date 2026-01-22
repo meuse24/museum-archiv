@@ -52,45 +52,46 @@ final class WebDavStorage implements MuseumStorage
         $lastStatus = 0;
         $lastError = '';
 
-        for ($attempt = 0; $attempt < $attempts; $attempt++) {
-            if ($attempt > 0) {
-                $this->sleepBeforeRetry();
-                rewind($handle);
+        try {
+            for ($attempt = 0; $attempt < $attempts; $attempt++) {
+                if ($attempt > 0) {
+                    $this->sleepBeforeRetry();
+                    rewind($handle);
+                }
+
+                $ch = $this->initCurl($url);
+                curl_setopt($ch, CURLOPT_UPLOAD, true);
+                curl_setopt($ch, CURLOPT_INFILE, $handle);
+                if ($size !== false) {
+                    curl_setopt($ch, CURLOPT_INFILESIZE, (int) $size);
+                }
+                if ($contentType !== null && $contentType !== '') {
+                    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: ' . $contentType]);
+                }
+
+                $result = curl_exec($ch);
+                $ok = $result !== false;
+                $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $error = $ok ? '' : curl_error($ch);
+                curl_close($ch);
+
+                $lastStatus = $status;
+                $lastError = $error;
+
+                if ($ok && $status >= 200 && $status < 300) {
+                    return;
+                }
+
+                if (!$this->shouldRetry($status, $error) || $attempt === $attempts - 1) {
+                    break;
+                }
             }
 
-            $ch = $this->initCurl($url);
-            curl_setopt($ch, CURLOPT_UPLOAD, true);
-            curl_setopt($ch, CURLOPT_INFILE, $handle);
-            if ($size !== false) {
-                curl_setopt($ch, CURLOPT_INFILESIZE, (int) $size);
-            }
-            if ($contentType !== null && $contentType !== '') {
-                curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: ' . $contentType]);
-            }
-
-            $result = curl_exec($ch);
-            $ok = $result !== false;
-            $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $error = $ok ? '' : curl_error($ch);
-            curl_close($ch);
-
-            $lastStatus = $status;
-            $lastError = $error;
-
-            if ($ok && $status >= 200 && $status < 300) {
-                fclose($handle);
-                return;
-            }
-
-            if (!$this->shouldRetry($status, $error) || $attempt === $attempts - 1) {
-                break;
-            }
+            $message = $lastError !== '' ? $lastError : ('webdav_put_failed_' . $lastStatus);
+            throw new RuntimeException($message);
+        } finally {
+            fclose($handle);
         }
-
-        fclose($handle);
-
-        $message = $lastError !== '' ? $lastError : ('webdav_put_failed_' . $lastStatus);
-        throw new RuntimeException($message);
     }
 
     public function delete(string $relativePath): void
@@ -346,13 +347,21 @@ final class WebDavStorage implements MuseumStorage
 
     private function normalizePath(string $relativePath): string
     {
-        $normalized = ltrim(str_replace('\\', '/', $relativePath), '/');
+        $decoded = rawurldecode($relativePath);
+        if (str_contains($decoded, "\0")) {
+            throw new RuntimeException('webdav_invalid_path');
+        }
+
+        $normalized = ltrim(str_replace('\\', '/', $decoded), '/');
         if ($normalized === '' || str_contains($normalized, '..')) {
             throw new RuntimeException('webdav_invalid_path');
         }
         return $normalized;
     }
 
+    /**
+     * @return CurlHandle|resource
+     */
     private function initCurl(string $url)
     {
         $ch = curl_init($url);
