@@ -151,6 +151,20 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
 
     if (!res.ok) {
       const message = isJson && payload && typeof payload === 'object' && 'error' in payload ? String(payload.error) : res.statusText;
+      if (payload && typeof payload === 'object') {
+        const debugPayload = payload as Record<string, unknown>;
+        const detail = debugPayload.detail;
+        const exception = debugPayload.exception;
+        if (detail || exception) {
+          console.error('API error detail', {
+            path,
+            status: res.status,
+            message,
+            detail,
+            exception,
+          });
+        }
+      }
       throw new ApiError(message || 'api_error', res.status, payload);
     }
 

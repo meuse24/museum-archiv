@@ -19,6 +19,18 @@ function museum_media_is_valid_path(int $exponatId, string $relativePath): bool
     return str_starts_with($normalized, 'exponate/' . $exponatId . '/');
 }
 
+function museum_storage_debug_payload(Throwable $e): array
+{
+    $debug = getenv('MUSEUM_DEBUG');
+    if ($debug === '1') {
+        return [
+            'detail' => $e->getMessage(),
+            'exception' => $e::class,
+        ];
+    }
+    return [];
+}
+
 function museum_exponat_media_list(PDO $pdo, int $exponatId): void
 {
     $stmt = $pdo->prepare(
@@ -143,7 +155,19 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
 
     $mimeType = null;
     $size = null;
-    $storage = museum_storage($projectRoot);
+    try {
+        $storage = museum_storage($projectRoot);
+    } catch (Throwable $e) {
+        $payload = museum_storage_debug_payload($e);
+        if (function_exists('museum_log_event')) {
+            museum_log_event('error', 'media_storage_unavailable', [
+                'exponat_id' => $exponatId,
+                'message' => $e->getMessage(),
+                'exception' => $e::class,
+            ]);
+        }
+        museum_send_error('upload_storage_unavailable', 500, $payload);
+    }
 
     if ($isImage) {
         if (!extension_loaded('gd')) {
@@ -277,7 +301,16 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
             $storage->putFile($relativePath, $tempPath, $mimeType);
         } catch (Throwable $e) {
             @unlink($tempPath);
-            museum_send_error('upload_storage_failed', 500);
+            $payload = museum_storage_debug_payload($e);
+            if (function_exists('museum_log_event')) {
+                museum_log_event('error', 'media_storage_failed', [
+                    'exponat_id' => $exponatId,
+                    'path' => $relativePath,
+                    'message' => $e->getMessage(),
+                    'exception' => $e::class,
+                ]);
+            }
+            museum_send_error('upload_storage_failed', 500, $payload);
         }
 
         @unlink($tempPath);
@@ -294,7 +327,16 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
         try {
             $storage->putFile($relativePath, $tmpName, $mimeType);
         } catch (Throwable $e) {
-            museum_send_error('upload_storage_failed', 500);
+            $payload = museum_storage_debug_payload($e);
+            if (function_exists('museum_log_event')) {
+                museum_log_event('error', 'media_storage_failed', [
+                    'exponat_id' => $exponatId,
+                    'path' => $relativePath,
+                    'message' => $e->getMessage(),
+                    'exception' => $e::class,
+                ]);
+            }
+            museum_send_error('upload_storage_failed', 500, $payload);
         }
     }
 
@@ -617,7 +659,14 @@ function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, strin
             $storage = museum_storage($projectRoot);
             $storage->delete($relativePath);
         } catch (Throwable $cleanupError) {
-            // ignore cleanup errors
+            if (function_exists('museum_log_event')) {
+                museum_log_event('warn', 'media_storage_cleanup_failed', [
+                    'exponat_id' => $exponatId,
+                    'path' => $relativePath,
+                    'message' => $cleanupError->getMessage(),
+                    'exception' => $cleanupError::class,
+                ]);
+            }
         }
     }
 
@@ -679,13 +728,35 @@ function museum_exponat_media_file(PDO $pdo, int $exponatId, int $mediaId, strin
         museum_send_error('not_found', 404);
     }
 
-    $storage = museum_storage($projectRoot);
+    try {
+        $storage = museum_storage($projectRoot);
+    } catch (Throwable $e) {
+        $payload = museum_storage_debug_payload($e);
+        if (function_exists('museum_log_event')) {
+            museum_log_event('error', 'media_storage_unavailable', [
+                'exponat_id' => $exponatId,
+                'path' => $relativePath,
+                'message' => $e->getMessage(),
+                'exception' => $e::class,
+            ]);
+        }
+        museum_send_error('upload_storage_unavailable', 500, $payload);
+    }
     try {
         if (!$storage->exists($relativePath)) {
             museum_send_error('not_found', 404);
         }
     } catch (Throwable $e) {
-        museum_send_error('upload_storage_unavailable', 500);
+        $payload = museum_storage_debug_payload($e);
+        if (function_exists('museum_log_event')) {
+            museum_log_event('error', 'media_storage_unavailable', [
+                'exponat_id' => $exponatId,
+                'path' => $relativePath,
+                'message' => $e->getMessage(),
+                'exception' => $e::class,
+            ]);
+        }
+        museum_send_error('upload_storage_unavailable', 500, $payload);
     }
 
     $mimeType = (string) ($media['mime_typ'] ?? '');
@@ -706,7 +777,16 @@ function museum_exponat_media_file(PDO $pdo, int $exponatId, int $mediaId, strin
     try {
         $ok = $storage->stream($relativePath);
     } catch (Throwable $e) {
-        museum_send_error('upload_storage_failed', 500);
+        $payload = museum_storage_debug_payload($e);
+        if (function_exists('museum_log_event')) {
+            museum_log_event('error', 'media_stream_failed', [
+                'exponat_id' => $exponatId,
+                'path' => $relativePath,
+                'message' => $e->getMessage(),
+                'exception' => $e::class,
+            ]);
+        }
+        museum_send_error('upload_storage_failed', 500, $payload);
     }
 
     if (!$ok) {
