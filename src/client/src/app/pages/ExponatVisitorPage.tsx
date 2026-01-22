@@ -15,7 +15,8 @@ import { useSpeechSynthesis } from './exponatVisitor/useSpeechSynthesis';
 import { VisitorContent } from './exponatVisitor/VisitorContent';
 import { VisitorHeader } from './exponatVisitor/VisitorHeader';
 
-function mediaUrl(relativePath: string): string {
+function mediaUrl(relativePath: string, absoluteUrl?: string | null): string {
+  if (absoluteUrl) return absoluteUrl;
   if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) return relativePath;
   const cleaned = relativePath.replace(/^\/+/, '');
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -60,7 +61,7 @@ export function ExponatVisitorPage() {
     const items = mediaQuery.data ?? [];
     const titleImage =
       items.find((item) => item.ist_titelbild && item.mime_typ?.startsWith('image/') && item.dateiname) || null;
-    return titleImage ? mediaUrl(titleImage.dateiname) : null;
+    return titleImage ? mediaUrl(titleImage.dateiname, titleImage.media_url) : null;
   }, [mediaQuery.data]);
 
   const {

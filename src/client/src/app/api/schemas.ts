@@ -101,6 +101,7 @@ export const MediaSchema = z
     id: z.number(),
     exponat_id: z.number(),
     dateiname: z.string(),
+    media_url: z.string().optional(),
     titel: NullableString,
     beschreibung: NullableString,
     ist_titelbild: Boolish,

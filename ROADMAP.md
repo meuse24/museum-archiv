@@ -49,7 +49,24 @@
 
 ---
 
-### 2. Testing-Infrastruktur
+### 2. WebDAV Medien-Storage (Remote) (IN ARBEIT)
+
+**Ziel:** Medien in Remote via WebDAV speichern, lokal bleibt `uploads/`. Zugriff in der App ueber API-Proxy.
+
+**Aufgaben:**
+- [ ] Storage-Abstraktion (local/webdav) + `config/webdav.remote.php` in `dist`
+- [ ] Upload-Flow: Resize -> Tempfile -> WebDAV PUT; max. 2048px (optional hoeher), Image-Byte-Limit nur fuer Bilder
+- [ ] API-Proxy: `GET /api/v1/exponate/{id}/media/{media_id}/file` + `media_url` in Responses
+- [ ] Delete/Backup: WebDAV-Delete; Admin-Backup DB-only (Cloud-Backup manuell)
+- [ ] Frontend/Print: `media_url` bevorzugen
+- [ ] Doku-Update (api-contract, environment, deployment, edge-cases)
+- [ ] Git-Workflow: feature-Branch, Commits pro Phase, Merge nach Tests
+
+**Zeitrahmen:** Q1 2026
+
+---
+
+### 3. Testing-Infrastruktur
 
 **Ziel:** Automatisierte Tests für Frontend und kritische API-Endpunkte
 
@@ -71,7 +88,7 @@
 
 ---
 
-### 3. Monitoring & Error Tracking
+### 4. Monitoring & Error Tracking
 
 **Ziel:** Produktionsfehler frühzeitig erkennen
 
@@ -85,7 +102,7 @@
 
 ---
 
-### 4. Accessibility-Audit
+### 5. Accessibility-Audit
 
 **Ziel:** WCAG 2.1 AA-Compliance sicherstellen
 

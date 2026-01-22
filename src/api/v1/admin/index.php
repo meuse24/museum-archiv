@@ -6,6 +6,7 @@ require __DIR__ . '/../../src/http.php';
 require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/backup.php';
+require __DIR__ . '/../../src/storage.php';
 
 museum_apply_cors([], ['GET', 'OPTIONS']);
 museum_apply_rate_limit('admin');
@@ -19,6 +20,11 @@ try {
 
     if ($pathInfo === 'full-backup') {
         // Vollbackup: SQL + Medien als ZIP
+        $projectRoot = dirname(__DIR__, 3);
+        if (basename($projectRoot) === 'src') {
+            $projectRoot = dirname($projectRoot);
+        }
+
         $uploadsPath = realpath(__DIR__ . '/../../../../uploads');
         if ($uploadsPath === false) {
             $uploadsPath = __DIR__ . '/../../../../uploads';
@@ -29,7 +35,8 @@ try {
             'role' => $actor['role'],
         ]);
 
-        $backup = museum_backup_create_full($pdo, $uploadsPath);
+        $includeUploads = museum_storage_profile($projectRoot) !== 'remote';
+        $backup = museum_backup_create_full($pdo, $uploadsPath, $includeUploads);
 
         museum_log_event('info', 'full_backup_completed', [
             'actor_id' => $actor['id'],

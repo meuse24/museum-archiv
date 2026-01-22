@@ -11,7 +11,7 @@ cd /var/www/museum-archiv/src/client
 npm run build
 ```
 
-**Ergebnis:** `/var/www/museum-archiv/dist` ist FTP-ready (Frontend + API + Lib + Config + Uploads).
+**Ergebnis:** `/var/www/museum-archiv/dist` ist FTP-ready (Frontend + API + Lib + Config + Uploads, inkl. `webdav.remote.php`).
 
 ---
 
@@ -27,7 +27,7 @@ public_html/archiv/    (= dist/)
 ├── api/
 ├── lib/
 ├── config/
-└── uploads/
+└── uploads/ (nur local genutzt)
 ```
 
 **FTP-Zugangsdaten:** Siehe `src/docs/development/ENVIRONMENT.md`.
@@ -42,6 +42,9 @@ public_html/archiv/    (= dist/)
 **DB-Credentials:**
 - `config/db.remote.php` enthaelt die Provider-Zugangsdaten.
 
+**WebDAV-Credentials:**
+- `config/webdav.remote.php` enthaelt die WebDAV-Zugangsdaten (remote).
+
 ---
 
 ## 4) Funktionstest (nach Upload)
@@ -55,6 +58,9 @@ public_html/archiv/    (= dist/)
 
 3. **Login:**  
    Test-Login mit Admin-Benutzer (siehe ENVIRONMENT.md).
+
+**Backup-Hinweis (remote):**
+- `GET /api/v1/admin/full-backup` liefert DB-only; Cloud-Backup der Medien erfolgt manuell.
 
 **Optionaler Kurztest (Script):**
 ```bash

@@ -33,9 +33,11 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `GET /api/v1/exponate/print` – HTML-Liste der Treffer (Filter wie GET-Liste).
 - Medien:
   - `GET /api/v1/exponate/{id}/media` – Liste Medien für Exponat.
-  - `POST /api/v1/exponate/{id}/media` – Upload (multipart/form-data: `file`, optional `titel`, `beschreibung`, `ist_titelbild`, `sortierung`). Bilder werden auf max. 1920px lange Seite und 250 KB JPEG konvertiert. Fehler: `missing_file`, `upload_failed`, `invalid_image`, `request_too_large`, `duplicate_titelbild` (409 wenn zweites Titelbild).
+    - Response enthaelt `media_url` (API-Proxy). Client sollte diese URL bevorzugen.
+  - `POST /api/v1/exponate/{id}/media` – Upload (multipart/form-data: `file`, optional `titel`, `beschreibung`, `ist_titelbild`, `sortierung`). Bilder werden auf max. 2048px lange Seite und max. 750 KB JPEG konvertiert (konfigurierbar via `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` und `MUSEUM_MAX_IMAGE_BYTES`). Fehler: `missing_file`, `upload_failed`, `invalid_image`, `request_too_large`, `duplicate_titelbild` (409 wenn zweites Titelbild).
   - `PATCH /api/v1/exponate/{id}/media/{media_id}` – Metadaten/Flags aktualisieren (Titel, Beschreibung, ist_titelbild, sortierung). 404 bei fehlend.
   - `DELETE /api/v1/exponate/{id}/media/{media_id}` – Löscht Media + Datei.
+  - `GET /api/v1/exponate/{id}/media/{media_id}/file` – Proxy-Stream der Datei (fuer WebDAV).
 - Fehlermuster: `validation_error` (400, `fields`-Map), `not_found` (404), `duplicate_inventarnummer`/`duplicate_titelbild` (409), `csrf_token_missing|invalid` (403). Mutations erfordern Login + CSRF.
 
 ### Exponat Felder (Stammdaten)
@@ -63,7 +65,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `sonstiges`: `beschreibung`
 
 ### Medien-Response-Felder
-- `id`, `exponat_id`, `dateiname`, `titel|null`, `beschreibung|null`, `ist_titelbild` (bool), `sortierung` (int), `mime_typ|null`, `dateigroesse|null`, `hochgeladen_am`.
+- `id`, `exponat_id`, `dateiname` (Storage-Key, z. B. `exponate/{id}/...`), `media_url`, `titel|null`, `beschreibung|null`, `ist_titelbild` (bool), `sortierung` (int), `mime_typ|null`, `dateigroesse|null`, `hochgeladen_am`.
 
 ### Response-/Fehler-Shapes
 - Erfolg (JSON): `GET /exponate` liefert Array oder `{ items, currentPage, pageSize, totalItems, totalPages }`; einzelne Items inklusive `detail`.
@@ -159,7 +161,8 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
   {
     "id": 2,
     "exponat_id": 1,
-    "dateiname": "uploads/exponate/1/367c848bb11f6aa014af1790b8f3d11a.txt",
+    "dateiname": "exponate/1/367c848bb11f6aa014af1790b8f3d11a.txt",
+    "media_url": "/api/v1/exponate/1/media/2/file",
     "titel": "Media 2",
     "beschreibung": null,
     "ist_titelbild": 0,
@@ -207,7 +210,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
   ```
 
 ## Admin
-- `GET /api/v1/admin/full-backup` → ZIP (SQL + Medien) Download.
+- `GET /api/v1/admin/full-backup` → ZIP (SQL + Medien) Download. In Remote-Umgebungen mit WebDAV wird nur die DB gesichert (Cloud-Backup der Medien manuell).
 - `GET /api/v1/admin/db-export` → SQL Dump Download.
 
 ## Referenzdaten
@@ -217,5 +220,5 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 ## Offene Punkte
 - Felddefinitionen Exponat-CRUD (Stammdaten + objektart-spezifische Tabellen) explizit auflisten.
 - Beispiel-Responses/Fehlershapes notieren; Zod-Schemas anlegen.
-- Upload-Limits/Dateitypen confirmen (derzeit 1920px/250KB JPEG für Bilder, keine Whitelist für Nicht-Bilder außer Extension-Check).
+- Upload-Limits/Dateitypen confirmen (default 2048px/750KB JPEG fuer Bilder, keine Whitelist fuer Nicht-Bilder ausser Extension-Check).
 - Prüfen, ob `/api/v1/` Responses exakt den Dokumenten entsprechen (Gegen-Test mit Backend).

@@ -84,6 +84,7 @@ export type Media = {
   id: number;
   exponat_id: number;
   dateiname: string;
+  media_url?: string;
   titel: string | null;
   beschreibung: string | null;
   ist_titelbild: boolean;

@@ -6,6 +6,7 @@ require __DIR__ . '/../../src/http.php';
 require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/csrf.php';
+require __DIR__ . '/../../src/storage.php';
 require __DIR__ . '/lib.php';
 require __DIR__ . '/print.php';
 require __DIR__ . '/print_list.php';
@@ -66,6 +67,10 @@ if (count($segments) === 1 && $segments[0] === 'print') {
     $route = 'media_item';
     $routeExponatId = (int) $segments[0];
     $routeMediaId = (int) $segments[2];
+} elseif (count($segments) === 4 && ctype_digit($segments[0]) && $segments[1] === 'media' && ctype_digit($segments[2]) && $segments[3] === 'file') {
+    $route = 'media_file';
+    $routeExponatId = (int) $segments[0];
+    $routeMediaId = (int) $segments[2];
 }
 
 try {
@@ -101,6 +106,13 @@ try {
         }
 
         museum_send_error('method_not_allowed', 405);
+    }
+
+    if ($route === 'media_file') {
+        if ($method !== 'GET') {
+            museum_send_error('method_not_allowed', 405);
+        }
+        museum_exponat_media_file($pdo, $routeExponatId, $routeMediaId, $projectRoot);
     }
 
     if ($route === 'media_order') {

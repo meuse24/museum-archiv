@@ -105,10 +105,11 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
  *
  * @param PDO $pdo Datenbankverbindung
  * @param string $uploadsPath Absoluter Pfad zum uploads-Ordner
+ * @param bool $includeUploads Ob Uploads im ZIP enthalten sein sollen
  * @return array{path: string, size: int, files: int} Backup-Info
  * @throws RuntimeException Bei Fehler
  */
-function museum_backup_create_full(PDO $pdo, string $uploadsPath): array
+function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeUploads = true): array
 {
     if (!class_exists('ZipArchive')) {
         throw new RuntimeException('ZipArchive extension not available');
@@ -134,16 +135,24 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath): array
         $readme .= "Erstellt: " . date('c') . "\n";
         $readme .= "Inhalt:\n";
         $readme .= "  - database.sql: Kompletter Datenbankexport\n";
-        $readme .= "  - uploads/: Alle hochgeladenen Medien-Dateien\n\n";
+        if ($includeUploads) {
+            $readme .= "  - uploads/: Alle hochgeladenen Medien-Dateien\n\n";
+        } else {
+            $readme .= "  - uploads/: NICHT enthalten (Cloud-Backup manuell)\n\n";
+        }
         $readme .= "Wiederherstellung:\n";
         $readme .= "1. ZIP entpacken\n";
         $readme .= "2. SQL importieren: mysql -u USER -p museum < database.sql\n";
-        $readme .= "3. uploads/ Ordner kopieren nach: /path/to/museum/uploads/\n";
+        if ($includeUploads) {
+            $readme .= "3. uploads/ Ordner kopieren nach: /path/to/museum/uploads/\n";
+        } else {
+            $readme .= "3. Medien aus der Cloud manuell wiederherstellen\n";
+        }
         $zip->addFromString('README.txt', $readme);
 
         // 3. Uploads-Ordner hinzufügen (falls vorhanden)
         $fileCount = 0;
-        if (is_dir($uploadsPath)) {
+        if ($includeUploads && is_dir($uploadsPath)) {
             $fileCount = museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/');
         }
 

@@ -10,28 +10,9 @@ function museum_exponat_delete(PDO $pdo, int $exponatId, string $projectRoot): v
         museum_send_error('not_found', 404);
     }
 
-    $deleteDirectory = null;
-    $deleteDirectory = static function (string $dir) use (&$deleteDirectory): void {
-        if (!is_dir($dir)) {
-            return;
-        }
-        $items = scandir($dir);
-        if (!is_array($items)) {
-            return;
-        }
-        foreach ($items as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $path = $dir . DIRECTORY_SEPARATOR . $item;
-            if (is_dir($path)) {
-                $deleteDirectory($path);
-            } else {
-                @unlink($path);
-            }
-        }
-        @rmdir($dir);
-    };
+    $stmt = $pdo->prepare('SELECT dateiname FROM exponat_media WHERE exponat_id = :exponat_id');
+    $stmt->execute(['exponat_id' => $routeExponatId]);
+    $mediaPaths = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
     $pdo->beginTransaction();
     $stmt = $pdo->prepare('DELETE FROM exponat WHERE id = :id');
@@ -40,8 +21,17 @@ function museum_exponat_delete(PDO $pdo, int $exponatId, string $projectRoot): v
 
     museum_log_event('info', 'exponat_deleted', ['id' => $routeExponatId]);
 
-    $uploadDir = $projectRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'exponate' . DIRECTORY_SEPARATOR . (string) $routeExponatId;
-    $deleteDirectory($uploadDir);
+    $storage = museum_storage($projectRoot);
+    foreach ($mediaPaths as $path) {
+        $relativePath = is_string($path) ? $path : '';
+        if ($relativePath !== '' && str_starts_with($relativePath, 'exponate/' . $routeExponatId . '/')) {
+            try {
+                $storage->delete($relativePath);
+            } catch (Throwable $cleanupError) {
+                // ignore cleanup errors
+            }
+        }
+    }
 
     http_response_code(204);
     exit;

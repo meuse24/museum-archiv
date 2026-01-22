@@ -141,6 +141,7 @@ export const MediaItem = z.object({
   id: z.number().int(),
   exponat_id: z.number().int(),
   dateiname: z.string(),
+  media_url: z.string().optional(),
   titel: z.string().nullable(),
   beschreibung: z.string().nullable(),
   ist_titelbild: z.boolean(),

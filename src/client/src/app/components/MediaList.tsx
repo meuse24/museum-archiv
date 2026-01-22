@@ -9,6 +9,7 @@ import { useMenu } from '../hooks/useMenu';
 export type MediaItem = {
   id: number;
   dateiname: string;
+  media_url?: string;
   titel: string | null;
   beschreibung: string | null;
   ist_titelbild: boolean;
@@ -32,7 +33,8 @@ type Props = {
   titleToggleId?: number | null;
 };
 
-function mediaUrl(relativePath: string): string {
+function mediaUrl(relativePath: string, absoluteUrl?: string | null): string {
+  if (absoluteUrl) return absoluteUrl;
   if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) return relativePath;
   const cleaned = relativePath.replace(/^\/+/, '');
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -189,7 +191,7 @@ export function MediaList({
                   {m.dateiname ? (
                     <Box
                       component="a"
-                      href={mediaUrl(m.dateiname)}
+                      href={mediaUrl(m.dateiname, m.media_url)}
                       target="_blank"
                       rel="noreferrer"
                       aria-label="Medium öffnen"
@@ -249,7 +251,7 @@ export function MediaList({
         {actionItem?.dateiname && (
           <MenuItem
             component="a"
-            href={mediaUrl(actionItem.dateiname)}
+            href={mediaUrl(actionItem.dateiname, actionItem.media_url)}
             target="_blank"
             rel="noreferrer"
             onClick={handleActionClose}
@@ -298,7 +300,7 @@ export function MediaList({
 
 function Thumbnail({ item }: { item: MediaItem }) {
   const isImage = Boolean(item.dateiname && item.mime_typ?.startsWith('image/'));
-  const url = isImage ? mediaUrl(item.dateiname) : '';
+  const url = isImage ? mediaUrl(item.dateiname, item.media_url) : '';
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const loaded = url !== '' && loadedUrl === url;
 

@@ -13,6 +13,8 @@
 - `MUSEUM_CORS_CREDENTIALS=1` (optional; wenn gesetzt, sendet die API `Access-Control-Allow-Credentials: true`)
 - `MUSEUM_MAX_JSON_BYTES` (z. B. `262144` für 256 KiB; `0` = aus)
 - `MUSEUM_MAX_UPLOAD_BYTES` (z. B. `10485760` für 10 MiB; `0` = aus)
+- `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` (optional; Default `2048`)
+- `MUSEUM_MAX_IMAGE_BYTES` (optional; Default `768000`)
 - `MUSEUM_LOG_FILE` (optional; Pfad zu JSONL-Logfile, z. B. `C:\xampp\htdocs\museum\logs\api.jsonl`)
 - `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; z. B. `120`, `0` = aus)
 - `MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE` (optional; z. B. `30`, `0` = aus)

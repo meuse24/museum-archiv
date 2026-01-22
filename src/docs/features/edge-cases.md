@@ -10,7 +10,7 @@ Status: initial gesammelt, muss gegen Backend/Legacy geprüft werden.
 - Druck: Print-Routen liefern HTML; prüfen, ob Auth/CSRF nötig.
 - Duplicate-Fehler: `duplicate_inventarnummer` (Exponat), `duplicate_titelbild` (Media) → 409.
 - Pagination-Varianten: Liste unterstützt `page/pageSize` oder `limit/offset`; Response-Shape ändert sich (Objekt mit Metadaten vs. Array).
-- Upload-Limits: Bilder werden auf 1920px/250KB JPEG konvertiert; Non-Image-Dateien werden ohne Konvertierung gespeichert.
+- Upload-Limits: Bilder werden auf 2048px/750KB JPEG konvertiert (Defaults, per ENV anpassbar); Non-Image-Dateien werden ohne Konvertierung gespeichert.
 - Logout: benötigt CSRF-Token; ansonsten 403 (`csrf_token_missing`/`invalid`).
 - API-Pfade: Ohne `index.php` im Pfad (z. B. `/api/v1/auth/login`) liefert Apache 404; PATH_INFO-Variante (`/api/v1/auth/index.php/login`) nutzen oder Rewrite anpassen.
 - Sammlung/Detail Exponate: PATH_INFO nötig (`/api/v1/exponate/index.php`, `/api/v1/exponate/index.php/{id}`).

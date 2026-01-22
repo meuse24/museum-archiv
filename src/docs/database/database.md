@@ -223,10 +223,10 @@ Default-Admin: `admin` / `admin` (bitte nach dem ersten Login aendern).
 ## 8. Medien-Dateisystem
 
 ```text
-/uploads/exponate/{exponat_id}/
+exponate/{exponat_id}/
 ```
 
-Dateinamen werden serverseitig vergeben (z. B. UUID/Random). In der DB wird ein relativer Pfad gespeichert.
+Dateinamen werden serverseitig vergeben (z. B. UUID/Random). In der DB wird ein Storage-Key gespeichert; lokal mapped dieser nach `uploads/`, remote nach WebDAV.
 
 ---
 

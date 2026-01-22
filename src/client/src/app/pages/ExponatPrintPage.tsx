@@ -19,7 +19,8 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-function mediaUrl(relativePath: string): string {
+function mediaUrl(relativePath: string, absoluteUrl?: string | null): string {
+  if (absoluteUrl) return absoluteUrl;
   const cleaned = relativePath.replace(/^\/+/, '');
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
   const base = `${window.location.protocol}//${window.location.host}${basePath}`;
@@ -151,7 +152,7 @@ export function ExponatPrintPage() {
         <div className="print-media-grid">
           {mediaItems.map((media) => {
             const relative = media.dateiname || '';
-            const url = relative ? mediaUrl(relative) : '';
+            const url = relative ? mediaUrl(relative, media.media_url) : '';
             const metaParts = [];
             if (media.titel) metaParts.push(`Titel: ${media.titel}`);
             if (media.beschreibung) metaParts.push(`Text: ${media.beschreibung}`);

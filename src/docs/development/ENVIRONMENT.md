@@ -25,6 +25,7 @@ Stand: 2026-01-21
 - API-Endpunkte: `/api/v1/*`
 - Starten: `cd src && php -S localhost:8000`
 - DB-Profil: `local` (siehe `src/config/db.profile.php`)
+- Medien-Speicher: `local` => `uploads/`
 
 **Datenbank (lokal)**
 - MariaDB 12.1.2 (Windows Service)
@@ -73,6 +74,10 @@ Die API liest das DB-Profil aus:
 
 Zulaessige Werte: `local` oder `remote`.
 
+**Medien-Speicher (abhaengig vom DB-Profil):**
+- `local`: Medien in `uploads/`
+- `remote`: Medien via WebDAV (API-Proxy fuer Downloads)
+
 **Umschalten (manuell):**
 Bearbeite `src/config/db.profile.php` und aendere den Return-Wert:
 - `return 'local';` fuer lokale MariaDB
@@ -81,10 +86,12 @@ Bearbeite `src/config/db.profile.php` und aendere den Return-Wert:
 **Konfig-Dateien:**
 - `config/db.local.php` (lokal)
 - `config/db.remote.php` (provider)
+- `config/webdav.remote.php` (WebDAV fuer remote)
 
 **Wichtig fuer den Upload:**
 - `db.remote.php` wird nach `/dist/config/` mitkopiert.
 - `db.local.php` wird **nicht** mitkopiert (Sicherheitsgruende).
+- `webdav.remote.php` wird nach `/dist/config/` mitkopiert.
 
 ---
 
@@ -128,7 +135,7 @@ npm run build
 - `postbuild` (via `src/scripts/build.mjs`) synchronisiert zusaetzlich:
   - `src/api/`
   - `src/lib/`
-  - `src/config/` (ohne `db.local.php`)
+  - `src/config/` (ohne `db.local.php`, inkl. `webdav.remote.php`)
   - `uploads/`
   - `.htaccess` fuer SPA-Routing
 
@@ -141,8 +148,8 @@ Der Ordner `dist` ist das vollstaendige Paket fuer den Webspace.
 Enthaelt:
 - `index.html`, `assets/` (Frontend)
 - `api/`, `lib/` (Backend)
-- `config/` (inkl. `db.remote.php`)
-- `uploads/`
+- `config/` (inkl. `db.remote.php`, `webdav.remote.php`)
+- `uploads/` (local-only Nutzung)
 - `.htaccess`
 
 Nicht enthalten:
@@ -157,6 +164,8 @@ Folgende Punkte sollten bei Aenderungen am Provider aktualisiert werden:
 - Webroot-Pfad beim Provider
 - PHP-Version beim Provider
 - SSL/HTTPS-Setup beim Provider
+- WebDAV-URL + Credentials (falls geaendert)
+- Backup-Strategie: DB-only + manuelles Cloud-Backup der Medien
 
 ---
 

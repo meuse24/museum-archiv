@@ -1,13 +1,29 @@
 <?php
 declare(strict_types=1);
 
+function museum_media_attach_url(int $exponatId, array $media): array
+{
+    $mediaId = (int) ($media['id'] ?? 0);
+    if ($mediaId > 0) {
+        $media['media_url'] = museum_media_proxy_url($exponatId, $mediaId);
+    }
+    return $media;
+}
+
+function museum_media_is_valid_path(int $exponatId, string $relativePath): bool
+{
+    return $relativePath !== '' && str_starts_with($relativePath, 'exponate/' . $exponatId . '/');
+}
+
 function museum_exponat_media_list(PDO $pdo, int $exponatId): void
 {
     $stmt = $pdo->prepare(
         'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE exponat_id = :exponat_id ORDER BY ist_titelbild DESC, sortierung ASC, hochgeladen_am DESC'
     );
     $stmt->execute(['exponat_id' => $exponatId]);
-    museum_send_json($stmt->fetchAll());
+    $rows = $stmt->fetchAll();
+    $rows = array_map(static fn (array $row) => museum_media_attach_url($exponatId, $row), $rows);
+    museum_send_json($rows);
 }
 
 function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRoot): void
@@ -33,8 +49,16 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
         museum_send_error('missing_file', 400);
     }
 
-    $maxImageLongSidePx = 1920;
-    $maxStoredBytes = 250 * 1024; // 250 KB
+    $maxImageLongSidePx = 2048;
+    $maxImageBytes = 750 * 1024; // applies to images only
+    $envMaxSide = getenv('MUSEUM_MAX_IMAGE_LONG_SIDE_PX');
+    if ($envMaxSide !== false && filter_var($envMaxSide, FILTER_VALIDATE_INT) !== false) {
+        $maxImageLongSidePx = max(256, (int) $envMaxSide);
+    }
+    $envMaxBytes = getenv('MUSEUM_MAX_IMAGE_BYTES');
+    if ($envMaxBytes !== false && filter_var($envMaxBytes, FILTER_VALIDATE_INT) !== false) {
+        $maxImageBytes = max(10240, (int) $envMaxBytes);
+    }
 
     $upload = $_FILES['file'];
     if (!is_array($upload) || !isset($upload['error'], $upload['tmp_name'], $upload['name'])) {
@@ -111,16 +135,11 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
         $storedName = bin2hex(random_bytes(16)) . ($ext === '' ? '' : '.' . $ext);
     }
 
-    $uploadDir = $projectRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'exponate' . DIRECTORY_SEPARATOR . (string) $exponatId;
-    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
-        museum_send_error('upload_storage_unavailable', 500);
-    }
-
-    $destination = $uploadDir . DIRECTORY_SEPARATOR . $storedName;
-    $relativePath = 'uploads/exponate/' . $exponatId . '/' . $storedName;
+    $relativePath = museum_media_storage_path($exponatId, $storedName);
 
     $mimeType = null;
     $size = null;
+    $storage = museum_storage($projectRoot);
 
     if ($isImage) {
         if (!extension_loaded('gd')) {
@@ -237,28 +256,41 @@ function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRo
             museum_send_error('image_too_large', 400);
         };
 
-        $writeJpegWithinLimits($source, $maxImageLongSidePx, $maxStoredBytes, $destination);
+        $tempPath = tempnam(sys_get_temp_dir(), 'museum_img_');
+        if ($tempPath === false) {
+            imagedestroy($source);
+            museum_send_error('image_processing_failed', 500);
+        }
+
+        $writeJpegWithinLimits($source, $maxImageLongSidePx, $maxImageBytes, $tempPath);
         imagedestroy($source);
 
         $mimeType = 'image/jpeg';
-        $bytes = filesize($destination);
+        $bytes = filesize($tempPath);
         $size = $bytes === false ? null : (int) $bytes;
-    } else {
-        if (!move_uploaded_file($tmpName, $destination)) {
+
+        try {
+            $storage->putFile($relativePath, $tempPath, $mimeType);
+        } catch (Throwable $e) {
+            @unlink($tempPath);
             museum_send_error('upload_storage_failed', 500);
         }
 
-        $bytes = filesize($destination);
-        $size = $bytes === false ? null : (int) $bytes;
-        if ($size !== null && $size > $maxStoredBytes) {
-            @unlink($destination);
-            museum_send_error('file_too_large', 400);
-        }
-
+        @unlink($tempPath);
+    } else {
         $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $detected = $finfo->file($destination);
+        $detected = $finfo->file($tmpName);
         if (is_string($detected) && $detected !== '') {
             $mimeType = $detected;
+        }
+
+        $bytes = filesize($tmpName);
+        $size = $bytes === false ? null : (int) $bytes;
+
+        try {
+            $storage->putFile($relativePath, $tmpName, $mimeType);
+        } catch (Throwable $e) {
+            museum_send_error('upload_storage_failed', 500);
         }
     }
 
@@ -322,12 +354,24 @@ SQL;
             'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE id = :id'
         );
         $stmt->execute(['id' => $mediaId]);
-        museum_send_json($stmt->fetch() ?: ['id' => $mediaId], 201);
+        $row = $stmt->fetch();
+        if (is_array($row)) {
+            $row = museum_media_attach_url($exponatId, $row);
+        } else {
+            $row = ['id' => $mediaId, 'media_url' => museum_media_proxy_url($exponatId, $mediaId)];
+        }
+        museum_send_json($row, 201);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        @unlink($destination);
+        try {
+            if (museum_media_is_valid_path($exponatId, $relativePath)) {
+                $storage->delete($relativePath);
+            }
+        } catch (Throwable $cleanupError) {
+            // ignore cleanup errors
+        }
         throw $e;
     }
 }
@@ -411,7 +455,9 @@ function museum_exponat_media_reorder(PDO $pdo, int $exponatId): void
         'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE exponat_id = :exponat_id ORDER BY ist_titelbild DESC, sortierung ASC, hochgeladen_am DESC'
     );
     $stmt->execute(['exponat_id' => $exponatId]);
-    museum_send_json($stmt->fetchAll());
+    $rows = $stmt->fetchAll();
+    $rows = array_map(static fn (array $row) => museum_media_attach_url($exponatId, $row), $rows);
+    museum_send_json($rows);
 }
 
 function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, string $projectRoot, string $method): void
@@ -551,14 +597,22 @@ function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, strin
             'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE id = :id'
         );
         $stmt->execute(['id' => $mediaId]);
-        museum_send_json($stmt->fetch() ?: ['id' => $mediaId]);
+        $row = $stmt->fetch();
+        if (is_array($row)) {
+            $row = museum_media_attach_url($exponatId, $row);
+        } else {
+            $row = ['id' => $mediaId, 'media_url' => museum_media_proxy_url($exponatId, $mediaId)];
+        }
+        museum_send_json($row);
     }
 
     $relativePath = (string) ($media['dateiname'] ?? '');
-    if ($relativePath !== '' && str_starts_with($relativePath, 'uploads/exponate/' . $exponatId . '/')) {
-        $absolutePath = $projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
-        if (is_file($absolutePath)) {
-            @unlink($absolutePath);
+    if (museum_media_is_valid_path($exponatId, $relativePath)) {
+        try {
+            $storage = museum_storage($projectRoot);
+            $storage->delete($relativePath);
+        } catch (Throwable $cleanupError) {
+            // ignore cleanup errors
         }
     }
 
@@ -600,5 +654,57 @@ function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, strin
     ]);
 
     http_response_code(204);
+    exit;
+}
+
+function museum_exponat_media_file(PDO $pdo, int $exponatId, int $mediaId, string $projectRoot): void
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, exponat_id, dateiname, mime_typ, dateigroesse FROM exponat_media WHERE id = :id AND exponat_id = :exponat_id'
+    );
+    $stmt->execute(['id' => $mediaId, 'exponat_id' => $exponatId]);
+    $media = $stmt->fetch();
+    if (!is_array($media)) {
+        museum_send_error('not_found', 404);
+    }
+
+    $relativePath = (string) ($media['dateiname'] ?? '');
+    if (!museum_media_is_valid_path($exponatId, $relativePath)) {
+        museum_send_error('not_found', 404);
+    }
+
+    $storage = museum_storage($projectRoot);
+    try {
+        if (!$storage->exists($relativePath)) {
+            museum_send_error('not_found', 404);
+        }
+    } catch (Throwable $e) {
+        museum_send_error('upload_storage_unavailable', 500);
+    }
+
+    $mimeType = (string) ($media['mime_typ'] ?? '');
+    if ($mimeType === '') {
+        $mimeType = 'application/octet-stream';
+    }
+
+    $size = $media['dateigroesse'] ?? null;
+    $size = filter_var($size, FILTER_VALIDATE_INT) === false ? null : (int) $size;
+
+    museum_apply_security_headers();
+    header('Content-Type: ' . $mimeType);
+    if ($size !== null && $size > 0) {
+        header('Content-Length: ' . $size);
+    }
+    header('Cache-Control: private, max-age=3600');
+
+    try {
+        $ok = $storage->stream($relativePath);
+    } catch (Throwable $e) {
+        museum_send_error('upload_storage_failed', 500);
+    }
+
+    if (!$ok) {
+        http_response_code(404);
+    }
     exit;
 }

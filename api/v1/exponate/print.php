@@ -154,8 +154,9 @@ function museum_exponat_print_response(PDO $pdo, int $exponatId): void
         foreach ($mediaRows as $media) {
             $relative = (string) ($media['dateiname'] ?? '');
             $url = '';
-            if ($relative !== '') {
-                $url = $basePath . '/' . ltrim($relative, '/');
+            $mediaId = (int) ($media['id'] ?? 0);
+            if ($mediaId > 0) {
+                $url = museum_media_proxy_url($exponatId, $mediaId);
             }
             $metaParts = [];
             if (!empty($media['titel'])) $metaParts[] = 'Titel: ' . $media['titel'];
