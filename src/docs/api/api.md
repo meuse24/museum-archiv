@@ -9,6 +9,7 @@
 
 - `MUSEUM_DB_HOST`, `MUSEUM_DB_PORT`, `MUSEUM_DB_NAME`, `MUSEUM_DB_USER`, `MUSEUM_DB_PASS`
 - `MUSEUM_DEBUG=1` (liefert Fehlermeldungsdetails in API-Errors)
+- `config/debug.php` (bool; falls gesetzt, Default fuer Debug-Ausgaben)
 - `MUSEUM_CORS_ORIGINS` (Comma-separiert, z. B. `http://localhost:8080,http://localhost` oder `*`)
 - `MUSEUM_CORS_CREDENTIALS=1` (optional; wenn gesetzt, sendet die API `Access-Control-Allow-Credentials: true`)
 - `MUSEUM_MAX_JSON_BYTES` (z. B. `262144` für 256 KiB; `0` = aus)
@@ -128,6 +129,11 @@ Fehler (alle User-Endpunkte):
 - `GET /api/v1/admin/db-export`
   - Beschreibung: SQL-Dump der aktuellen Datenbank (Schema + Daten)
   - Response: SQL-Datei (Download)
+  - Nur fuer Admins
+
+- `GET /api/v1/admin/webdav-health`
+  - Beschreibung: WebDAV-Health-Check (Status + Antwortzeit)
+  - Response: JSON mit `ok`, `status`, `duration_ms`
   - Nur fuer Admins
 
 - `GET /api/v1/admin/full-backup`

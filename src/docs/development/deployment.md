@@ -45,6 +45,9 @@ public_html/archiv/    (= dist/)
 **WebDAV-Credentials:**
 - `config/webdav.remote.php` enthaelt die WebDAV-Zugangsdaten (remote).
 
+**Debug-Flag:**
+- `config/debug.php` steuert API-Debug-Ausgaben (prod: `false`).
+
 ---
 
 ## 4) Funktionstest (nach Upload)
@@ -61,6 +64,8 @@ public_html/archiv/    (= dist/)
 
 **Backup-Hinweis (remote):**
 - `GET /api/v1/admin/full-backup` liefert DB-only; Cloud-Backup der Medien erfolgt manuell.
+**WebDAV Health-Check (admin):**
+- `GET /api/v1/admin/webdav-health` liefert Status + Antwortzeit.
 
 **Optionaler Kurztest (Script):**
 ```bash

@@ -212,6 +212,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 ## Admin
 - `GET /api/v1/admin/full-backup` → ZIP (SQL + Medien) Download. In Remote-Umgebungen mit WebDAV wird nur die DB gesichert (Cloud-Backup der Medien manuell).
 - `GET /api/v1/admin/db-export` → SQL Dump Download.
+- `GET /api/v1/admin/webdav-health` → JSON Health-Check fuer WebDAV (nur Admin).
 
 ## Referenzdaten
 - `GET /api/v1/kategorien` → Liste `[{ id, name, beschreibung }]` (Cache-Control via ETag); `POST` zum Anlegen (Login+CSRF).

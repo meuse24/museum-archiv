@@ -27,6 +27,10 @@ Stand: 2026-01-21
 - DB-Profil: `local` (siehe `src/config/db.profile.php`)
 - Medien-Speicher: `local` => `uploads/`
 
+**Debug-Modus:**
+- Standard: `config/debug.php` (true/false)
+- Optional: Umgebungsvariable `MUSEUM_DEBUG` ueberschreibt die Datei
+
 **Datenbank (lokal)**
 - MariaDB 12.1.2 (Windows Service)
 - Host: `localhost`
@@ -87,11 +91,13 @@ Bearbeite `src/config/db.profile.php` und aendere den Return-Wert:
 - `config/db.local.php` (lokal)
 - `config/db.remote.php` (provider)
 - `config/webdav.remote.php` (WebDAV fuer remote)
+- `config/debug.php` (globales Debug-Flag; `true` fuer Details in API-Errors)
 
 **Wichtig fuer den Upload:**
 - `db.remote.php` wird nach `/dist/config/` mitkopiert.
 - `db.local.php` wird **nicht** mitkopiert (Sicherheitsgruende).
 - `webdav.remote.php` wird nach `/dist/config/` mitkopiert.
+- `debug.php` wird nach `/dist/config/` mitkopiert (sollte auf `false` stehen).
 
 ---
 
