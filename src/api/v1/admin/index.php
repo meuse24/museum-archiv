@@ -18,6 +18,29 @@ try {
     $actor = museum_require_role(['admin']);
     $pdo = museum_pdo();
 
+    if ($pathInfo === 'webdav-health') {
+        $projectRoot = dirname(__DIR__, 3);
+        if (basename($projectRoot) === 'src') {
+            $projectRoot = dirname($projectRoot);
+        }
+
+        if (museum_storage_profile($projectRoot) !== 'remote') {
+            museum_send_json([
+                'ok' => true,
+                'mode' => 'local',
+            ]);
+        }
+
+        $storage = museum_storage($projectRoot);
+        if ($storage instanceof WebDavStorage) {
+            $result = $storage->healthCheck();
+            $result['mode'] = 'remote';
+            museum_send_json($result, $result['ok'] ? 200 : 503);
+        }
+
+        museum_send_error('webdav_unavailable', 500);
+    }
+
     if ($pathInfo === 'full-backup') {
         // Vollbackup: SQL + Medien als ZIP
         $projectRoot = dirname(__DIR__, 3);

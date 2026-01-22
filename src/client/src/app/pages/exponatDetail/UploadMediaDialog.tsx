@@ -1,4 +1,5 @@
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
+import { useEffect, useState } from 'react';
 import type { FormEvent, RefObject } from 'react';
 
 type UploadMediaDialogProps = {
@@ -36,6 +37,20 @@ export function UploadMediaDialog({
   setTitle,
   title,
 }: UploadMediaDialogProps) {
+  const [slowHint, setSlowHint] = useState(false);
+
+  useEffect(() => {
+    if (!pending || !open) {
+      setSlowHint(false);
+      return;
+    }
+
+    const timer = setTimeout(() => setSlowHint(true), 4000);
+    return () => clearTimeout(timer);
+  }, [pending, open]);
+
+  const submitLabel = pending ? 'Upload...' : error ? 'Erneut versuchen' : 'Upload';
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{'Medium hinzuf\u00fcgen'}</DialogTitle>
@@ -63,6 +78,11 @@ export function UploadMediaDialog({
             control={<Checkbox checked={isTitle} onChange={(event) => setIsTitle(event.target.checked)} />}
             label="Als Titelbild setzen"
           />
+          {pending && slowHint && (
+            <Alert severity="info">
+              Upload l\u00e4uft noch. Bei gr\u00f6\u00dferen Bildern kann das einige Sekunden dauern.
+            </Alert>
+          )}
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>
@@ -73,7 +93,7 @@ export function UploadMediaDialog({
             Reset
           </Button>
           <Button type="submit" variant="contained" disabled={pending}>
-            {pending ? 'Upload...' : 'Upload'}
+            {submitLabel}
           </Button>
         </DialogActions>
       </Box>
