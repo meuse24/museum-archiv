@@ -19,6 +19,31 @@ function museum_request_id(): string
     return $requestId;
 }
 
+function museum_debug_enabled(): bool
+{
+    $env = getenv('MUSEUM_DEBUG');
+    if ($env !== false && $env !== '') {
+        $env = strtolower(trim((string) $env));
+        return in_array($env, ['1', 'true', 'yes', 'ja', 'on'], true);
+    }
+
+    $root = dirname(__DIR__, 2);
+    $configFile = $root . '/config/debug.php';
+    if (!is_file($configFile)) {
+        return false;
+    }
+
+    $value = require $configFile;
+    if (is_bool($value)) {
+        return $value;
+    }
+    if (is_array($value) && array_key_exists('enabled', $value)) {
+        return (bool) $value['enabled'];
+    }
+
+    return false;
+}
+
 function museum_apply_security_headers(): void
 {
     header('X-Content-Type-Options: nosniff');

@@ -21,8 +21,7 @@ function museum_media_is_valid_path(int $exponatId, string $relativePath): bool
 
 function museum_storage_debug_payload(Throwable $e): array
 {
-    $debug = getenv('MUSEUM_DEBUG');
-    if ($debug === '1') {
+    if (museum_debug_enabled()) {
         return [
             'detail' => $e->getMessage(),
             'exception' => $e::class,

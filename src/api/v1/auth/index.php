@@ -20,7 +20,7 @@ try {
         $response = ['csrf_token' => $token];
 
         // Im Debug-Modus: DB-Info mitliefern
-        if (getenv('MUSEUM_DEBUG') === '1') {
+        if (museum_debug_enabled()) {
             $response['debug'] = [
                 'db' => museum_db_info(),
             ];
@@ -137,7 +137,7 @@ try {
     museum_send_error('not_found', 404);
 } catch (Throwable $e) {
     $payload = [];
-    if (getenv('MUSEUM_DEBUG') === '1') {
+    if (museum_debug_enabled()) {
         $payload['detail'] = $e->getMessage();
     }
     museum_log_event('error', 'internal_server_error', [

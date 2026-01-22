@@ -197,7 +197,7 @@ try {
     throw $e;
 } catch (Throwable $e) {
     $payload = [];
-    if (getenv('MUSEUM_DEBUG') === '1') {
+    if (museum_debug_enabled()) {
         $payload['detail'] = $e->getMessage();
     }
     museum_log_event('error', 'internal_server_error', ['exception' => $e::class, 'message' => $e->getMessage()]);
