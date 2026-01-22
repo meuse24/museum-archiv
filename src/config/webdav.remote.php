@@ -5,6 +5,6 @@ return [
     'base_url' => 'https://cloudlogin02.world4you.com/remote.php/dav/files/31050971',
     'root' => 'museum',
     'user' => '31050971',
-    'pass' => 'sGd$W8sHZ9',
+    'pass' => '************',
     'timeout' => 15,
 ];
