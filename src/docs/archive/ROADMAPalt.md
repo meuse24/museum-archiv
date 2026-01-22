@@ -8,7 +8,7 @@ Sie dient als Orientierung fuer Entwickler *und* als Kontextquelle fuer CLI-Tool
 ## 1. Aktueller Stand (Checkpoint)
 
 ### Entwicklungsumgebung
-- **WSL (Windows Subsystem for Linux)** mit Ubuntu
+- **Windows (native)** – WSL wurde abgelöst
 - **Apache 2.4.58** als Webserver
 - **PHP 8.2** (nativ, ohne XAMPP)
 - **MariaDB** mit Benutzer `root` / Passwort `b19evk`
