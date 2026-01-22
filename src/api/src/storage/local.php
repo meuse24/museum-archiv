@@ -72,6 +72,9 @@ final class LocalStorage implements MuseumStorage
     private function absolutePath(string $relativePath): string
     {
         $trimmed = ltrim(str_replace('\\', '/', $relativePath), '/');
+        if ($trimmed === '' || str_contains($trimmed, '..')) {
+            throw new RuntimeException('local_storage_invalid_path');
+        }
         return $this->root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $trimmed);
     }
 }

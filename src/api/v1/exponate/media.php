@@ -12,7 +12,11 @@ function museum_media_attach_url(int $exponatId, array $media): array
 
 function museum_media_is_valid_path(int $exponatId, string $relativePath): bool
 {
-    return $relativePath !== '' && str_starts_with($relativePath, 'exponate/' . $exponatId . '/');
+    $normalized = str_replace('\\', '/', $relativePath);
+    if ($normalized === '' || str_contains($normalized, '..')) {
+        return false;
+    }
+    return str_starts_with($normalized, 'exponate/' . $exponatId . '/');
 }
 
 function museum_exponat_media_list(PDO $pdo, int $exponatId): void
@@ -607,6 +611,7 @@ function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, strin
     }
 
     $relativePath = (string) ($media['dateiname'] ?? '');
+    $relativePath = str_replace('\\', '/', $relativePath);
     if (museum_media_is_valid_path($exponatId, $relativePath)) {
         try {
             $storage = museum_storage($projectRoot);
@@ -669,6 +674,7 @@ function museum_exponat_media_file(PDO $pdo, int $exponatId, int $mediaId, strin
     }
 
     $relativePath = (string) ($media['dateiname'] ?? '');
+    $relativePath = str_replace('\\', '/', $relativePath);
     if (!museum_media_is_valid_path($exponatId, $relativePath)) {
         museum_send_error('not_found', 404);
     }
