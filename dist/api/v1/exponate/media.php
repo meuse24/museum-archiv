@@ -1,0 +1,604 @@
+<?php
+declare(strict_types=1);
+
+function museum_exponat_media_list(PDO $pdo, int $exponatId): void
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE exponat_id = :exponat_id ORDER BY ist_titelbild DESC, sortierung ASC, hochgeladen_am DESC'
+    );
+    $stmt->execute(['exponat_id' => $exponatId]);
+    museum_send_json($stmt->fetchAll());
+}
+
+function museum_exponat_media_upload(PDO $pdo, int $exponatId, string $projectRoot): void
+{
+    $uploadRateEnv = getenv('MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE');
+    $uploadRate = $uploadRateEnv === false ? 0 : (int) $uploadRateEnv;
+    if ($uploadRate > 0) {
+        museum_apply_rate_limit('exponate_media_upload', $uploadRate);
+    }
+
+    $maxUploadBytes = getenv('MUSEUM_MAX_UPLOAD_BYTES');
+    $maxUploadBytes = $maxUploadBytes === false ? 0 : (int) $maxUploadBytes;
+    if ($maxUploadBytes > 0) {
+        $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+        if ($contentLength !== null && filter_var($contentLength, FILTER_VALIDATE_INT) !== false) {
+            if ((int) $contentLength > $maxUploadBytes) {
+                museum_send_error('request_too_large', 413, ['max_bytes' => $maxUploadBytes]);
+            }
+        }
+    }
+
+    if (!isset($_FILES['file'])) {
+        museum_send_error('missing_file', 400);
+    }
+
+    $maxImageLongSidePx = 1920;
+    $maxStoredBytes = 250 * 1024; // 250 KB
+
+    $upload = $_FILES['file'];
+    if (!is_array($upload) || !isset($upload['error'], $upload['tmp_name'], $upload['name'])) {
+        museum_send_error('invalid_upload', 400);
+    }
+
+    if ((int) $upload['error'] !== UPLOAD_ERR_OK) {
+        museum_send_error('upload_failed', 400, ['code' => (int) $upload['error']]);
+    }
+
+    $tmpName = (string) $upload['tmp_name'];
+    if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+        museum_send_error('invalid_upload', 400);
+    }
+
+    $stmt = $pdo->prepare('SELECT 1 FROM exponat WHERE id = :id');
+    $stmt->execute(['id' => $exponatId]);
+    if (!$stmt->fetchColumn()) {
+        museum_send_error('not_found', 404);
+    }
+
+    $readBoolOrFalse = static function ($value): bool {
+        if ($value === null || $value === '') {
+            return false;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value)) {
+            return $value === 1;
+        }
+        $normalized = strtolower(trim((string) $value));
+        return in_array($normalized, ['1', 'true', 'yes', 'ja', 'on'], true);
+    };
+
+    $readIntOrDefault = static function ($value, int $default): int {
+        if ($value === null || $value === '') {
+            return $default;
+        }
+        if (filter_var($value, FILTER_VALIDATE_INT) === false) {
+            museum_send_error('validation_error', 400, ['fields' => ['sortierung' => 'invalid']]);
+        }
+        return (int) $value;
+    };
+
+    $readStringOrNull = static function ($value): ?string {
+        if ($value === null) {
+            return null;
+        }
+        $text = trim((string) $value);
+        return $text === '' ? null : $text;
+    };
+
+    $titel = $readStringOrNull($_POST['titel'] ?? null);
+    $beschreibung = $readStringOrNull($_POST['beschreibung'] ?? null);
+    $istTitelbild = $readBoolOrFalse($_POST['ist_titelbild'] ?? null);
+    $sortierung = $readIntOrDefault($_POST['sortierung'] ?? null, 0);
+
+    $originalName = (string) $upload['name'];
+    $ext = strtolower((string) pathinfo($originalName, PATHINFO_EXTENSION));
+    if ($ext !== '' && !preg_match('/^[a-z0-9]{1,10}$/', $ext)) {
+        $ext = '';
+    }
+
+    $isImage = false;
+    $imageType = @exif_imagetype($tmpName);
+    if (is_int($imageType)) {
+        $isImage = true;
+    }
+
+    if ($isImage) {
+        $storedName = bin2hex(random_bytes(16)) . '.jpg';
+    } else {
+        $storedName = bin2hex(random_bytes(16)) . ($ext === '' ? '' : '.' . $ext);
+    }
+
+    $uploadDir = $projectRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'exponate' . DIRECTORY_SEPARATOR . (string) $exponatId;
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+        museum_send_error('upload_storage_unavailable', 500);
+    }
+
+    $destination = $uploadDir . DIRECTORY_SEPARATOR . $storedName;
+    $relativePath = 'uploads/exponate/' . $exponatId . '/' . $storedName;
+
+    $mimeType = null;
+    $size = null;
+
+    if ($isImage) {
+        if (!extension_loaded('gd')) {
+            museum_send_error('image_processing_unavailable', 500);
+        }
+
+        $loadImage = static function (string $path, int $type) {
+            if ($type === IMAGETYPE_JPEG) {
+                return @imagecreatefromjpeg($path);
+            }
+            if ($type === IMAGETYPE_PNG) {
+                return @imagecreatefrompng($path);
+            }
+            if ($type === IMAGETYPE_GIF) {
+                return @imagecreatefromgif($path);
+            }
+            if ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
+                return @imagecreatefromwebp($path);
+            }
+            return false;
+        };
+
+        $source = $loadImage($tmpName, $imageType);
+        if ($source === false) {
+            museum_send_error('invalid_image', 400);
+        }
+
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        if ($sourceWidth < 1 || $sourceHeight < 1) {
+            imagedestroy($source);
+            museum_send_error('invalid_image', 400);
+        }
+
+        if ($imageType === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($tmpName);
+            $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 0) : 0;
+            if (in_array($orientation, [3, 6, 8], true)) {
+                $angle = 0;
+                if ($orientation === 3) {
+                    $angle = 180;
+                } elseif ($orientation === 6) {
+                    $angle = -90;
+                } elseif ($orientation === 8) {
+                    $angle = 90;
+                }
+                if ($angle !== 0) {
+                    $rotated = @imagerotate($source, $angle, 0);
+                    if ($rotated !== false) {
+                        imagedestroy($source);
+                        $source = $rotated;
+                        $sourceWidth = imagesx($source);
+                        $sourceHeight = imagesy($source);
+                    }
+                }
+            }
+        }
+
+        $writeJpegWithinLimits = static function (
+            $sourceImage,
+            int $maxLongSidePx,
+            int $maxBytes,
+            string $destinationPath
+        ): void {
+            $originalWidth = imagesx($sourceImage);
+            $originalHeight = imagesy($sourceImage);
+
+            $attemptLongSide = $maxLongSidePx;
+            for ($attempt = 0; $attempt < 6; $attempt++) {
+                $longSide = max($originalWidth, $originalHeight);
+                $scale = $longSide > $attemptLongSide ? ($attemptLongSide / $longSide) : 1.0;
+                $newWidth = max(1, (int) round($originalWidth * $scale));
+                $newHeight = max(1, (int) round($originalHeight * $scale));
+
+                $canvas = imagecreatetruecolor($newWidth, $newHeight);
+                if ($canvas === false) {
+                    museum_send_error('image_processing_failed', 500);
+                }
+                $white = imagecolorallocate($canvas, 255, 255, 255);
+                imagefilledrectangle($canvas, 0, 0, $newWidth, $newHeight, $white);
+
+                if (!imagecopyresampled($canvas, $sourceImage, 0, 0, 0, 0, $newWidth, $newHeight, $originalWidth, $originalHeight)) {
+                    imagedestroy($canvas);
+                    museum_send_error('image_processing_failed', 500);
+                }
+
+                $written = false;
+                for ($quality = 85; $quality >= 50; $quality -= 5) {
+                    if (!imagejpeg($canvas, $destinationPath, $quality)) {
+                        imagedestroy($canvas);
+                        museum_send_error('image_processing_failed', 500);
+                    }
+                    clearstatcache(true, $destinationPath);
+                    $bytes = filesize($destinationPath);
+                    if ($bytes !== false && (int) $bytes <= $maxBytes) {
+                        $written = true;
+                        break;
+                    }
+                }
+
+                imagedestroy($canvas);
+
+                if ($written) {
+                    return;
+                }
+
+                $attemptLongSide = (int) floor($attemptLongSide * 0.9);
+                if ($attemptLongSide < 256) {
+                    break;
+                }
+            }
+
+            @unlink($destinationPath);
+            museum_send_error('image_too_large', 400);
+        };
+
+        $writeJpegWithinLimits($source, $maxImageLongSidePx, $maxStoredBytes, $destination);
+        imagedestroy($source);
+
+        $mimeType = 'image/jpeg';
+        $bytes = filesize($destination);
+        $size = $bytes === false ? null : (int) $bytes;
+    } else {
+        if (!move_uploaded_file($tmpName, $destination)) {
+            museum_send_error('upload_storage_failed', 500);
+        }
+
+        $bytes = filesize($destination);
+        $size = $bytes === false ? null : (int) $bytes;
+        if ($size !== null && $size > $maxStoredBytes) {
+            @unlink($destination);
+            museum_send_error('file_too_large', 400);
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->file($destination);
+        if (is_string($detected) && $detected !== '') {
+            $mimeType = $detected;
+        }
+    }
+
+    try {
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare('SELECT id FROM exponat WHERE id = :id FOR UPDATE');
+        $stmt->execute(['id' => $exponatId]);
+
+        if ($istTitelbild) {
+            $stmt = $pdo->prepare('UPDATE exponat_media SET ist_titelbild = FALSE WHERE exponat_id = :exponat_id');
+            $stmt->execute(['exponat_id' => $exponatId]);
+        }
+
+        $sql = <<<SQL
+INSERT INTO exponat_media (
+  exponat_id,
+  dateiname,
+  titel,
+  beschreibung,
+  ist_titelbild,
+  sortierung,
+  mime_typ,
+  dateigroesse
+) VALUES (
+  :exponat_id,
+  :dateiname,
+  :titel,
+  :beschreibung,
+  :ist_titelbild,
+  :sortierung,
+  :mime_typ,
+  :dateigroesse
+)
+SQL;
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            'exponat_id' => $exponatId,
+            'dateiname' => $relativePath,
+            'titel' => $titel,
+            'beschreibung' => $beschreibung,
+            'ist_titelbild' => $istTitelbild ? 1 : 0,
+            'sortierung' => $sortierung,
+            'mime_typ' => $mimeType,
+            'dateigroesse' => $size,
+        ]);
+
+        $mediaId = (int) $pdo->lastInsertId();
+        $pdo->commit();
+
+        museum_send_api_location('/exponate/' . $exponatId . '/media');
+
+        museum_log_event('info', 'media_created', [
+            'exponat_id' => $exponatId,
+            'media_id' => $mediaId,
+            'ist_titelbild' => $istTitelbild,
+        ]);
+
+        $stmt = $pdo->prepare(
+            'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE id = :id'
+        );
+        $stmt->execute(['id' => $mediaId]);
+        museum_send_json($stmt->fetch() ?: ['id' => $mediaId], 201);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        @unlink($destination);
+        throw $e;
+    }
+}
+
+function museum_exponat_media_reorder(PDO $pdo, int $exponatId): void
+{
+    $data = museum_read_json_body();
+    $orderRaw = is_array($data) ? ($data['order'] ?? null) : null;
+    if (!is_array($orderRaw)) {
+        museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+    }
+
+    $orderIds = [];
+    foreach ($orderRaw as $raw) {
+        if (filter_var($raw, FILTER_VALIDATE_INT) === false) {
+            museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+        }
+        $idValue = (int) $raw;
+        if ($idValue <= 0) {
+            museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+        }
+        $orderIds[] = $idValue;
+    }
+
+    if (count($orderIds) !== count(array_unique($orderIds))) {
+        museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+    }
+
+    $failOrder = static function () use ($pdo): void {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+    };
+
+    try {
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare('SELECT id FROM exponat_media WHERE exponat_id = :exponat_id FOR UPDATE');
+        $stmt->execute(['exponat_id' => $exponatId]);
+        $existingIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $existingIds = array_map('intval', $existingIds);
+
+        if ($existingIds === []) {
+            if ($orderIds === []) {
+                $pdo->commit();
+                museum_send_json([]);
+            }
+            $failOrder();
+        }
+
+        if (count($existingIds) !== count($orderIds)) {
+            $failOrder();
+        }
+
+        $existingLookup = array_fill_keys($existingIds, true);
+        foreach ($orderIds as $idValue) {
+            if (!isset($existingLookup[$idValue])) {
+                $failOrder();
+            }
+        }
+
+        $stmt = $pdo->prepare('UPDATE exponat_media SET sortierung = :sortierung WHERE id = :id AND exponat_id = :exponat_id');
+        foreach ($orderIds as $index => $idValue) {
+            $stmt->execute([
+                'sortierung' => $index,
+                'id' => $idValue,
+                'exponat_id' => $exponatId,
+            ]);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE exponat_id = :exponat_id ORDER BY ist_titelbild DESC, sortierung ASC, hochgeladen_am DESC'
+    );
+    $stmt->execute(['exponat_id' => $exponatId]);
+    museum_send_json($stmt->fetchAll());
+}
+
+function museum_exponat_media_item(PDO $pdo, int $exponatId, int $mediaId, string $projectRoot, string $method): void
+{
+    if (!in_array($method, ['PATCH', 'DELETE'], true)) {
+        museum_send_error('method_not_allowed', 405);
+    }
+
+    $stmt = $pdo->prepare('SELECT id, exponat_id, dateiname, ist_titelbild FROM exponat_media WHERE id = :id AND exponat_id = :exponat_id');
+    $stmt->execute(['id' => $mediaId, 'exponat_id' => $exponatId]);
+    $media = $stmt->fetch();
+    if (!is_array($media)) {
+        museum_send_error('not_found', 404);
+    }
+
+    if ($method === 'PATCH') {
+        $data = museum_read_json_body();
+        $fields = [];
+
+        $titel = null;
+        $beschreibung = null;
+        $sortierung = null;
+        $istTitelbild = null;
+
+        if (array_key_exists('titel', $data)) {
+            $titel = trim((string) $data['titel']);
+            if ($titel === '') {
+                $titel = null;
+            }
+        }
+
+        if (array_key_exists('beschreibung', $data)) {
+            $beschreibung = trim((string) $data['beschreibung']);
+            if ($beschreibung === '') {
+                $beschreibung = null;
+            }
+        }
+
+        if (array_key_exists('sortierung', $data)) {
+            if ($data['sortierung'] === null || $data['sortierung'] === '') {
+                $sortierung = 0;
+            } elseif (filter_var($data['sortierung'], FILTER_VALIDATE_INT) === false) {
+                $fields['sortierung'] = 'invalid';
+            } else {
+                $sortierung = (int) $data['sortierung'];
+                if ($sortierung < 0) {
+                    $fields['sortierung'] = 'invalid';
+                }
+            }
+        }
+
+        if (array_key_exists('ist_titelbild', $data)) {
+            $raw = $data['ist_titelbild'];
+            if ($raw === true || $raw === 1 || $raw === '1' || $raw === 'true') {
+                $istTitelbild = true;
+            } elseif ($raw === false || $raw === 0 || $raw === '0' || $raw === 'false' || $raw === null || $raw === '') {
+                $istTitelbild = false;
+            } else {
+                $fields['ist_titelbild'] = 'invalid';
+            }
+        }
+
+        if ($fields !== []) {
+            museum_send_error('validation_error', 400, ['fields' => $fields]);
+        }
+
+        if ($titel === null && $beschreibung === null && $sortierung === null && $istTitelbild === null) {
+            museum_send_error('validation_error', 400, ['fields' => ['_schema' => 'empty']]);
+        }
+
+        $set = [];
+        $params = ['id' => $mediaId, 'exponat_id' => $exponatId];
+
+        if ($titel !== null || array_key_exists('titel', $data)) {
+            $set[] = 'titel = :titel';
+            $params['titel'] = $titel;
+        }
+        if ($beschreibung !== null || array_key_exists('beschreibung', $data)) {
+            $set[] = 'beschreibung = :beschreibung';
+            $params['beschreibung'] = $beschreibung;
+        }
+        if ($sortierung !== null) {
+            $set[] = 'sortierung = :sortierung';
+            $params['sortierung'] = $sortierung;
+        }
+        if ($istTitelbild !== null) {
+            $set[] = 'ist_titelbild = :ist_titelbild';
+            $params['ist_titelbild'] = $istTitelbild ? 1 : 0;
+        }
+
+        $pdo->beginTransaction();
+        try {
+            if ($istTitelbild) {
+                $stmt = $pdo->prepare('UPDATE exponat_media SET ist_titelbild = FALSE WHERE exponat_id = :exponat_id');
+                $stmt->execute(['exponat_id' => $exponatId]);
+            }
+
+            $stmt = $pdo->prepare('UPDATE exponat_media SET ' . implode(', ', $set) . ' WHERE id = :id AND exponat_id = :exponat_id');
+            $stmt->execute($params);
+
+            if ($istTitelbild === false) {
+                $stmt = $pdo->prepare('SELECT id FROM exponat_media WHERE exponat_id = :exponat_id AND ist_titelbild = TRUE LIMIT 1');
+                $stmt->execute(['exponat_id' => $exponatId]);
+                $existingTitle = $stmt->fetchColumn();
+                if (!$existingTitle) {
+                    $stmt = $pdo->prepare(
+                        'SELECT id FROM exponat_media WHERE exponat_id = :exponat_id AND id <> :id ORDER BY sortierung ASC, hochgeladen_am DESC LIMIT 1'
+                    );
+                    $stmt->execute(['exponat_id' => $exponatId, 'id' => $mediaId]);
+                    $nextId = $stmt->fetchColumn();
+                    if (!$nextId) {
+                        $stmt = $pdo->prepare('SELECT id FROM exponat_media WHERE exponat_id = :exponat_id LIMIT 1');
+                        $stmt->execute(['exponat_id' => $exponatId]);
+                        $nextId = $stmt->fetchColumn();
+                    }
+                    if ($nextId) {
+                        $stmt = $pdo->prepare('UPDATE exponat_media SET ist_titelbild = TRUE WHERE id = :id');
+                        $stmt->execute(['id' => $nextId]);
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        museum_log_event('info', 'media_updated', [
+            'exponat_id' => $exponatId,
+            'media_id' => $mediaId,
+            'ist_titelbild' => $istTitelbild,
+        ]);
+
+        $stmt = $pdo->prepare(
+            'SELECT id, exponat_id, dateiname, titel, beschreibung, ist_titelbild, sortierung, mime_typ, dateigroesse, hochgeladen_am FROM exponat_media WHERE id = :id'
+        );
+        $stmt->execute(['id' => $mediaId]);
+        museum_send_json($stmt->fetch() ?: ['id' => $mediaId]);
+    }
+
+    $relativePath = (string) ($media['dateiname'] ?? '');
+    if ($relativePath !== '' && str_starts_with($relativePath, 'uploads/exponate/' . $exponatId . '/')) {
+        $absolutePath = $projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        if (is_file($absolutePath)) {
+            @unlink($absolutePath);
+        }
+    }
+
+    $wasTitle = !empty($media['ist_titelbild']);
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('DELETE FROM exponat_media WHERE id = :id AND exponat_id = :exponat_id');
+        $stmt->execute(['id' => $mediaId, 'exponat_id' => $exponatId]);
+
+        if ($wasTitle) {
+            $stmt = $pdo->prepare('SELECT id FROM exponat_media WHERE exponat_id = :exponat_id AND ist_titelbild = TRUE LIMIT 1');
+            $stmt->execute(['exponat_id' => $exponatId]);
+            $existingTitle = $stmt->fetchColumn();
+            if (!$existingTitle) {
+                $stmt = $pdo->prepare(
+                    'SELECT id FROM exponat_media WHERE exponat_id = :exponat_id ORDER BY sortierung ASC, hochgeladen_am DESC LIMIT 1'
+                );
+                $stmt->execute(['exponat_id' => $exponatId]);
+                $nextId = $stmt->fetchColumn();
+                if ($nextId) {
+                    $stmt = $pdo->prepare('UPDATE exponat_media SET ist_titelbild = TRUE WHERE id = :id');
+                    $stmt->execute(['id' => $nextId]);
+                }
+            }
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    museum_log_event('info', 'media_deleted', [
+        'exponat_id' => $exponatId,
+        'media_id' => $mediaId,
+    ]);
+
+    http_response_code(204);
+    exit;
+}

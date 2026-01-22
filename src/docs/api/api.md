@@ -1,0 +1,156 @@
+# API
+
+## Versionierung
+
+- Alle API-Endpoints sind unter `/api/v1/...` verfügbar.
+- Migration abgeschlossen am 2025-12-26: Alle Implementierungen wurden unter `/api/v1/` konsolidiert.
+
+## Konfiguration (ENV)
+
+- `MUSEUM_DB_HOST`, `MUSEUM_DB_PORT`, `MUSEUM_DB_NAME`, `MUSEUM_DB_USER`, `MUSEUM_DB_PASS`
+- `MUSEUM_DEBUG=1` (liefert Fehlermeldungsdetails in API-Errors)
+- `MUSEUM_CORS_ORIGINS` (Comma-separiert, z. B. `http://localhost:8080,http://localhost` oder `*`)
+- `MUSEUM_CORS_CREDENTIALS=1` (optional; wenn gesetzt, sendet die API `Access-Control-Allow-Credentials: true`)
+- `MUSEUM_MAX_JSON_BYTES` (z. B. `262144` für 256 KiB; `0` = aus)
+- `MUSEUM_MAX_UPLOAD_BYTES` (z. B. `10485760` für 10 MiB; `0` = aus)
+- `MUSEUM_LOG_FILE` (optional; Pfad zu JSONL-Logfile, z. B. `C:\xampp\htdocs\museum\logs\api.jsonl`)
+- `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; z. B. `120`, `0` = aus)
+- `MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE` (optional; z. B. `30`, `0` = aus)
+- `MUSEUM_RATE_LIMIT_WINDOW_SECONDS` (optional; Default `60`)
+- `MUSEUM_FORCE_SECURE_COOKIES` (optional; `1` erzwingt Secure-Cookies)
+- `MUSEUM_SESSION_SAMESITE` (optional; `Lax`, `Strict` oder `None`)
+
+## Lokale DB-Konfiguration
+
+Fuer lokale Entwicklung kann eine Datei `config/db.local.php` genutzt werden.
+Als Vorlage dient `config/db.example.php`. Die Datei wird nicht versioniert.
+ENV-Variablen ueberschreiben die Werte aus `config/db.local.php`.
+
+### Umschalten lokal/remote
+
+- Lokal aktivieren: `.\switch-db-local.ps1`
+- Remote aktivieren: `.\switch-db-remote.ps1`
+
+## CORS
+
+Wenn `MUSEUM_CORS_ORIGINS` gesetzt ist, antwortet die API auf Requests mit `Origin`-Header mit:
+- `Access-Control-Allow-Origin` (matching Origin oder `*`)
+- `Access-Control-Allow-Methods`
+- `Access-Control-Allow-Headers`
+
+`OPTIONS` Requests werden mit `204` beantwortet.
+
+Hinweis:
+- `Access-Control-Allow-Origin: *` wird nur gesendet, wenn `MUSEUM_CORS_CREDENTIALS` **nicht** aktiv ist (Browser-Spezifikation).
+
+## Authentifizierung (Server-Session)
+
+Die API verwendet Session-Cookies (Server-Session). Login setzt ein Cookie `museum_session`.
+Fuer Cross-Origin-Requests muss der Client Cookies senden und `MUSEUM_CORS_CREDENTIALS=1` gesetzt sein.
+Seed-Daten enthalten einen Default-Admin: `admin` / `admin`.
+
+### Endpunkte
+
+- `POST /api/v1/auth/login`
+  - Body: `{ "username": "...", "password": "..." }`
+  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Fehler: `invalid_credentials` (401), `validation_error` (400)
+
+- `GET /api/v1/auth/me`
+  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Fehler: `unauthorized` (401)
+
+- `POST /api/v1/auth/logout`
+  - Response: `204 No Content` (Session wird geloescht)
+
+- `GET /api/v1/auth/csrf-token`
+  - Response: `{ "csrf_token": "..." }`
+  - Fehler: `unauthorized` (401)
+
+- `POST /api/v1/auth/password`
+  - Body: `{ "old_password": "...", "new_password": "..." }`
+  - Response: `204 No Content`
+  - Fehler: `validation_error` (400), `old_password_incorrect` (400), `unauthorized` (401)
+  - **Hinweis:** Benoetigt CSRF-Token
+
+- `GET /api/v1/auth/csrf-token`
+  - Response: `{ "csrf_token": "64_hex_chars..." }`
+  - Beschreibung: Liefert CSRF-Token fuer die aktuelle Session
+  - Token ist 24h gueltig und rotiert automatisch
+
+- `POST /api/v1/auth/password`
+  - Body: `{ "old_password": "...", "new_password": "..." }`
+  - Response: `204 No Content`
+  - Beschreibung: Aendert Passwort des eingeloggten Users (Self-Service)
+  - Fehler: `old_password_incorrect` (400), `validation_error` (400), `unauthorized` (401)
+  - Passwort-Policy: Min. 8 Zeichen, Buchstaben + Zahlen
+  - **Hinweis:** Benoetigt CSRF-Token
+
+#### User-Verwaltung (Admin only)
+
+- `GET /api/v1/users`
+  - Response: Array von User-Objekten
+
+- `POST /api/v1/users`
+  - Body: `{ "username": "...", "password": "...", "role": "user|admin" }`
+  - Response: User-Objekt (201)
+
+- `PATCH /api/v1/users/{id}`
+  - Body: `{ "role": "..." }` und/oder `{ "password": "..." }`
+  - Response: User-Objekt (200)
+
+- `DELETE /api/v1/users/{id}`
+  - Response: `204 No Content`
+
+Fehler (alle User-Endpunkte):
+- `unauthorized` (401), `forbidden` (403), `validation_error` (400)
+- `duplicate_username` (409) bei `POST`
+
+#### Exponate
+
+- `GET /api/v1/exponate/{id}/print`
+  - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
+  - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS
+- `GET /api/v1/exponate/print`
+  - Beschreibung: HTML-Druckliste der Suchergebnisse (kompakte Tabelle)
+  - Query: wie Listen-Filter (`q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`, `limit`, `offset`)
+  - Sortierung: `objekt_typ ASC, id ASC`
+  - Response: HTML-Tabelle mit Spalten: ID, Titel, Typ, Kategorie, Aktenzahl, Epoche, Standort, Raum
+
+#### Admin
+
+- `GET /api/v1/admin/full-backup`
+  - Beschreibung: ZIP-Backup (SQL + Medien)
+  - Response: ZIP-Datei (Download)
+
+- `GET /api/v1/admin/db-export`
+  - Beschreibung: SQL-Dump der aktuellen Datenbank (Schema + Daten)
+  - Response: SQL-Datei (Download)
+  - Nur fuer Admins
+
+- `GET /api/v1/admin/full-backup`
+  - Beschreibung: Vollstaendiges Backup als ZIP (SQL + Medien-Dateien)
+  - Response: ZIP-Datei (Download)
+  - ZIP-Inhalt:
+    - `README.txt` - Wiederherstellungs-Anleitung
+    - `database.sql` - Kompletter SQL-Export
+    - `uploads/` - Alle hochgeladenen Medien
+  - Nur fuer Admins
+  - **Hinweis:** Benoetigt PHP ZipArchive Extension
+
+### Zugriffsschutz
+
+- Alle Mutations-Endpunkte (`POST`, `PUT`, `PATCH`, `DELETE`) erfordern Login.
+- **CSRF-Schutz:** Alle Mutations (außer `POST /api/v1/auth/login`) erfordern CSRF-Token
+  - Token via `GET /api/v1/auth/csrf-token` abrufen
+  - Token im Header `X-CSRF-Token` oder POST-Body `csrf_token` senden
+  - Fehler: `csrf_token_missing` (403), `csrf_token_invalid` (403)
+- `GET|POST|PATCH|DELETE /api/v1/users` ist auf `admin` beschraenkt.
+  - `PATCH` erlaubt `role` und/oder `password`.
+  - `DELETE` von eigenem User ist blockiert (`cannot_delete_self`).
+  - Eigenes Admin-Role-Downgrade ist blockiert (`cannot_demote_self`).
+
+## Request ID
+
+- Die API setzt immer `X-Request-Id` in der Response.
+- Optional kann der Client `X-Request-Id` senden (max. 64 Zeichen; `[A-Za-z0-9._-]`), um Logs/Fehler zu korrelieren.

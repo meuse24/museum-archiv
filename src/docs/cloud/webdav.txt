@@ -1,0 +1,6 @@
+
+url: https://cloudlogin02.world4you.com
+username: 31050971
+password: sGd$W8sHZ9
+folder: museum
+

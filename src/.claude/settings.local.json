@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find:*)",
+      "Bash(grep:*)",
+      "Bash(php -m:*)",
+      "Bash(php -r:*)",
+      "Bash(crontab:*)",
+      "Bash(composer install:*)",
+      "Bash(chmod:*)",
+      "Bash(php:*)",
+      "Bash(ls:*)",
+      "Bash(echo:*)",
+      "Bash(npm run build)"
+    ]
+  }
+}

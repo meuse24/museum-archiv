@@ -1,0 +1,221 @@
+# API Contract (Draft)
+
+Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen werden noch gegen das echte Backend verifiziert.
+
+## Basis
+- API-Versionierung: `/api/v1/...` bevorzugt; `/api/...` Alias.
+- Auth: Session-Cookie `museum_session`; CSRF-Token via `GET /api/v1/auth/csrf-token`.
+- Request IDs: API setzt `X-Request-Id`; Client kann optional senden.
+- Fehler-Shape: `{ error: string, ... }`; bei `validation_error` zusätzlich `fields`-Map.
+- Pfade: Apache liefert 404 ohne `index.php` (PATH_INFO). Bei Bedarf Pfade als `/api/v1/{resource}/index.php/...` ansprechen oder Rewrite anpassen.
+
+## Auth
+- Basis-Pfad: `/api/v1/auth/index.php/{action}` (Rewrite auf `/auth/{action}` ist nicht aktiv → `index.php` mit PATH_INFO nutzen).
+- `POST /api/v1/auth/index.php/login` → `{ id, username, role }`; Fehler: `invalid_credentials` (401), `validation_error` (400).
+- `GET /api/v1/auth/index.php/me` → `{ id, username, role }`; 401 bei fehlender Session.
+- `POST /api/v1/auth/index.php/logout` → `204 No Content`; CSRF nötig.
+- `POST /api/v1/auth/index.php/password` → `204 No Content`; Fehler: `validation_error`, `old_password_incorrect`, `unauthorized`; CSRF nötig.
+
+## User-Verwaltung (Admin)
+- `GET /api/v1/users` → Array von User-Objekten.
+- `POST /api/v1/users` → User-Objekt (201); Fehler `duplicate_username`.
+- `PATCH /api/v1/users/{id}` → User-Objekt; erlaubt `role`/`password`.
+- `DELETE /api/v1/users/{id}` → `204 No Content`.
+
+## Exponate
+- `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
+- `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
+- `GET /api/v1/exponate/code/{code}` – Gleiches wie `{id}`, Code dekodiert ID.
+- `POST /api/v1/exponate` – Anlegen; Body mit Stammdaten + objektart-spezifischem Detailblock (Felder siehe `db/schema.sql`/`api/exponate/index.php`). Response 201 + Location `/exponate/{id}`; Fehler: `validation_error` (fields-map), `duplicate_inventarnummer` (409).
+- `PUT /api/v1/exponate/{id}` – Update; Body wie POST, ersetzt Detailtabelle pro Objektart. 404 wenn ID fehlt, 400 bei Validation, 409 bei `duplicate_inventarnummer`.
+- `DELETE /api/v1/exponate/{id}` – Löscht Exponat + Medien; 404 bei fehlend.
+- `GET /api/v1/exponate/{id}/print` – HTML-Detaildruck (Login erforderlich).
+- `GET /api/v1/exponate/print` – HTML-Liste der Treffer (Filter wie GET-Liste).
+- Medien:
+  - `GET /api/v1/exponate/{id}/media` – Liste Medien für Exponat.
+  - `POST /api/v1/exponate/{id}/media` – Upload (multipart/form-data: `file`, optional `titel`, `beschreibung`, `ist_titelbild`, `sortierung`). Bilder werden auf max. 1920px lange Seite und 250 KB JPEG konvertiert. Fehler: `missing_file`, `upload_failed`, `invalid_image`, `request_too_large`, `duplicate_titelbild` (409 wenn zweites Titelbild).
+  - `PATCH /api/v1/exponate/{id}/media/{media_id}` – Metadaten/Flags aktualisieren (Titel, Beschreibung, ist_titelbild, sortierung). 404 bei fehlend.
+  - `DELETE /api/v1/exponate/{id}/media/{media_id}` – Löscht Media + Datei.
+- Fehlermuster: `validation_error` (400, `fields`-Map), `not_found` (404), `duplicate_inventarnummer`/`duplicate_titelbild` (409), `csrf_token_missing|invalid` (403). Mutations erfordern Login + CSRF.
+
+### Exponat Felder (Stammdaten)
+- `id` (int, auto)
+- `inventarnummer` (string|null, unique)
+- `titel` (string, required)
+- `beschreibung` (string|null)
+- `objekt_typ` (enum: `uniform|bewaffnung|ausruestung|fahrzeug|inventar|abzeichen|sonstiges`, required)
+- `kategorie_id` (int|null, FK kategorie.id)
+- `aktenzahl` (int|null, FK aktenplan.aktenzahl)
+- `epoche` (enum siehe ENUMs, nullable)
+- `herkunft`, `herkunft_jahr` (smallint|null), `herkunft_notiz`
+- `standort`, `raum`, `raum_detail`
+- `zustand` (enum siehe ENUMs, nullable), `zustand_notiz`
+- `wert` (decimal(12,2)|null), `wert_jahr` (smallint|null), `wert_schaetzer`, `wert_notiz`, `wert_versicherung`
+- `erstellt_am`, `aktualisiert_am` (server timestamps)
+
+### Detailfelder je Objektart
+- `uniform`: `art`, `rang`, `mannschaft` (bool|null), `modell`, `anmerkung`
+- `bewaffnung`: `art`, `modell`, `anmerkung`
+- `ausruestung`: `tasche|beleuchtung|fesselung|kommunikation|schutzausruestung|sonstiges` (bool|null), `anmerkung`
+- `fahrzeug`: `modell`, `anmerkung`
+- `inventar`: `art`, `modell`, `anmerkung`
+- `abzeichen`: `art`, `material`, `etui` (bool|null), `urkunde` (bool|null), `anmerkung`
+- `sonstiges`: `beschreibung`
+
+### Medien-Response-Felder
+- `id`, `exponat_id`, `dateiname`, `titel|null`, `beschreibung|null`, `ist_titelbild` (bool), `sortierung` (int), `mime_typ|null`, `dateigroesse|null`, `hochgeladen_am`.
+
+### Response-/Fehler-Shapes
+- Erfolg (JSON): `GET /exponate` liefert Array oder `{ items, currentPage, pageSize, totalItems, totalPages }`; einzelne Items inklusive `detail`.
+- Fehler: `{ error: string, ...extra }`; bei `validation_error` zusätzlich `fields`-Map. 409-Duplicate liefert `error: duplicate_inventarnummer|duplicate_titelbild`.
+
+### Beispiel-Responses (live getestet per curl + PATH_INFO)
+- Login (200, `POST /api/v1/auth/index.php/login`):
+  ```json
+  { "id": 1, "username": "admin", "role": "admin" }
+  ```
+- Session prüfen (200, `GET /api/v1/auth/index.php/me`):
+  ```json
+  { "id": 1, "username": "admin", "role": "admin" }
+  ```
+- Validierungsfehler (400):
+  ```json
+  { "error": "validation_error", "fields": { "titel": "required" } }
+  ```
+- Filter-Validierungsfehler (400, `GET /api/v1/exponate/index.php?objekt_typ=foobar`):
+  ```json
+  { "error": "validation_error", "fields": { "objekt_typ": "invalid" } }
+  ```
+- Exponat Update (200, `PUT /api/v1/exponate/index.php/1`):
+  ```json
+  {
+    "id": 1,
+    "titel": "Dienstuniform Sommer 1985 (angepasst)",
+    "objekt_typ": "uniform",
+    "aktenzahl": 1200,
+    "epoche": "1945-2005",
+    "detail": { "art": "Dienstuniform", "rang": "Inspektor", "mannschaft": true, "modell": "Sommer 1985", "anmerkung": "Geprüft" }
+  }
+  ```
+- Exponat-Validierungsfehler (400, `PUT /api/v1/exponate/index.php/1` mit leerem Titel/invalid objekt_typ):
+  ```json
+  { "error": "validation_error", "fields": { "titel": "required", "objekt_typ": "invalid" } }
+  ```
+- Exponat anlegen (201, `POST /api/v1/exponate/index.php` mit CSRF, Beispiel Sonstiges):
+  ```json
+  {
+    "id": 201,
+    "titel": "Testexponat Curl",
+    "objekt_typ": "sonstiges",
+    "kategorie_id": 7,
+    "aktenzahl": 1800,
+    "epoche": "1945-2005",
+    "detail": { "beschreibung": "Sonstiges Detail" }
+  }
+  ```
+- Exponate Liste (GET `/api/v1/exponate/index.php?limit=2`):
+  ```json
+  [
+    {
+      "id": 1,
+      "inventarnummer": "INV-0001",
+      "titel": "Dienstuniform Sommer 1985",
+      "objekt_typ": "uniform",
+      "kategorie_id": 1,
+      "kategorie_name": "Uniformen",
+      "aktenzahl": 1200,
+      "epoche": "1945-2005",
+      "detail": { "art": "Dienstuniform", "rang": "Inspektor", "mannschaft": false, "modell": "Sommer 1985", "anmerkung": "Jacke und Hose" }
+    },
+    {
+      "id": 2,
+      "inventarnummer": "INV-0002",
+      "titel": "Dienstuniform Winter 1992",
+      "objekt_typ": "uniform",
+      "kategorie_id": 1,
+      "kategorie_name": "Uniformen",
+      "aktenzahl": 1200,
+      "epoche": "1945-2005",
+      "detail": { "art": "Dienstuniform", "rang": "Inspektor", "mannschaft": false, "modell": "Winter 1992", "anmerkung": "Mantel" }
+    }
+  ]
+  ```
+- Exponat Detail (GET `/api/v1/exponate/index.php/1`):
+  ```json
+  {
+    "id": 1,
+    "inventarnummer": "INV-0001",
+    "titel": "Dienstuniform Sommer 1985",
+    "objekt_typ": "uniform",
+    "kategorie_id": 1,
+    "kategorie_name": "Uniformen",
+    "aktenzahl": 1200,
+    "epoche": "1945-2005",
+    "detail": { "art": "Dienstuniform", "rang": "Inspektor", "mannschaft": false, "modell": "Sommer 1985", "anmerkung": "Jacke und Hose" }
+  }
+  ```
+- Media Upload (200, `POST /api/v1/exponate/index.php/1/media` mit CSRF, Textdatei):
+  ```json
+  {
+    "id": 2,
+    "exponat_id": 1,
+    "dateiname": "uploads/exponate/1/367c848bb11f6aa014af1790b8f3d11a.txt",
+    "titel": "Media 2",
+    "beschreibung": null,
+    "ist_titelbild": 0,
+    "sortierung": 1,
+    "mime_typ": "text/plain",
+    "dateigroesse": 13,
+    "hochgeladen_am": "2025-12-25 10:03:50"
+  }
+  ```
+- Exponat (GET /exponate/1, gekürzt):
+  ```json
+  {
+    "id": 1,
+    "inventarnummer": "INV-0001",
+    "titel": "Dienstuniform Sommer 1985",
+    "beschreibung": "Sommerjacke und Hose, vollständig.",
+    "objekt_typ": "uniform",
+    "kategorie_id": 1,
+    "kategorie_name": "Uniformen",
+    "aktenzahl": 1200,
+    "epoche": "1945-2005",
+    "herkunft": "Polizeidirektion Mitte",
+    "herkunft_jahr": 1985,
+    "herkunft_notiz": "Aussonderung 2005",
+    "standort": "Depot A",
+    "raum": "Regal 1",
+    "raum_detail": "Box U1",
+    "zustand": "gut",
+    "zustand_notiz": null,
+    "wert": "250.00",
+    "wert_jahr": 2020,
+    "wert_schaetzer": "Vereinsgutachten",
+    "wert_notiz": "Komplett",
+    "wert_versicherung": "Sammlungspolice 2021",
+    "erstellt_am": "2025-12-25 04:53:25",
+    "aktualisiert_am": "2025-12-25 04:53:25",
+    "detail": {
+      "art": "Dienstuniform",
+      "rang": "Inspektor",
+      "mannschaft": false,
+      "modell": "Sommer 1985",
+      "anmerkung": "Jacke und Hose"
+    }
+  }
+  ```
+
+## Admin
+- `GET /api/v1/admin/full-backup` → ZIP (SQL + Medien) Download.
+- `GET /api/v1/admin/db-export` → SQL Dump Download.
+
+## Referenzdaten
+- `GET /api/v1/kategorien` → Liste `[{ id, name, beschreibung }]` (Cache-Control via ETag); `POST` zum Anlegen (Login+CSRF).
+- `GET /api/v1/aktenplan` → Liste `[{ aktenzahl, titel, bemerkung }]`; `POST` zum Anlegen (Login+CSRF).
+
+## Offene Punkte
+- Felddefinitionen Exponat-CRUD (Stammdaten + objektart-spezifische Tabellen) explizit auflisten.
+- Beispiel-Responses/Fehlershapes notieren; Zod-Schemas anlegen.
+- Upload-Limits/Dateitypen confirmen (derzeit 1920px/250KB JPEG für Bilder, keine Whitelist für Nicht-Bilder außer Extension-Check).
+- Prüfen, ob `/api/v1/` Responses exakt den Dokumenten entsprechen (Gegen-Test mit Backend).
