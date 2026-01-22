@@ -93,5 +93,7 @@ function museum_media_storage_path(int $exponatId, string $storedName): string
 
 function museum_media_proxy_url(int $exponatId, int $mediaId): string
 {
-    return museum_api_base_path() . '/exponate/' . $exponatId . '/media/' . $mediaId . '/file';
+    $path = $exponatId . '/media/' . $mediaId . '/file';
+    $query = http_build_query(['_path' => $path]);
+    return museum_api_base_path() . '/exponate/index.php?' . $query;
 }
