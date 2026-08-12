@@ -57,6 +57,10 @@ try {
     $mismatchId = $addRow($mismatchName, hash('sha256', 'expected'));
     $mismatchPath = $directory . '/' . $mismatchName;
     $storage->putFile($mismatchPath, attachmentTemp('different'), 'application/pdf'); $paths[] = $mismatchPath;
+    $attachmentDirectory = $projectRoot . '/uploads/' . $directory;
+    clearstatcache(true, $attachmentDirectory);
+    $attachmentDirectoryMode = fileperms($attachmentDirectory);
+    assertAttachment($attachmentDirectoryMode !== false && ($attachmentDirectoryMode & 0022) === 0022, 'Attachment directory is not writable across CLI and web users');
 
     $orphanMatch = 'beilagen/999/' . museum_uuid_v4() . '.pdf';
     $storage->putFile($orphanMatch, attachmentTemp($restoreContents), 'application/pdf'); $paths[] = $orphanMatch;
@@ -86,6 +90,9 @@ try {
     assertAttachment((is_file($journal) ? filesize($journal) : 0) === $journalBefore, 'Object number change caused a file operation');
 
     $findings = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
+    clearstatcache(true, $journal);
+    $journalMode = fileperms($journal);
+    assertAttachment($journalMode !== false && ($journalMode & 0022) === 0022, 'Operations journal is not writable across CLI and web users');
     $types = array_unique(array_column($findings, 'typ'));
     foreach (['datei_fehlt', 'verwaiste_datei', 'pruefsummenabweichung', 'alte_tempdatei'] as $type) {
         assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);

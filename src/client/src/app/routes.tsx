@@ -104,56 +104,50 @@ const Header = () => {
           autoFocus
           disableRestoreFocus
         >
-          {user ? (
-            <>
-              <MenuItem disabled>Angemeldet als {user.username}</MenuItem>
-              <Divider />
-              <MenuItem component={Link} to="/" onClick={menu.handleClose} selected={location.pathname === '/'}>
+          {user ? [
+              <MenuItem key="identity" disabled>Angemeldet als {user.username}</MenuItem>,
+              <Divider key="identity-divider" />,
+              <MenuItem key="home" component={Link} to="/" onClick={menu.handleClose} selected={location.pathname === '/'}>
                 Home
-              </MenuItem>
-              <MenuItem component={Link} to="/exponate" onClick={menu.handleClose} selected={location.pathname.startsWith('/exponate')}>
+              </MenuItem>,
+              <MenuItem key="exhibits" component={Link} to="/exponate" onClick={menu.handleClose} selected={location.pathname.startsWith('/exponate')}>
                 Exponate
-              </MenuItem>
-              {user.role === 'admin' && (
-                <>
-                  <MenuItem component={Link} to="/kataloge" onClick={menu.handleClose} selected={location.pathname === '/kataloge'}>
+              </MenuItem>,
+              ...(user.role === 'admin' ? [
+                  <MenuItem key="catalogs" component={Link} to="/kataloge" onClick={menu.handleClose} selected={location.pathname === '/kataloge'}>
                     Kataloge
-                  </MenuItem>
-                  <MenuItem component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname === '/admin'}>
+                  </MenuItem>,
+                  <MenuItem key="admin" component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname === '/admin'}>
                     Admin
-                  </MenuItem>
-                </>
-              )}
-              <MenuItem component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
+                  </MenuItem>,
+              ] : []),
+              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
                 Hilfe
-              </MenuItem>
-              <MenuItem component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
+              </MenuItem>,
+              <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
                 Break & Play
-              </MenuItem>
-              <Divider />
-              <MenuItem
+              </MenuItem>,
+              <Divider key="account-divider" />,
+              <MenuItem key="change-password"
                 onClick={() => {
                   menu.handleClose();
                   setPasswordDialogOpen(true);
                 }}
               >
                 {'Passwort \u00e4ndern'}
-              </MenuItem>
-              <MenuItem onClick={handleLogout}>Logout</MenuItem>
-            </>
-          ) : (
-            <>
-              <MenuItem component={Link} to="/login" onClick={menu.handleClose} selected={location.pathname === '/login'}>
+              </MenuItem>,
+              <MenuItem key="logout" onClick={handleLogout}>Logout</MenuItem>,
+          ] : [
+              <MenuItem key="login" component={Link} to="/login" onClick={menu.handleClose} selected={location.pathname === '/login'}>
                 Login
-              </MenuItem>
-              <MenuItem component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
+              </MenuItem>,
+              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
                 Hilfe
-              </MenuItem>
-              <MenuItem component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
+              </MenuItem>,
+              <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
                 Break & Play
-              </MenuItem>
-            </>
-          )}
+              </MenuItem>,
+          ]}
         </Menu>
       </MenuCard>
       <ChangePasswordDialog open={passwordDialogOpen} onClose={() => setPasswordDialogOpen(false)} />

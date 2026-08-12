@@ -133,7 +133,15 @@ function museum_beilage_journal(string $projectRoot, string $operation, array $c
         throw new RuntimeException('beilage_journal_unavailable');
     }
     $line = json_encode(['at' => date(DATE_ATOM), 'operation' => $operation, 'context' => $context], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if (!is_string($line) || file_put_contents($dir . '/.beilagen-operations.jsonl', $line . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
+    $journal = $dir . '/.beilagen-operations.jsonl';
+    if (!is_string($line) || file_put_contents($journal, $line . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
         throw new RuntimeException('beilage_journal_write_failed');
+    }
+    // CLI repair jobs commonly run as root while uploads run as the web user.
+    // Keep the shared append-only journal writable for both execution contexts.
+    clearstatcache(true, $journal);
+    $permissions = fileperms($journal);
+    if (($permissions === false || ($permissions & 0022) !== 0022) && !chmod($journal, 0666)) {
+        throw new RuntimeException('beilage_journal_permissions_failed');
     }
 }

@@ -176,6 +176,8 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --apply
 ```
 
+Reparaturjob und Integrationstests laufen im Container üblicherweise als CLI-Benutzer, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält deshalb neu angelegte Beilagenverzeichnisse und `uploads/.beilagen-operations.jsonl` für beide Kontexte schreibbar. Der Beilagen-Integrationstest prüft diese Rechte; bei einem vor dieser Korrektur angelegten lokalen Verzeichnis kann einmalig `docker compose exec -T backend chmod -R a+rwX /var/www/html/uploads` erforderlich sein.
+
 Stand nach C4: 15 Frontend-Testdateien mit 68 Tests, zwölf v2-Integrationstests sowie der erweiterte echte HTTP-Test und der PHP-Syntaxcheck sind grün. Der Produktionsbuild ist erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin ausschließlich den bereits bestehenden Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
 
 Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:

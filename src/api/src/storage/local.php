@@ -14,9 +14,7 @@ final class LocalStorage implements MuseumStorage
     {
         $target = $this->absolutePath($relativePath);
         $dir = dirname($target);
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('local_storage_unavailable');
-        }
+        $this->ensureDirectory($dir);
 
         if (@rename($localPath, $target)) {
             return;
@@ -74,9 +72,7 @@ final class LocalStorage implements MuseumStorage
         $source = $this->absolutePath($sourcePath);
         $target = $this->absolutePath($targetPath);
         $dir = dirname($target);
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('local_storage_unavailable');
-        }
+        $this->ensureDirectory($dir);
         if (!is_file($source) || !@rename($source, $target)) {
             throw new RuntimeException('local_storage_move_failed');
         }
@@ -122,5 +118,25 @@ final class LocalStorage implements MuseumStorage
             throw new RuntimeException('local_storage_invalid_path');
         }
         return $this->root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $trimmed);
+    }
+
+    private function ensureDirectory(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            $parent = dirname($dir);
+            if ($parent !== $dir && str_starts_with($parent, $this->root)) {
+                $this->ensureDirectory($parent);
+            }
+            if (!mkdir($dir, 0777) && !is_dir($dir)) {
+                throw new RuntimeException('local_storage_unavailable');
+            }
+        }
+
+        clearstatcache(true, $dir);
+        $permissions = fileperms($dir);
+        // Web uploads and CLI repair jobs can run under different Unix users.
+        if (($permissions === false || ($permissions & 0022) !== 0022) && !chmod($dir, 0777)) {
+            throw new RuntimeException('local_storage_permissions_failed');
+        }
     }
 }
