@@ -63,6 +63,16 @@ final class ExponatService extends MuseumRepository
         'anmerkung', 'erfassungs_status',
     ];
 
+    /** @var array<string, array{table: string, column: string}> */
+    private const MEHRFACHFELDER = [
+        'epoche_ids' => ['table' => 'exponat_epoche', 'column' => 'epoche_id'],
+        'zustandsanmerkung_ids' => ['table' => 'exponat_zustandsanmerkung', 'column' => 'zustandsanmerkung_id'],
+        'verwendungsgruppe_ids' => ['table' => 'exponat_verwendungsgruppe', 'column' => 'verwendungsgruppe_id'],
+        'ausruestungsart_ids' => ['table' => 'exponat_ausruestungsart', 'column' => 'ausruestungsart_id'],
+        'darstellung_ids' => ['table' => 'exponat_darstellung', 'column' => 'darstellung_id'],
+        'dienstgrad_ids' => ['table' => 'exponat_dienstgrad', 'column' => 'dienstgrad_id'],
+    ];
+
     /** @return array<string, mixed> */
     public function anlegen(int $benutzerId, array $daten): array
     {
@@ -95,6 +105,7 @@ final class ExponatService extends MuseumRepository
             $stmt->execute($parameter);
             $id = (int) $pdo->lastInsertId();
             $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
+            $this->mehrfachErsetzen($pdo, $id, $daten, true);
             return $this->finden($pdo, $id);
         });
     }
@@ -156,6 +167,7 @@ final class ExponatService extends MuseumRepository
             if ($detailtypId !== $bisherigerDetailtyp || array_key_exists('detail', $daten)) {
                 $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
             }
+            $this->mehrfachErsetzen($pdo, $id, $daten, false);
             $status = $daten['erfassungs_status'] ?? $currentRow['erfassungs_status'];
             if ($status === 'abgeschlossen') {
                 $this->abschlussPruefen($pdo, $id);
@@ -284,6 +296,14 @@ final class ExponatService extends MuseumRepository
             $detailRow = $detail->fetch();
             $row['detail'] = is_array($detailRow) ? $detailRow : null;
         }
+        foreach (self::MEHRFACHFELDER as $feld => $definition) {
+            $values = $pdo->prepare(
+                'SELECT ' . $definition['column'] . ' FROM ' . $definition['table']
+                . ' WHERE exponat_id = :id ORDER BY ' . $definition['column']
+            );
+            $values->execute(['id' => $id]);
+            $row[$feld] = array_map('intval', $values->fetchAll(PDO::FETCH_COLUMN));
+        }
         unset($row['detail_tabelle']);
         return $row;
     }
@@ -308,5 +328,35 @@ final class ExponatService extends MuseumRepository
         }
         $felder = array_values(array_filter(array_map('trim', explode(',', $fehlend))));
         throw new ExponatUnvollstaendigException($felder);
+    }
+
+    private function mehrfachErsetzen(PDO $pdo, int $exponatId, array $daten, bool $fehlendAlsLeer): void
+    {
+        foreach (self::MEHRFACHFELDER as $feld => $definition) {
+            if (!$fehlendAlsLeer && !array_key_exists($feld, $daten)) {
+                continue;
+            }
+            $ids = $daten[$feld] ?? [];
+            if (!is_array($ids)) {
+                throw new ExponatValidierungException($feld . ' muss eine Liste sein');
+            }
+            $normalisiert = [];
+            foreach ($ids as $id) {
+                $normalisiert[] = $this->positiveId($id, $feld);
+            }
+            $normalisiert = array_values(array_unique($normalisiert));
+            $pdo->prepare('DELETE FROM ' . $definition['table'] . ' WHERE exponat_id = :id')
+                ->execute(['id' => $exponatId]);
+            if ($normalisiert === []) {
+                continue;
+            }
+            $insert = $pdo->prepare(
+                'INSERT INTO ' . $definition['table'] . ' (exponat_id, ' . $definition['column'] . ') '
+                . 'VALUES (:exponat_id, :catalog_id)'
+            );
+            foreach ($normalisiert as $catalogId) {
+                $insert->execute(['exponat_id' => $exponatId, 'catalog_id' => $catalogId]);
+            }
+        }
     }
 }

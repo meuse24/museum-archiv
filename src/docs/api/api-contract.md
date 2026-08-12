@@ -37,7 +37,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `POST /api/v1/kataloge/{name}/{id}/zusammenfuehren` mit `{ ziel_id }` → verschiebt alle Referenzen transaktional und legt die Quelle still; nur Admin, CSRF erforderlich.
 
 ## Exponate
-- Bei `museum_v2` verwenden alle Schreiboperationen den zentralen `ExponatService`. POST erwartet mindestens `detailtyp_id`; `zuordnung_id` wird serverseitig aus dem Detailtyp abgeleitet und `objektnummer` atomar vergeben. Grundfelder entsprechen dem v2-Schema, `detail` enthält ausschließlich die Felder der zugeordneten CTI-Tabelle.
+- Bei `museum_v2` verwenden alle Schreiboperationen den zentralen `ExponatService`. POST erwartet mindestens `detailtyp_id`; `zuordnung_id` wird serverseitig aus dem Detailtyp abgeleitet und `objektnummer` atomar vergeben. Grundfelder entsprechen dem v2-Schema, `detail` enthält ausschließlich die Felder der zugeordneten CTI-Tabelle. Die m:n-Listen heißen `epoche_ids`, `zustandsanmerkung_ids`, `verwendungsgruppe_ids`, `ausruestungsart_ids`, `darstellung_ids` und `dienstgrad_ids`.
 - `POST /api/v1/exponate` → v2-Exponat (201 und `Location`); `PATCH|PUT /api/v1/exponate/{id}` verlangt `version` und liefert die aktualisierte Fassung mit inkrementierter Version. Ein Detailtyp-Wechsel entfernt die bisherige Detailzeile und legt höchstens die neue an.
 - `DELETE /api/v1/exponate/{id}` verlangt `If-Match: "{version}"` und liefert `204`; in v2 als Soft-Delete mit `deleted_at` und erhöhter `version`.
 - Veraltete Versionen liefern `409 { "error": "version_conflict", "current": { ... } }` mit der aktuellen Serverfassung.

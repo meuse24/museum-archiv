@@ -30,11 +30,16 @@ try {
     $created = $service->anlegen($userId, [
         'detailtyp_id' => (int) $types['dt_abzeichen'],
         'bezeichnung' => 'Service-Test',
+        'epoche_ids' => [(int) $pdo->query('SELECT id FROM katalog_epoche LIMIT 1')->fetchColumn()],
         'detail' => ['hat_etui' => true],
     ]);
     $id = (int) $created['id'];
     assertExponatService(str_starts_with($created['objektnummer'], 'EXP-'), 'Object number was not allocated');
     assertExponatService((int) $created['detail']['hat_etui'] === 1, 'Initial detail was not written');
+    assertExponatService(
+        (int) $pdo->query("SELECT COUNT(*) FROM exponat_epoche WHERE exponat_id = $id")->fetchColumn() === 1,
+        'Many-to-many values were not written'
+    );
 
     $book = $service->aktualisieren($userId, $id, [
         'version' => 1,
