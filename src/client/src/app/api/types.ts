@@ -71,13 +71,16 @@ export type Aktenplan = { aktenzahl: number; titel: string; bemerkung: string | 
 export type AuthUser = {
   id: number;
   username: string;
-  role: string;
+  display_name: string | null;
+  role: 'erfasser' | 'admin';
 };
 
 export type User = {
   id: number;
   username: string;
-  role: string;
+  display_name: string | null;
+  role: 'erfasser' | 'admin';
+  active: boolean;
 };
 
 export type Media = {

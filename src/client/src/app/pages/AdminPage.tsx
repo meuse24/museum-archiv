@@ -20,8 +20,10 @@ import { getPasswordStrength, passwordPolicyError } from './admin/userFormUtils'
 
 const userSchema = z.object({
   username: z.string().min(1, 'Pflichtfeld'),
+  display_name: z.string().max(120, 'Maximal 120 Zeichen'),
   password: z.string().optional(),
-  role: z.enum(['user', 'admin']),
+  role: z.enum(['erfasser', 'admin']),
+  active: z.boolean(),
 });
 
 type UserFormValues = z.infer<typeof userSchema>;
@@ -47,17 +49,17 @@ export function AdminPage() {
       toast.success('Benutzer erstellt');
       qc.invalidateQueries({ queryKey: ['users'] });
       setUserDialogOpen(false);
-      form.reset({ username: '', password: '', role: 'user' });
+      form.reset({ username: '', display_name: '', password: '', role: 'erfasser', active: true });
       setSelectedUser(null);
     },
   });
   const updateMut = useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: Partial<{ password: string; role: 'user' | 'admin' }> }) => updateUser(id, payload),
+    mutationFn: ({ id, payload }: { id: number; payload: Partial<{ display_name: string | null; password: string; role: 'erfasser' | 'admin'; active: boolean }> }) => updateUser(id, payload),
     onSuccess: () => {
       toast.success('Benutzer aktualisiert');
       qc.invalidateQueries({ queryKey: ['users'] });
       setUserDialogOpen(false);
-      form.reset({ username: '', password: '', role: 'user' });
+      form.reset({ username: '', display_name: '', password: '', role: 'erfasser', active: true });
       setSelectedUser(null);
     },
   });
@@ -76,7 +78,7 @@ export function AdminPage() {
 
   const form = useForm<UserFormValues>({
     resolver: zodResolver(userSchema),
-    defaultValues: { username: '', password: '', role: 'user' },
+    defaultValues: { username: '', display_name: '', password: '', role: 'erfasser', active: true },
   });
   const { control, setError } = form;
   const passwordValue = useWatch({ control, name: 'password' }) ?? '';
@@ -100,9 +102,22 @@ export function AdminPage() {
 
     try {
       if (selectedUser) {
-        await updateMut.mutateAsync({ id: selectedUser.id, payload: { role: values.role, ...(values.password ? { password: values.password } : {}) } });
+        await updateMut.mutateAsync({
+          id: selectedUser.id,
+          payload: {
+            display_name: values.display_name.trim() || null,
+            role: values.role,
+            active: values.active,
+            ...(values.password ? { password: values.password } : {}),
+          },
+        });
       } else {
-        await createMut.mutateAsync({ username: values.username, password: values.password || '', role: values.role });
+        await createMut.mutateAsync({
+          username: values.username,
+          display_name: values.display_name.trim() || null,
+          password: values.password || '',
+          role: values.role,
+        });
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -154,7 +169,7 @@ export function AdminPage() {
         onNewUser={() => {
           setSelectedUser(null);
           setUserDialogOpen(true);
-          form.reset({ username: '', password: '', role: 'user' });
+          form.reset({ username: '', display_name: '', password: '', role: 'erfasser', active: true });
         }}
         onSqlBackup={() => {
           triggerBackup('/admin/db-export', 'SQL-Export wird erstellt...', 'Download gestartet');
@@ -183,8 +198,10 @@ export function AdminPage() {
             setUserDialogOpen(true);
             form.reset({
               username: userItem.username ?? '',
+              display_name: userItem.display_name ?? '',
               password: '',
-              role: userItem.role === 'admin' ? 'admin' : 'user',
+              role: userItem.role,
+              active: userItem.active,
             });
           }}
           onDelete={(userItem) => {
@@ -199,7 +216,7 @@ export function AdminPage() {
         onCancel={() => {
           setUserDialogOpen(false);
           setSelectedUser(null);
-          form.reset({ username: '', password: '', role: 'user' });
+          form.reset({ username: '', display_name: '', password: '', role: 'erfasser', active: true });
         }}
         onSubmit={onSubmit}
         open={userDialogOpen}

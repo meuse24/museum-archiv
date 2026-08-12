@@ -149,8 +149,22 @@ docker compose exec backend sh -lc 'find /var/www/html/src -name "*.php" -print0
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/database.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/detailtypen.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/nummernkreis.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/benutzer.php
 docker compose exec backend php -m
 ```
+
+Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:
+
+```powershell
+$securePassword = Read-Host 'Neues Admin-Passwort' -AsSecureString
+$credential = [PSCredential]::new('admin', $securePassword)
+$env:MUSEUM_ADMIN_PASSWORD = $credential.GetNetworkCredential().Password
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_ADMIN_PASSWORD backend `
+  php /var/www/html/src/api/bin/create-admin.php
+Remove-Item Env:MUSEUM_ADMIN_PASSWORD
+```
+
+Optional können `MUSEUM_ADMIN_USERNAME` und `MUSEUM_ADMIN_DISPLAY_NAME` gesetzt werden. Der Befehl verweigert andere Datenbanken als `museum_v2` und gibt das Passwort nie aus.
 
 Manuell pruefen: Anwendung und Login/Logout, CSRF-geschuetztes Schreiben, CRUD, Medien-Upload und -Abruf sowie den ZIP-Vollbackup. Anschliessend `docker compose down`, erneut starten und sicherstellen, dass Daten und Uploads noch vorhanden sind.
 

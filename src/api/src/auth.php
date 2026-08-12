@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/BenutzerRepository.php';
 
 function museum_auth_session_path(): string
 {
@@ -52,6 +53,7 @@ function museum_auth_user(): ?array
 
     $id = $_SESSION['user_id'] ?? null;
     $username = $_SESSION['username'] ?? null;
+    $displayName = $_SESSION['display_name'] ?? null;
     $role = $_SESSION['role'] ?? null;
 
     if ($id === null || $username === null || $role === null) {
@@ -61,17 +63,34 @@ function museum_auth_user(): ?array
     return [
         'id' => (int) $id,
         'username' => (string) $username,
+        'display_name' => is_string($displayName) ? $displayName : null,
         'role' => (string) $role,
     ];
 }
 
-function museum_require_login(): array
+function museum_require_login(?PDO $pdo = null): array
 {
     $user = museum_auth_user();
     if ($user === null) {
         museum_send_error('unauthorized', 401);
     }
-    return $user;
+
+    $current = (new BenutzerRepository($pdo ?? museum_pdo()))->aktiverNachId((int) $user['id']);
+    if ($current === null) {
+        museum_auth_logout();
+        museum_send_error('unauthorized', 401);
+    }
+
+    $_SESSION['username'] = (string) $current['username'];
+    $_SESSION['display_name'] = isset($current['display_name']) ? (string) $current['display_name'] : null;
+    $_SESSION['role'] = (string) $current['role'];
+
+    return [
+        'id' => (int) $current['id'],
+        'username' => (string) $current['username'],
+        'display_name' => isset($current['display_name']) ? (string) $current['display_name'] : null,
+        'role' => (string) $current['role'],
+    ];
 }
 
 function museum_require_role(array $roles): array
@@ -94,10 +113,8 @@ function museum_auth_hash_password(string $password): string
 
 function museum_auth_login(PDO $pdo, string $username, string $password): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, username, password_hash, role FROM `user` WHERE username = :username');
-    $stmt->execute(['username' => $username]);
-    $row = $stmt->fetch();
-    if (!is_array($row)) {
+    $row = (new BenutzerRepository($pdo))->anmeldedaten($username);
+    if ($row === null) {
         return null;
     }
 
@@ -110,11 +127,13 @@ function museum_auth_login(PDO $pdo, string $username, string $password): ?array
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $row['id'];
     $_SESSION['username'] = (string) $row['username'];
+    $_SESSION['display_name'] = isset($row['display_name']) ? (string) $row['display_name'] : null;
     $_SESSION['role'] = (string) $row['role'];
 
     return [
         'id' => (int) $row['id'],
         'username' => (string) $row['username'],
+        'display_name' => isset($row['display_name']) ? (string) $row['display_name'] : null,
         'role' => (string) $row['role'],
     ];
 }

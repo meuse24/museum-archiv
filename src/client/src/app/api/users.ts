@@ -9,7 +9,7 @@ export async function listUsers() {
   });
 }
 
-export async function createUser(payload: { username: string; password: string; role: 'user' | 'admin' }) {
+export async function createUser(payload: { username: string; display_name?: string | null; password: string; role: 'erfasser' | 'admin' }) {
   return apiFetch<User>('/users', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -19,7 +19,7 @@ export async function createUser(payload: { username: string; password: string; 
   });
 }
 
-export async function updateUser(id: number, payload: Partial<{ password: string; role: 'user' | 'admin' }>) {
+export async function updateUser(id: number, payload: Partial<{ display_name: string | null; password: string; role: 'erfasser' | 'admin'; active: boolean }>) {
   return apiFetch<User>(`/users/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

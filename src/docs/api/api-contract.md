@@ -11,16 +11,16 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 
 ## Auth
 - Basis-Pfad: `/api/v1/auth/index.php/{action}` (Rewrite auf `/auth/{action}` ist nicht aktiv → `index.php` mit PATH_INFO nutzen).
-- `POST /api/v1/auth/index.php/login` → `{ id, username, role }`; Fehler: `invalid_credentials` (401), `validation_error` (400).
-- `GET /api/v1/auth/index.php/me` → `{ id, username, role }`; 401 bei fehlender Session.
+- `POST /api/v1/auth/index.php/login` → `{ id, username, display_name, role }`, Rolle `erfasser|admin`; Fehler: `invalid_credentials` (401), `validation_error` (400). Inaktive und soft-gelöschte Konten werden abgewiesen.
+- `GET /api/v1/auth/index.php/me` → `{ id, username, display_name, role }`; 401 bei fehlender oder inzwischen deaktivierter Session.
 - `POST /api/v1/auth/index.php/logout` → `204 No Content`; CSRF nötig.
 - `POST /api/v1/auth/index.php/password` → `204 No Content`; Fehler: `validation_error`, `old_password_incorrect`, `unauthorized`; CSRF nötig.
 
 ## User-Verwaltung (Admin)
-- `GET /api/v1/users` → Array von User-Objekten.
-- `POST /api/v1/users` → User-Objekt (201); Fehler `duplicate_username`.
-- `PATCH /api/v1/users/{id}` → User-Objekt; erlaubt `role`/`password`.
-- `DELETE /api/v1/users/{id}` → `204 No Content`.
+- `GET /api/v1/users` → Array von `{ id, username, display_name, role, active, created_at, updated_at }` ohne soft-gelöschte Konten.
+- `POST /api/v1/users` → User-Objekt (201); erlaubt `username`, `display_name`, `password`, `role`; Fehler `duplicate_username`.
+- `PATCH /api/v1/users/{id}` → User-Objekt; erlaubt `display_name`, `role`, `active` und `password`.
+- `DELETE /api/v1/users/{id}` → `204 No Content`; setzt `active=false` und `deleted_at`, löscht nicht physisch.
 
 ## Exponate
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.

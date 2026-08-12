@@ -35,9 +35,9 @@ export function UserList({ users, onDelete, onEdit }: UserListProps) {
             sx={{ p: 1.5, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1.5, bgcolor: 'rgba(255,255,255,0.03)', display: 'flex', gap: 1, alignItems: 'center' }}
           >
             <Box sx={{ flex: 1 }}>
-              <Typography variant="subtitle2">{u.username}</Typography>
+              <Typography variant="subtitle2">{u.display_name || u.username}</Typography>
               <Typography variant="body2" color="text.secondary">
-                ID #{u.id} • Rolle: {u.role}
+                {u.username} • ID #{u.id} • Rolle: {u.role} • {u.active ? 'Aktiv' : 'Inaktiv'}
               </Typography>
             </Box>
             <IconButton size="small" onClick={(event) => handleUserMenuOpen(event, u)} aria-label="Benutzeraktionen" sx={{ ml: 'auto' }}>

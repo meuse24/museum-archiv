@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { Aktenplan, Kategorie } from './types';
+import type { Aktenplan, AuthUser, Kategorie } from './types';
 import { apiFetch } from '../../lib/api';
 import { createExponat, deleteExponat, getExponat, getExponatByCode, listExponate, updateExponat } from './exponate';
 import { listMedia } from './media';
@@ -59,7 +59,7 @@ export function useExponatByCode(code: string | null | undefined) {
 export function useAuthMe(enabled = true) {
   return useQuery({
     queryKey: queryKeys.authMe,
-    queryFn: () => apiFetch<{ id: number; username: string; role: string }>('/auth/me', { schema: AuthUserSchema }),
+    queryFn: () => apiFetch<AuthUser>('/auth/me', { schema: AuthUserSchema }),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     enabled,

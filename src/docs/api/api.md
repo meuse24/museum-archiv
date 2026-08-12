@@ -50,17 +50,17 @@ Hinweis:
 
 Die API verwendet Session-Cookies (Server-Session). Login setzt ein Cookie `museum_session`.
 Fuer Cross-Origin-Requests muss der Client Cookies senden und `MUSEUM_CORS_CREDENTIALS=1` gesetzt sein.
-Seed-Daten enthalten einen Default-Admin: `admin` / `admin`.
+Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `src/api/bin/create-admin.php` angelegt; siehe `docker.md`.
 
 ### Endpunkte
 
 - `POST /api/v1/auth/login`
   - Body: `{ "username": "...", "password": "..." }`
-  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Response: `{ "id": 1, "username": "admin", "display_name": "Administrator", "role": "admin" }`
   - Fehler: `invalid_credentials` (401), `validation_error` (400)
 
 - `GET /api/v1/auth/me`
-  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Response: `{ "id": 1, "username": "admin", "display_name": "Administrator", "role": "admin" }`
   - Fehler: `unauthorized` (401)
 
 - `POST /api/v1/auth/logout`
@@ -92,18 +92,19 @@ Seed-Daten enthalten einen Default-Admin: `admin` / `admin`.
 #### User-Verwaltung (Admin only)
 
 - `GET /api/v1/users`
-  - Response: Array von User-Objekten
+  - Response: Array von `{ id, username, display_name, role, active, created_at, updated_at }`
 
 - `POST /api/v1/users`
-  - Body: `{ "username": "...", "password": "...", "role": "user|admin" }`
+  - Body: `{ "username": "...", "display_name": "...", "password": "...", "role": "erfasser|admin" }`
   - Response: User-Objekt (201)
 
 - `PATCH /api/v1/users/{id}`
-  - Body: `{ "role": "..." }` und/oder `{ "password": "..." }`
+  - Body: beliebige Kombination aus `display_name`, `role`, `active` und `password`
   - Response: User-Objekt (200)
 
 - `DELETE /api/v1/users/{id}`
   - Response: `204 No Content`
+  - Verhalten: Soft-Delete (`aktiv=0`, `deleted_at` gesetzt)
 
 Fehler (alle User-Endpunkte):
 - `unauthorized` (401), `forbidden` (403), `validation_error` (400)

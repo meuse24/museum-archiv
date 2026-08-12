@@ -30,11 +30,7 @@ try {
     }
 
     if ($pathInfo === 'me' && $method === 'GET') {
-        $user = museum_auth_user();
-        if ($user === null) {
-            museum_send_error('unauthorized', 401);
-        }
-        museum_send_json($user);
+        museum_send_json(museum_require_login());
     }
 
     if ($pathInfo === 'login' && $method === 'POST') {
@@ -110,20 +106,14 @@ try {
             museum_send_error('validation_error', 400, ['fields' => $fields]);
         }
 
-        $stmt = $pdo->prepare('SELECT password_hash FROM `user` WHERE id = :id');
-        $stmt->execute(['id' => $user['id']]);
-        $row = $stmt->fetch();
-        $hash = is_array($row) ? (string) ($row['password_hash'] ?? '') : '';
+        $repository = new BenutzerRepository($pdo);
+        $hash = $repository->passwortHash((int) $user['id']) ?? '';
         if ($hash === '' || !password_verify($old, $hash)) {
             museum_send_error('old_password_incorrect', 400);
         }
 
         $newHash = museum_auth_hash_password($next);
-        $stmt = $pdo->prepare('UPDATE `user` SET password_hash = :password_hash WHERE id = :id');
-        $stmt->execute([
-            'id' => $user['id'],
-            'password_hash' => $newHash,
-        ]);
+        $repository->aktualisieren((int) $user['id'], ['password_hash' => $newHash]);
 
         museum_log_event('info', 'auth_password_changed', [
             'user_id' => $user['id'],

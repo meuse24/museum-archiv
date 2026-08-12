@@ -17,7 +17,8 @@ export const AuthUserSchema = z
   .object({
     id: z.number(),
     username: z.string(),
-    role: z.string(),
+    display_name: NullableString,
+    role: z.enum(['erfasser', 'admin']),
   })
   .passthrough();
 
@@ -25,7 +26,9 @@ export const UserSchema = z
   .object({
     id: z.number(),
     username: z.string(),
-    role: z.string(),
+    display_name: NullableString,
+    role: z.enum(['erfasser', 'admin']),
+    active: Boolish,
   })
   .passthrough();
 
