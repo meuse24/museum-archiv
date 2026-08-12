@@ -35,6 +35,15 @@ const V2ExhibitSchema = z.object({
   detailtyp_code: z.string(),
   version: z.number(),
   erfassungs_status: z.enum(['entwurf', 'abgeschlossen']),
+  standort_id: z.number().nullable().optional(),
+  raum_id: z.number().nullable().optional(),
+  ablage_id: z.number().nullable().optional(),
+  ablage_fach: z.string().nullable().optional(),
+  herkunftsart_id: z.number().nullable().optional(),
+  herkunft_name: z.string().nullable().optional(),
+  herkunft_jahr: z.number().nullable().optional(),
+  herkunft_akte: z.string().nullable().optional(),
+  epoche_ids: z.array(z.number()).optional(),
 }).passthrough();
 
 export type V2Exhibit = z.infer<typeof V2ExhibitSchema>;
@@ -76,6 +85,16 @@ export function updateV2Exhibit(id: number, payload: Record<string, unknown>) {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    schema: V2ExhibitSchema,
+    timeoutMs: TIMEOUT_LONG,
+  });
+}
+
+export function duplicateV2Exhibit(id: number) {
+  return apiFetch<V2Exhibit>(`/exponate/${id}/duplizieren`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
     schema: V2ExhibitSchema,
     timeoutMs: TIMEOUT_LONG,
   });

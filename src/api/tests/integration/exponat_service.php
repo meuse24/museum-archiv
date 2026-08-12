@@ -62,6 +62,9 @@ try {
     )->fetchColumn();
     assertExponatService((int) $problems === 0, 'Consistency branches 5-7 found a detail error');
 
+    $historyBeforeRejected = (int) $pdo->query(
+        "SELECT COUNT(*) FROM exponat_aenderung WHERE exponat_id = $id"
+    )->fetchColumn();
     $pdo->exec('SAVEPOINT rejected_completion');
     try {
         $service->aktualisieren($userId, $id, ['version' => 3, 'erfassungs_status' => 'abgeschlossen']);
@@ -79,13 +82,24 @@ try {
         && $afterRejectedCompletion['erfassungs_status'] === 'entwurf',
         'Rejected completion was not rolled back'
     );
+    assertExponatService(
+        (int) $pdo->query("SELECT COUNT(*) FROM exponat_aenderung WHERE exponat_id = $id")->fetchColumn()
+        === $historyBeforeRejected,
+        'Rejected completion wrote a history row'
+    );
 
+    $historyBeforeConflict = $historyBeforeRejected;
     try {
         $service->aktualisieren($userId, $id, ['version' => 2, 'bezeichnung' => 'Veraltet']);
         throw new RuntimeException('Stale update was accepted');
     } catch (ExponatKonfliktException $e) {
         assertExponatService((int) $e->aktuell()['version'] === 3, 'Conflict does not contain current version');
     }
+    assertExponatService(
+        (int) $pdo->query("SELECT COUNT(*) FROM exponat_aenderung WHERE exponat_id = $id")->fetchColumn()
+        === $historyBeforeConflict,
+        'Version conflict wrote a history row'
+    );
 
     assertExponatService($service->loeschen($userId, $id, 3), 'Soft delete failed');
     $deleted = $pdo->query("SELECT deleted_at, version FROM exponat WHERE id = $id")->fetch();

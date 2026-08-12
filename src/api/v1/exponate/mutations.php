@@ -26,6 +26,18 @@ function museum_exponat_update_v2(PDO $pdo, int $exponatId, int $benutzerId): ne
     museum_send_json($row);
 }
 
+function museum_exponat_duplicate_v2(PDO $pdo, int $exponatId, int $benutzerId): never
+{
+    $row = (new ExponatService($pdo))->duplizieren($benutzerId, $exponatId);
+    if ($row === null) {
+        museum_send_error('not_found', 404);
+    }
+    $id = (int) $row['id'];
+    museum_send_api_location('/exponate/' . $id);
+    museum_log_event('info', 'exponat_duplicated', ['id' => $id, 'source_id' => $exponatId]);
+    museum_send_json($row, 201);
+}
+
 function museum_exponat_delete_v2(PDO $pdo, int $exponatId, int $benutzerId): never
 {
     $ifMatch = trim((string) ($_SERVER['HTTP_IF_MATCH'] ?? ''), " \t\n\r\0\x0B\"");

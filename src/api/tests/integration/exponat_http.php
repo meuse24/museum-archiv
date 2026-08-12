@@ -58,6 +58,7 @@ $baseUrl = 'http://127.0.0.1:' . $port . '/api/v1';
 $documentRoot = dirname(__DIR__, 3);
 $process = null;
 $exponatId = null;
+$duplicateId = null;
 $previousNumber = (int) $pdo->query(
     "SELECT letzter_wert FROM nummernkreis WHERE kreis = CONCAT('objekt-', YEAR(CURDATE()))"
 )->fetchColumn();
@@ -109,6 +110,23 @@ try {
     assertExponatHttp($created['status'] === 201 && (int) $created['body']['version'] === 1, 'HTTP create failed');
     $exponatId = (int) $created['body']['id'];
 
+    $duplicated = exponatHttpRequest(
+        $baseUrl . '/exponate/index.php?_path=' . $exponatId . '/duplizieren',
+        $cookieJar,
+        'POST',
+        [],
+        $csrfHeaders
+    );
+    assertExponatHttp(
+        $duplicated['status'] === 201
+        && (int) $duplicated['body']['id'] !== $exponatId
+        && (int) $duplicated['body']['detailtyp_id'] === $detailtypId
+        && $duplicated['body']['erfassungs_status'] === 'entwurf'
+        && $duplicated['body']['detail']['hat_etui'] === null,
+        'HTTP duplicate failed'
+    );
+    $duplicateId = (int) $duplicated['body']['id'];
+
     $updated = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId, $cookieJar, 'PATCH', [
         'version' => 1,
         'bezeichnung' => 'HTTP-Integration aktualisiert ' . $suffix,
@@ -150,14 +168,17 @@ try {
     if (is_int($exponatId) && $exponatId > 0) {
         $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $exponatId]);
     }
+    if (is_int($duplicateId) && $duplicateId > 0) {
+        $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $duplicateId]);
+    }
     $pdo->prepare('DELETE FROM benutzer WHERE benutzername = :name')->execute(['name' => $username]);
     $restoreNumber = $pdo->prepare(
         "UPDATE nummernkreis SET letzter_wert = :previous WHERE kreis = CONCAT('objekt-', YEAR(CURDATE())) "
         . 'AND letzter_wert = :consumed'
     );
-    $restoreNumber->execute(['previous' => $previousNumber, 'consumed' => $previousNumber + 1]);
+    $restoreNumber->execute(['previous' => $previousNumber, 'consumed' => $previousNumber + 2]);
     @unlink($cookieJar);
     @unlink($serverLog);
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, value history, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, duplicate, value history, conflict and soft delete\n");

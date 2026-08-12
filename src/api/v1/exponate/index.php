@@ -56,6 +56,9 @@ if (count($segments) === 1 && $segments[0] === 'print') {
 } elseif (count($segments) === 1 && ctype_digit($segments[0])) {
     $route = 'item';
     $routeExponatId = (int) $segments[0];
+} elseif (count($segments) === 2 && ctype_digit($segments[0]) && $segments[1] === 'duplizieren') {
+    $route = 'duplicate';
+    $routeExponatId = (int) $segments[0];
 } elseif (count($segments) === 2 && ctype_digit($segments[0]) && $segments[1] === 'print') {
     $route = 'print';
     $routePrintId = (int) $segments[0];
@@ -151,6 +154,12 @@ try {
     }
 
     if ($method === 'POST') {
+        if ($route === 'duplicate') {
+            if (!$isV2) {
+                museum_send_error('not_found', 404);
+            }
+            museum_exponat_duplicate_v2($pdo, $routeExponatId, (int) $actor['id']);
+        }
         if ($route !== 'collection') {
             museum_send_error('not_found', 404);
         }

@@ -226,6 +226,34 @@ final class ExponatService extends MuseumRepository
         });
     }
 
+    /** @return array<string, mixed>|null */
+    public function duplizieren(int $benutzerId, int $quellId): ?array
+    {
+        if ($benutzerId < 1 || $quellId < 1) {
+            throw new ExponatValidierungException('id ist ungueltig');
+        }
+
+        return $this->transaction(function (PDO $pdo) use ($benutzerId, $quellId): ?array {
+            $lock = $pdo->prepare('SELECT id FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE');
+            $lock->execute(['id' => $quellId]);
+            if ($lock->fetchColumn() === false) {
+                return null;
+            }
+
+            $quelle = $this->finden($pdo, $quellId);
+            $kopie = ['detailtyp_id' => (int) $quelle['detailtyp_id']];
+            foreach ([
+                'standort_id', 'raum_id', 'ablage_id', 'ablage_fach',
+                'herkunftsart_id', 'herkunft_name', 'herkunft_jahr', 'herkunft_akte',
+            ] as $feld) {
+                $kopie[$feld] = $quelle[$feld] ?? null;
+            }
+            $kopie['epoche_ids'] = $quelle['epoche_ids'];
+
+            return $this->anlegen($benutzerId, $kopie);
+        });
+    }
+
     /** @return array<string, mixed> */
     private function detailtyp(PDO $pdo, int $id): array
     {

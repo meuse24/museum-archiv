@@ -158,10 +158,11 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_service.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_http.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
 docker compose exec backend php -m
 ```
 
-Stand nach B6: 14 Frontend-Testdateien mit 67 Tests, alle zehn v2-Integrationstests und der PHP-Syntaxcheck für 44 Dateien sind grün. Der Produktionsbuild und der gezielte ESLint-Lauf über die B5/B6-Dateien sind ebenfalls erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin den bereits bestehenden, B5/B6-unabhängigen Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
+Stand nach B7: 14 Frontend-Testdateien mit 67 Tests, alle elf v2-Integrationstests und der PHP-Syntaxcheck für 45 Dateien sind grün. Der Produktionsbuild und der gezielte ESLint-Lauf über die B5–B7-Dateien sind ebenfalls erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin den bereits bestehenden, B5–B7-unabhängigen Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
 
 Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:
 

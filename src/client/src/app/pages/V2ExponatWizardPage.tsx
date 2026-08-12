@@ -20,6 +20,7 @@ import { Link } from 'react-router-dom';
 
 import {
   createV2ExhibitDraft,
+  duplicateV2Exhibit,
   listWizardCatalog,
   listWizardChildren,
   updateV2Exhibit,
@@ -209,6 +210,33 @@ export function V2ExponatWizardPage() {
     },
     onError: (error) => setSubmitError(errorText(error)),
   });
+  const seriesMutation = useMutation({
+    mutationFn: (sourceId: number) => duplicateV2Exhibit(sourceId),
+    onSuccess: (copy) => {
+      setDraft(copy);
+      setFinished(null);
+      setSubmitError(null);
+      setDetail({
+        ...initialV2DetailState,
+        verwendungsgruppeIds: [],
+        dienstgradIds: [],
+        ausruestungsartIds: [],
+        darstellungIds: [],
+      });
+      setGround({
+        ...initialGround,
+        epocheIds: copy.epoche_ids ?? [],
+        standortId: copy.standort_id === null || copy.standort_id === undefined ? '' : String(copy.standort_id),
+        raumId: copy.raum_id === null || copy.raum_id === undefined ? '' : String(copy.raum_id),
+        ablageId: copy.ablage_id === null || copy.ablage_id === undefined ? '' : String(copy.ablage_id),
+        ablageFach: copy.ablage_fach ?? '',
+        herkunftsartId: copy.herkunftsart_id === null || copy.herkunftsart_id === undefined ? '' : String(copy.herkunftsart_id),
+      });
+      setStep(1);
+      toast.success(`Serienentwurf ${copy.objektnummer} angelegt`);
+    },
+    onError: (error) => setSubmitError(errorText(error)),
+  });
 
   if (finished) {
     return (
@@ -216,7 +244,15 @@ export function V2ExponatWizardPage() {
         <Alert severity="success">
           {finished.objektnummer} wurde als {finished.erfassungs_status === 'abgeschlossen' ? 'abgeschlossen' : 'Entwurf'} gespeichert.
         </Alert>
-        <Button component={Link} to="/" variant="contained">Zur Startseite</Button>
+        {submitError && <Alert severity="error">{submitError}</Alert>}
+        <Button
+          variant="contained"
+          disabled={seriesMutation.isPending}
+          onClick={() => seriesMutation.mutate(finished.id)}
+        >
+          {seriesMutation.isPending ? <CircularProgress size={20} /> : 'Weiteres gleichartiges Exponat erfassen'}
+        </Button>
+        <Button component={Link} to="/">Zur Startseite</Button>
       </Stack>
     );
   }

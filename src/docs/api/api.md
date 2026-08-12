@@ -142,6 +142,8 @@ Jede erfolgreiche v2-Mutation schreibt in derselben Transaktion genau einen Eint
 
 Mit `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` kann POST oder PATCH eine Bewertung ergänzen. Diese wird als neue Zeile in `exponat_wert_historie` gespeichert und nicht überschrieben; die Antwort liefert in `wert` die aktuelle Bewertung aus `v_exponat_aktueller_wert`.
 
+`POST /api/v1/exponate/{id}/duplizieren` legt für die Serienerfassung einen neuen Entwurf mit frischer Objektnummer an. Detailtyp, Standortkaskade, Herkunft und Epochen werden übernommen; Bezeichnung, Detailfelder, Bewertung und sonstige objektspezifische Angaben bleiben leer. Die Mutation verlangt Login und CSRF und liefert 201 samt `Location`.
+
 Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. `/exponate/neu-v2` ist während der Migration direkt erreichbar; mit `VITE_DATA_MODEL=museum_v2` zeigt auch `/exponate/neu` auf den Wizard. Alle 18 Detailtyp-Codes besitzen eine Fachmaske. Uniformarten, Dienstgrade und Taschen-Unterarten werden abhängig von der vorangehenden Auswahl geladen; die drei tabellenlosen Typen schreiben ihre Beschreibung ausschließlich in die Grundfelder `modell` und/oder `anmerkung`.
 
 - `GET /api/v1/exponate/{id}/print`

@@ -9,6 +9,7 @@ import { V2ExponatWizardPage } from './V2ExponatWizardPage';
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
+  duplicate: vi.fn(),
   success: vi.fn(),
 }));
 
@@ -34,6 +35,7 @@ vi.mock('../api/wizard', async () => {
   };
   return {
     createV2ExhibitDraft: mocks.create,
+    duplicateV2Exhibit: mocks.duplicate,
     updateV2Exhibit: mocks.update,
     listAktenplan: vi.fn(() => Promise.resolve([])),
     listWizardCatalog: vi.fn((resource: string) => Promise.resolve(catalogs[resource] ?? [])),
@@ -70,6 +72,20 @@ describe('V2ExponatWizardPage', () => {
       detailtyp_code: 'dt_dienstgradabzeichen',
       version: 2,
       erfassungs_status: 'abgeschlossen',
+    });
+    mocks.duplicate.mockReset().mockResolvedValue({
+      id: 100,
+      objektnummer: 'EXP-2026-0002',
+      detailtyp_id: 4,
+      detailtyp_code: 'dt_dienstgradabzeichen',
+      version: 1,
+      erfassungs_status: 'entwurf',
+      standort_id: 20,
+      raum_id: 21,
+      ablage_id: 22,
+      ablage_fach: '3',
+      herkunftsart_id: 30,
+      epoche_ids: [11],
     });
   });
 
@@ -123,5 +139,9 @@ describe('V2ExponatWizardPage', () => {
       erfassungs_status: 'abgeschlossen',
     }));
     expect(await screen.findByText(/EXP-2026-0001 wurde als abgeschlossen gespeichert/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Weiteres gleichartiges Exponat erfassen' }));
+    expect(mocks.duplicate).toHaveBeenCalledWith(99);
+    expect(await screen.findByText(/EXP-2026-0002 · Dienstgradabzeichen/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
   }, 15_000);
 });

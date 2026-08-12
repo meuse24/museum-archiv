@@ -158,7 +158,9 @@ try {
             'SELECT fehlende_felder, hinweise FROM v_exponat_unvollstaendig WHERE id = ' . (int) $completeDraft['id']
         )->fetch();
         assertAbschluss(
-            is_array($viewRow) && $viewRow['fehlende_felder'] === '' && $viewRow['hinweise'] !== '',
+            is_array($viewRow)
+            && $viewRow['fehlende_felder'] === ''
+            && $viewRow['hinweise'] === 'kein Titelbild, keine Bewertung',
             $code . ': recommendations were not separated from required fields'
         );
     }
