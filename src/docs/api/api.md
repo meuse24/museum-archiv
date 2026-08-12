@@ -136,6 +136,8 @@ Alle schreibenden Aufrufe benötigen eine Admin-Sitzung und CSRF-Token. Kinder k
 
 Bei `museum_v2` laufen `POST`, `PUT`, `PATCH` und `DELETE` ausschließlich über `ExponatService`. Ein neues Exponat benötigt `detailtyp_id`; Objektnummer und dazugehörige `zuordnung_id` werden serverseitig bestimmt. `detail` akzeptiert nur die Felder der zugehörigen v2-Detailtabelle. Ein Detailtyp-Wechsel löscht die bisherige CTI-Zeile transaktional, bevor gegebenenfalls die neue angelegt wird. PUT/PATCH müssen die gelesene `version` mitsenden, DELETE dieselbe Fassung als `If-Match: "{version}"`. Veraltete Fassungen liefern HTTP 409 mit `error=version_conflict` und `current`; erfolgreiche Änderungen erhöhen `version`.
 
+Beim Statuswechsel auf `abgeschlossen` prüft der Service die Pflichtfelder aus `v_exponat_unvollstaendig`. Fehlende Pflichtangaben liefern HTTP 422 `incomplete_exhibit` mit `fields`; die Hinweise „kein Titelbild“ und „keine Bewertung“ bleiben bewusst nicht blockierend.
+
 - `GET /api/v1/exponate/{id}/print`
   - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS

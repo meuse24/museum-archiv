@@ -48,13 +48,30 @@ try {
     $withoutDetail = $service->aktualisieren($userId, $id, [
         'version' => 2,
         'detailtyp_id' => (int) $types['dt_fahrzeug'],
-        'erfassungs_status' => 'abgeschlossen',
     ]);
     assertExponatService($withoutDetail !== null && $withoutDetail['detail'] === null, 'Tableless detail type created a detail row');
     $problems = $pdo->query(
         "SELECT COUNT(*) FROM v_exponat_konsistenz WHERE exponat_id = $id AND pruefung IN ('detailzeile_fehlt', 'detailzeile_in_falscher_tabelle', 'mehrere_detailzeilen')"
     )->fetchColumn();
     assertExponatService((int) $problems === 0, 'Consistency branches 5-7 found a detail error');
+
+    $pdo->exec('SAVEPOINT rejected_completion');
+    try {
+        $service->aktualisieren($userId, $id, ['version' => 3, 'erfassungs_status' => 'abgeschlossen']);
+        throw new RuntimeException('Incomplete exhibit was completed');
+    } catch (ExponatUnvollstaendigException $e) {
+        assertExponatService(in_array('Standort', $e->felder(), true), 'Completion error misses Standort');
+        assertExponatService(in_array('Zustand', $e->felder(), true), 'Completion error misses Zustand');
+        $pdo->exec('ROLLBACK TO SAVEPOINT rejected_completion');
+        $pdo->exec('RELEASE SAVEPOINT rejected_completion');
+    }
+    $afterRejectedCompletion = $pdo->query("SELECT version, erfassungs_status FROM exponat WHERE id = $id")->fetch();
+    assertExponatService(
+        is_array($afterRejectedCompletion)
+        && (int) $afterRejectedCompletion['version'] === 3
+        && $afterRejectedCompletion['erfassungs_status'] === 'entwurf',
+        'Rejected completion was not rolled back'
+    );
 
     try {
         $service->aktualisieren($userId, $id, ['version' => 2, 'bezeichnung' => 'Veraltet']);
@@ -71,4 +88,4 @@ try {
     $pdo->rollBack();
 }
 
-fwrite(STDOUT, "Exhibit service OK: detail changes, optimistic locking and soft delete\n");
+fwrite(STDOUT, "Exhibit service OK: details, locking, completion guard and soft delete\n");

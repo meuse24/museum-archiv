@@ -162,6 +162,8 @@ try {
 
     museum_exponat_list($pdo, $route, $routeExponatId);
 
+} catch (ExponatUnvollstaendigException $e) {
+    museum_send_error('incomplete_exhibit', 422, ['fields' => $e->felder()]);
 } catch (ExponatKonfliktException $e) {
     museum_send_error('version_conflict', 409, ['current' => $e->aktuell()]);
 } catch (ExponatValidierungException $e) {

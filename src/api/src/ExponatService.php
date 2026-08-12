@@ -24,6 +24,21 @@ final class ExponatKonfliktException extends RuntimeException
     }
 }
 
+final class ExponatUnvollstaendigException extends RuntimeException
+{
+    /** @param list<string> $felder */
+    public function __construct(private readonly array $felder)
+    {
+        parent::__construct('Das Exponat ist nicht vollstaendig');
+    }
+
+    /** @return list<string> */
+    public function felder(): array
+    {
+        return $this->felder;
+    }
+}
+
 final class ExponatService extends MuseumRepository
 {
     /** @var array<string, list<string>> */
@@ -95,7 +110,8 @@ final class ExponatService extends MuseumRepository
 
         return $this->transaction(function (PDO $pdo) use ($benutzerId, $id, $daten, $erwarteteVersion): ?array {
             $current = $pdo->prepare(
-                'SELECT detailtyp_id, version FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
+                'SELECT detailtyp_id, version, erfassungs_status FROM exponat '
+                . 'WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
             );
             $current->execute(['id' => $id]);
             $currentRow = $current->fetch();
@@ -139,6 +155,10 @@ final class ExponatService extends MuseumRepository
 
             if ($detailtypId !== $bisherigerDetailtyp || array_key_exists('detail', $daten)) {
                 $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
+            }
+            $status = $daten['erfassungs_status'] ?? $currentRow['erfassungs_status'];
+            if ($status === 'abgeschlossen') {
+                $this->abschlussPruefen($pdo, $id);
             }
             return $this->finden($pdo, $id);
         });
@@ -274,5 +294,19 @@ final class ExponatService extends MuseumRepository
             throw new ExponatValidierungException($feld . ' ist ungueltig');
         }
         return (int) $wert;
+    }
+
+    private function abschlussPruefen(PDO $pdo, int $id): void
+    {
+        $stmt = $pdo->prepare(
+            'SELECT fehlende_felder FROM v_exponat_unvollstaendig WHERE id = :id'
+        );
+        $stmt->execute(['id' => $id]);
+        $fehlend = $stmt->fetchColumn();
+        if (!is_string($fehlend) || trim($fehlend) === '') {
+            return;
+        }
+        $felder = array_values(array_filter(array_map('trim', explode(',', $fehlend))));
+        throw new ExponatUnvollstaendigException($felder);
     }
 }

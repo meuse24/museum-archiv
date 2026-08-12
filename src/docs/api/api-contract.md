@@ -41,6 +41,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `POST /api/v1/exponate` → v2-Exponat (201 und `Location`); `PATCH|PUT /api/v1/exponate/{id}` verlangt `version` und liefert die aktualisierte Fassung mit inkrementierter Version. Ein Detailtyp-Wechsel entfernt die bisherige Detailzeile und legt höchstens die neue an.
 - `DELETE /api/v1/exponate/{id}` verlangt `If-Match: "{version}"` und liefert `204`; in v2 als Soft-Delete mit `deleted_at` und erhöhter `version`.
 - Veraltete Versionen liefern `409 { "error": "version_conflict", "current": { ... } }` mit der aktuellen Serverfassung.
+- Ein Speichern mit `erfassungs_status="abgeschlossen"` wird gegen `v_exponat_unvollstaendig.fehlende_felder` geprüft. Fachliche Lücken liefern `422 { "error": "incomplete_exhibit", "fields": [...] }`; reine Hinweise wie fehlendes Titelbild oder fehlende Bewertung blockieren nicht.
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
 - `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
 - `GET /api/v1/exponate/code/{code}` – Gleiches wie `{id}`, Code dekodiert ID.
