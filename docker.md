@@ -159,10 +159,24 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_http.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
 docker compose exec backend php -m
 ```
 
-Stand nach B7: 14 Frontend-Testdateien mit 67 Tests, alle elf v2-Integrationstests und der PHP-Syntaxcheck für 45 Dateien sind grün. Der Produktionsbuild und der gezielte ESLint-Lauf über die B5–B7-Dateien sind ebenfalls erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin den bereits bestehenden, B5–B7-unabhängigen Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
+Vor C-Tests auf einer bereits bestehenden v2-Datenbank einmalig die idempotente Migration anwenden:
+
+```powershell
+Get-Content -Raw src/database/v2/04_beilagen.sql | docker compose exec -T mariadb sh -lc 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" museum_v2'
+```
+
+Der Reparaturjob läuft standardmäßig als Dry-run. Erst `--apply` führt die protokollierten Reparatur- und Aufräumoperationen aus:
+
+```powershell
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --apply
+```
+
+Stand nach C4: 15 Frontend-Testdateien mit 68 Tests, zwölf v2-Integrationstests sowie der erweiterte echte HTTP-Test und der PHP-Syntaxcheck sind grün. Der Produktionsbuild ist erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin ausschließlich den bereits bestehenden Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
 
 Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:
 
@@ -204,7 +218,7 @@ docker compose down -v
 docker compose up -d
 ```
 
-Danach werden `src/database/v2/01_ddl.sql`, `02_seed.sql` und `03_verify.sql` erneut ausgeführt. Auf dem Migrationsbranch muss `.env` dabei `MUSEUM_DB_NAME=museum_v2` enthalten; andernfalls zeigt das Backend nach dem Reset absichtlich noch auf das nicht neu aufgebaute Prototyp-Schema.
+Danach werden `src/database/v2/01_ddl.sql`, `02_seed.sql`, `03_verify.sql` und die idempotente Ergänzung `04_beilagen.sql` erneut ausgeführt. Auf dem Migrationsbranch muss `.env` dabei `MUSEUM_DB_NAME=museum_v2` enthalten; andernfalls zeigt das Backend nach dem Reset absichtlich noch auf das nicht neu aufgebaute Prototyp-Schema.
 
 ## Fehlerdiagnose
 
