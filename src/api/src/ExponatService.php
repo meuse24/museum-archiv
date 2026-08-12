@@ -111,6 +111,22 @@ final class ExponatService extends MuseumRepository
         });
     }
 
+    public function loeschen(int $benutzerId, int $id): bool
+    {
+        if ($benutzerId < 1 || $id < 1) {
+            throw new ExponatValidierungException('id ist ungueltig');
+        }
+
+        return $this->transaction(function (PDO $pdo) use ($benutzerId, $id): bool {
+            $stmt = $pdo->prepare(
+                'UPDATE exponat SET deleted_at = NOW(), updated_by = :updated_by, version = version + 1 '
+                . 'WHERE id = :id AND deleted_at IS NULL'
+            );
+            $stmt->execute(['id' => $id, 'updated_by' => $benutzerId]);
+            return $stmt->rowCount() === 1;
+        });
+    }
+
     /** @return array<string, mixed> */
     private function detailtyp(PDO $pdo, int $id): array
     {

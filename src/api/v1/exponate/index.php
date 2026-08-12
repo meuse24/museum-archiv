@@ -14,6 +14,7 @@ require __DIR__ . '/media.php';
 require __DIR__ . '/mutations.php';
 require __DIR__ . '/listing.php';
 require __DIR__ . '/../../src/ExponatCode.php';
+require __DIR__ . '/../../src/ExponatService.php';
 
 museum_apply_cors([], ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 museum_apply_rate_limit('exponate');
@@ -22,8 +23,9 @@ $method = museum_allow_methods(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 $pathInfo = museum_request_path();
 $segments = $pathInfo === '' ? [] : explode('/', $pathInfo);
 
+$actor = null;
 if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
-    museum_require_login();
+    $actor = museum_require_login();
     museum_csrf_verify();
 }
 
@@ -75,6 +77,7 @@ if (count($segments) === 1 && $segments[0] === 'print') {
 
 try {
     $pdo = museum_pdo();
+    $isV2 = museum_database_config()['name'] === 'museum_v2';
 
     if ($route === 'print') {
         if ($method !== 'GET') {
@@ -131,12 +134,18 @@ try {
         if ($route !== 'item') {
             museum_send_error('not_found', 404);
         }
+        if ($isV2) {
+            museum_exponat_delete_v2($pdo, $routeExponatId, (int) $actor['id']);
+        }
         museum_exponat_delete($pdo, $routeExponatId, $projectRoot);
     }
 
     if ($method === 'PUT' || $method === 'PATCH') {
         if ($route !== 'item') {
             museum_send_error('not_found', 404);
+        }
+        if ($isV2) {
+            museum_exponat_update_v2($pdo, $routeExponatId, (int) $actor['id']);
         }
         museum_exponat_update($pdo, $routeExponatId, $method);
     }
@@ -145,11 +154,16 @@ try {
         if ($route !== 'collection') {
             museum_send_error('not_found', 404);
         }
+        if ($isV2) {
+            museum_exponat_create_v2($pdo, (int) $actor['id']);
+        }
         museum_exponat_create($pdo);
     }
 
     museum_exponat_list($pdo, $route, $routeExponatId);
 
+} catch (ExponatValidierungException $e) {
+    museum_send_error('validation_error', 400, ['fields' => ['_schema' => $e->getMessage()]]);
 } catch (PDOException $e) {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();

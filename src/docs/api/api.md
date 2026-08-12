@@ -134,6 +134,8 @@ Alle schreibenden Aufrufe benötigen eine Admin-Sitzung und CSRF-Token. Kinder k
 
 #### Exponate
 
+Bei `museum_v2` laufen `POST`, `PUT`, `PATCH` und `DELETE` ausschließlich über `ExponatService`. Ein neues Exponat benötigt `detailtyp_id`; Objektnummer und dazugehörige `zuordnung_id` werden serverseitig bestimmt. `detail` akzeptiert nur die Felder der zugehörigen v2-Detailtabelle. Ein Detailtyp-Wechsel löscht die bisherige CTI-Zeile transaktional, bevor gegebenenfalls die neue angelegt wird. `DELETE` ist ein Soft-Delete und erhöht `version`.
+
 - `GET /api/v1/exponate/{id}/print`
   - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS

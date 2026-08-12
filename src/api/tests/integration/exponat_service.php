@@ -53,6 +53,11 @@ try {
         "SELECT COUNT(*) FROM v_exponat_konsistenz WHERE exponat_id = $id AND pruefung IN ('detailzeile_fehlt', 'detailzeile_in_falscher_tabelle', 'mehrere_detailzeilen')"
     )->fetchColumn();
     assertExponatService((int) $problems === 0, 'Consistency branches 5-7 found a detail error');
+
+    assertExponatService($service->loeschen($userId, $id), 'Soft delete failed');
+    $deleted = $pdo->query("SELECT deleted_at, version FROM exponat WHERE id = $id")->fetch();
+    assertExponatService(is_array($deleted) && $deleted['deleted_at'] !== null, 'Soft delete timestamp is missing');
+    assertExponatService((int) $deleted['version'] === 2, 'Soft delete did not increment version');
 } finally {
     $pdo->rollBack();
 }

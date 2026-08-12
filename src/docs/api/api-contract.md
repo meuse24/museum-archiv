@@ -37,6 +37,9 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `POST /api/v1/kataloge/{name}/{id}/zusammenfuehren` mit `{ ziel_id }` → verschiebt alle Referenzen transaktional und legt die Quelle still; nur Admin, CSRF erforderlich.
 
 ## Exponate
+- Bei `museum_v2` verwenden alle Schreiboperationen den zentralen `ExponatService`. POST erwartet mindestens `detailtyp_id`; `zuordnung_id` wird serverseitig aus dem Detailtyp abgeleitet und `objektnummer` atomar vergeben. Grundfelder entsprechen dem v2-Schema, `detail` enthält ausschließlich die Felder der zugeordneten CTI-Tabelle.
+- `POST /api/v1/exponate` → v2-Exponat (201 und `Location`); `PATCH|PUT /api/v1/exponate/{id}` → aktualisiertes v2-Exponat. Ein Detailtyp-Wechsel entfernt die bisherige Detailzeile und legt höchstens die neue an.
+- `DELETE /api/v1/exponate/{id}` → `204`; in v2 als Soft-Delete mit `deleted_at` und erhöhter `version`.
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
 - `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
 - `GET /api/v1/exponate/code/{code}` – Gleiches wie `{id}`, Code dekodiert ID.
