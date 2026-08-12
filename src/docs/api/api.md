@@ -140,6 +140,10 @@ Beim Statuswechsel auf `abgeschlossen` prüft der Service die Pflichtfelder aus 
 
 Jede erfolgreiche v2-Mutation schreibt in derselben Transaktion genau einen Eintrag nach `exponat_aenderung`. Er enthält Benutzer, Aktion und JSON-Diff; bei Validierungs- oder Versionsfehlern bleibt die Historie unverändert.
 
+Mit `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` kann POST oder PATCH eine Bewertung ergänzen. Diese wird als neue Zeile in `exponat_wert_historie` gespeichert und nicht überschrieben; die Antwort liefert in `wert` die aktuelle Bewertung aus `v_exponat_aktueller_wert`.
+
+Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. `/exponate/neu-v2` ist während der Migration direkt erreichbar; mit `VITE_DATA_MODEL=museum_v2` zeigt auch `/exponate/neu` auf den Wizard. B5 deckt den vollständigen Dienstgradabzeichen-Referenzpfad ab, die weiteren Detailmasken folgen in B6.
+
 - `GET /api/v1/exponate/{id}/print`
   - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS

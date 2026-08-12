@@ -112,8 +112,14 @@ try {
     $updated = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId, $cookieJar, 'PATCH', [
         'version' => 1,
         'bezeichnung' => 'HTTP-Integration aktualisiert ' . $suffix,
+        'wert' => ['betrag_eur' => '125.50', 'bewertungsjahr' => 2026],
     ], $csrfHeaders);
-    assertExponatHttp($updated['status'] === 200 && (int) $updated['body']['version'] === 2, 'HTTP update failed');
+    assertExponatHttp(
+        $updated['status'] === 200
+        && (int) $updated['body']['version'] === 2
+        && (string) $updated['body']['wert']['betrag_eur'] === '125.50',
+        'HTTP update with value history failed'
+    );
 
     $conflict = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId, $cookieJar, 'PATCH', [
         'version' => 1,
@@ -154,4 +160,4 @@ try {
     @unlink($serverLog);
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, update, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, value history, conflict and soft delete\n");

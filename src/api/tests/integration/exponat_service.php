@@ -45,9 +45,11 @@ try {
         'version' => 1,
         'detailtyp_id' => (int) $types['dt_buch'],
         'detail' => ['werktitel' => 'Testbuch', 'erscheinungsjahr' => 2026],
+        'wert' => ['betrag_eur' => '125.50', 'bewertungsjahr' => 2026],
     ]);
     assertExponatService($book !== null && $book['detailtyp_code'] === 'dt_buch', 'Detail type was not changed');
     assertExponatService($book['detail']['werktitel'] === 'Testbuch', 'Replacement detail was not written');
+    assertExponatService((string) $book['wert']['betrag_eur'] === '125.50', 'Value history was not written');
     assertExponatService((int) $pdo->query("SELECT COUNT(*) FROM exponat_abzeichen WHERE exponat_id = $id")->fetchColumn() === 0, 'Old detail row remains');
 
     $withoutDetail = $service->aktualisieren($userId, $id, [

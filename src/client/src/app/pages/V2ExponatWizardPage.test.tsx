@@ -1,0 +1,124 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { V2ExponatWizardPage } from './V2ExponatWizardPage';
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  success: vi.fn(),
+}));
+
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 1, username: 'admin', display_name: 'Admin', role: 'admin' } }),
+}));
+vi.mock('../hooks/useToast', () => ({
+  useToast: () => ({ success: mocks.success, error: vi.fn(), info: vi.fn() }),
+}));
+vi.mock('../api/wizard', async () => {
+  const item = (id: number, code: string, bezeichnung: string, children?: unknown[]) => ({ id, code, bezeichnung, sortierung: id, children });
+  const catalogs: Record<string, unknown[]> = {
+    zuordnungen: [item(2, 'uniformierung', 'Uniformierung')],
+    epochen: [item(10, 'ep_1945_2005', '1945–2005', [item(11, 'ep_1970er', '1970er Jahre')])],
+    standorte: [item(20, 'st_bregenz', 'Bregenz LPD')],
+    herkunftsarten: [item(30, 'hk_schenkung', 'Schenkung')],
+    zustaende: [item(40, 'zu_gut', 'Gut')],
+    zustandsanmerkungen: [],
+    verfuegbarkeiten: [],
+    schaetzer: [],
+    abzeichentraeger: [item(50, 'tr_kragen', 'Kragen')],
+    verwendungsgruppen: [item(60, 'vg_dienstfuehrung', 'Dienstführung')],
+  };
+  return {
+    createV2ExhibitDraft: mocks.create,
+    updateV2Exhibit: mocks.update,
+    listWizardCatalog: vi.fn((resource: string) => Promise.resolve(catalogs[resource] ?? [])),
+    listWizardChildren: vi.fn((parent: string) => {
+      if (parent === 'zuordnungen') return Promise.resolve([item(4, 'dt_dienstgradabzeichen', 'Dienstgradabzeichen')]);
+      if (parent === 'verwendungsgruppen') return Promise.resolve([item(70, 'dg_bezinsp', 'BezInsp')]);
+      if (parent === 'standorte') return Promise.resolve([item(21, 'raum_depot', 'Depot')]);
+      if (parent === 'raeume') return Promise.resolve([item(22, 'ablage_kasten', 'Kasten/Vitrine')]);
+      return Promise.resolve([]);
+    }),
+  };
+});
+
+async function selectOption(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(screen.getByRole('combobox', { name: new RegExp(`^${label}(?: \\*)?$`) }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+describe('V2ExponatWizardPage', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    mocks.create.mockReset().mockResolvedValue({
+      id: 99,
+      objektnummer: 'EXP-2026-0001',
+      detailtyp_id: 4,
+      detailtyp_code: 'dt_dienstgradabzeichen',
+      version: 1,
+      erfassungs_status: 'entwurf',
+    });
+    mocks.update.mockReset().mockResolvedValue({
+      id: 99,
+      objektnummer: 'EXP-2026-0001',
+      detailtyp_id: 4,
+      detailtyp_code: 'dt_dienstgradabzeichen',
+      version: 2,
+      erfassungs_status: 'abgeschlossen',
+    });
+  });
+
+  it('erfasst das Dienstgradabzeichen-Beispiel über drei abhängige Schritte', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <V2ExponatWizardPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await selectOption(user, 'Zuordnung', 'Uniformierung');
+    expect(await screen.findByText('Detailtyp automatisch: Dienstgradabzeichen')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Entwurf anlegen und weiter' }));
+    expect(mocks.create).toHaveBeenCalledWith(4);
+
+    await selectOption(user, 'Träger', 'Kragen');
+    await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
+    await selectOption(user, 'Dienstgrad', 'BezInsp');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+
+    await user.type(screen.getByRole('textbox', { name: /^Bezeichnung/ }), 'Dienstgradabzeichen Kragen BezInsp');
+    await selectOption(user, 'Epochen', '1945–2005 › 1970er Jahre');
+    await user.keyboard('{Escape}');
+    await selectOption(user, 'Standort', 'Bregenz LPD');
+    await selectOption(user, 'Raum', 'Depot');
+    await selectOption(user, 'Ablage', 'Kasten/Vitrine');
+    await user.type(screen.getByLabelText('Fach/Schublade'), '3');
+    await selectOption(user, 'Herkunft', 'Schenkung');
+    await selectOption(user, 'Zustand', 'Gut');
+    await user.click(screen.getByRole('button', { name: 'Speichern & abschließen' }));
+
+    expect(mocks.update).toHaveBeenCalledWith(99, expect.objectContaining({
+      version: 1,
+      bezeichnung: 'Dienstgradabzeichen Kragen BezInsp',
+      epoche_ids: [11],
+      standort_id: 20,
+      raum_id: 21,
+      ablage_id: 22,
+      ablage_fach: '3',
+      herkunftsart_id: 30,
+      zustand_id: 40,
+      verwendungsgruppe_ids: [60],
+      dienstgrad_ids: [70],
+      detail: { traeger_id: 50, ist_paar: true, seite: null },
+      erfassungs_status: 'abgeschlossen',
+    }));
+    expect(await screen.findByText(/EXP-2026-0001 wurde als abgeschlossen gespeichert/)).toBeInTheDocument();
+  }, 15_000);
+});

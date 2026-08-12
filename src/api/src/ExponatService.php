@@ -106,6 +106,7 @@ final class ExponatService extends MuseumRepository
             $id = (int) $pdo->lastInsertId();
             $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
             $this->mehrfachErsetzen($pdo, $id, $daten, true);
+            $this->wertSchreiben($pdo, $id, $benutzerId, $daten['wert'] ?? null);
             $created = $this->finden($pdo, $id);
             $this->historieSchreiben($pdo, $id, $benutzerId, 'anlage', $this->diff([], $created));
             return $created;
@@ -171,6 +172,9 @@ final class ExponatService extends MuseumRepository
                 $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
             }
             $this->mehrfachErsetzen($pdo, $id, $daten, false);
+            if (array_key_exists('wert', $daten)) {
+                $this->wertSchreiben($pdo, $id, $benutzerId, $daten['wert']);
+            }
             $status = $daten['erfassungs_status'] ?? $currentRow['erfassungs_status'];
             if ($status === 'abgeschlossen') {
                 $this->abschlussPruefen($pdo, $id);
@@ -319,6 +323,13 @@ final class ExponatService extends MuseumRepository
             $values->execute(['id' => $id]);
             $row[$feld] = array_map('intval', $values->fetchAll(PDO::FETCH_COLUMN));
         }
+        $wert = $pdo->prepare(
+            'SELECT betrag_eur, bewertungsjahr, schaetzer_id, anmerkung '
+            . 'FROM v_exponat_aktueller_wert WHERE exponat_id = :id'
+        );
+        $wert->execute(['id' => $id]);
+        $wertRow = $wert->fetch();
+        $row['wert'] = is_array($wertRow) ? $wertRow : null;
         unset($row['detail_tabelle']);
         return $row;
     }
@@ -411,6 +422,45 @@ final class ExponatService extends MuseumRepository
             'benutzer_id' => $benutzerId,
             'aktion' => $aktion,
             'aenderungen' => json_encode($aenderungen, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        ]);
+    }
+
+    private function wertSchreiben(PDO $pdo, int $exponatId, int $benutzerId, mixed $wert): void
+    {
+        if ($wert === null) {
+            return;
+        }
+        if (!is_array($wert)) {
+            throw new ExponatValidierungException('wert muss ein Objekt sein');
+        }
+        $betrag = $wert['betrag_eur'] ?? null;
+        if (!is_numeric($betrag) || (float) $betrag < 0) {
+            throw new ExponatValidierungException('wert.betrag_eur ist ungueltig');
+        }
+        $jahr = $this->positiveId($wert['bewertungsjahr'] ?? null, 'wert.bewertungsjahr');
+        if ($jahr < 1900 || $jahr > 2200) {
+            throw new ExponatValidierungException('wert.bewertungsjahr ist ungueltig');
+        }
+        $schaetzerId = $wert['schaetzer_id'] ?? null;
+        if ($schaetzerId !== null) {
+            $schaetzerId = $this->positiveId($schaetzerId, 'wert.schaetzer_id');
+        }
+        $anmerkung = $wert['anmerkung'] ?? null;
+        if ($anmerkung !== null && !is_string($anmerkung)) {
+            throw new ExponatValidierungException('wert.anmerkung ist ungueltig');
+        }
+        $stmt = $pdo->prepare(
+            'INSERT INTO exponat_wert_historie '
+            . '(exponat_id, betrag_eur, bewertungsjahr, schaetzer_id, anmerkung, created_by) '
+            . 'VALUES (:exponat_id, :betrag_eur, :bewertungsjahr, :schaetzer_id, :anmerkung, :created_by)'
+        );
+        $stmt->execute([
+            'exponat_id' => $exponatId,
+            'betrag_eur' => $betrag,
+            'bewertungsjahr' => $jahr,
+            'schaetzer_id' => $schaetzerId,
+            'anmerkung' => $anmerkung === null ? null : trim($anmerkung),
+            'created_by' => $benutzerId,
         ]);
     }
 }

@@ -18,6 +18,7 @@ import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const CatalogAdminPage = lazy(() => import('./pages/CatalogAdminPage').then((m) => ({ default: m.CatalogAdminPage })));
+const V2ExponatWizardPage = lazy(() => import('./pages/V2ExponatWizardPage').then((m) => ({ default: m.V2ExponatWizardPage })));
 const ReferenceDataPage = lazy(() => import('./pages/ReferenceDataPage').then((m) => ({ default: m.ReferenceDataPage })));
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
 const PausengamePage = lazy(() => import('./pages/PausengamePage').then((m) => ({ default: m.PausengamePage })));
@@ -254,7 +255,11 @@ export function AppRoutes() {
         <Route path="/" element={<Home />} />
         <Route path="/exponate" element={<Exponate />}>
           <Route index element={<ExponatePage />} />
-          <Route path="neu" element={<ExponatCreatePage />} />
+          <Route
+            path="neu"
+            element={import.meta.env.VITE_DATA_MODEL === 'museum' ? <ExponatCreatePage /> : <LazyPage><V2ExponatWizardPage /></LazyPage>}
+          />
+          <Route path="neu-v2" element={<LazyPage><V2ExponatWizardPage /></LazyPage>} />
           <Route
             path=":id"
             element={

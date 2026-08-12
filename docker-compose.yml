@@ -10,6 +10,7 @@ services:
       VITE_BASE: /archiv/
       VITE_HOST: 0.0.0.0
       VITE_PORT: 5175
+      VITE_DATA_MODEL: ${MUSEUM_DB_NAME:-museum_v2}
       VITE_PROXY_TARGET: http://backend
       VITE_USE_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"

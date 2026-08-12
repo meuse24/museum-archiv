@@ -14,6 +14,8 @@ Die lokale Anwendung laeuft ausschliesslich in drei Linux-Containern unter Docke
 
 Intern verbindet sich PHP mit `mariadb:3306`. Das Frontend leitet `/api`, `/archiv/api` und `/uploads` an `http://backend` weiter. Der lokale Stack setzt immer `MUSEUM_DB_PROFILE=local` und kontaktiert weder World4You noch Remote-WebDAV.
 
+Compose reicht `MUSEUM_DB_NAME` zusätzlich als `VITE_DATA_MODEL` an das Frontend weiter. Bei `museum_v2` öffnet `/exponate/neu` den dreistufigen v2-Wizard; bei `museum` bleibt die bisherige Erfassungsmaske aktiv. Für gezielte Migrationstests ist der Wizard unabhängig davon unter `/exponate/neu-v2` erreichbar.
+
 Lokale URLs:
 
 - Anwendung: `http://localhost:5175/archiv/`
@@ -158,6 +160,8 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
 docker compose exec backend php -m
 ```
+
+Stand nach B5: 12 Frontend-Testdateien mit 26 Tests, alle zehn v2-Integrationstests und der PHP-Syntaxcheck für 44 Dateien sind grün. Der Produktionsbuild und der gezielte ESLint-Lauf über die B5-Dateien sind ebenfalls erfolgreich. Der repo-weite ESLint-Lauf meldet weiterhin den bereits bestehenden, B5-unabhängigen Befund `react-hooks/set-state-in-effect` in `UploadMediaDialog.tsx`.
 
 Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:
 
