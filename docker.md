@@ -146,6 +146,7 @@ Am 12. August 2026 wurde der externe Dump erfolgreich importiert. Die Docker-Wer
 docker compose exec frontend npm test
 docker compose exec frontend npm run build
 docker compose exec backend sh -lc 'find /var/www/html/src -name "*.php" -print0 | xargs -0 -n1 php -l'
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/database.php
 docker compose exec backend php -m
 ```
 
@@ -176,7 +177,7 @@ docker compose down -v
 docker compose up -d
 ```
 
-Danach werden `schema.sql` und `seed.sql` erneut importiert.
+Danach werden `src/database/v2/01_ddl.sql`, `02_seed.sql` und `03_verify.sql` erneut ausgeführt. Auf dem Migrationsbranch muss `.env` dabei `MUSEUM_DB_NAME=museum_v2` enthalten; andernfalls zeigt das Backend nach dem Reset absichtlich noch auf das nicht neu aufgebaute Prototyp-Schema.
 
 ## Fehlerdiagnose
 

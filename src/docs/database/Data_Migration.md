@@ -1278,14 +1278,17 @@ Drei Stellen, an denen Erfahrung sagt, dass es klemmt:
 | Paket | Status | Umsetzung und Nachweis |
 |---|---|---|
 | **A1 Schema aufsetzen** | **abgeschlossen** | `docker-compose.yml` verwendet für neue Datenvolumes `museum_v2` sowie `v2/01_ddl.sql`, `v2/02_seed.sql` und anschließend `v2/03_verify.sql`. `.env.example` zeigt ebenfalls auf `museum_v2`. Ein isolierter Neuaufbau mit MariaDB 12.1.2 ergab 50 Tabellen, 4 Views, 180 Katalogwerte, 16 Dienstgrad-Zuordnungen und einen Aktenplan-Platzhalter; der Anwendungsbenutzer konnte anschließend auf das Schema zugreifen. |
-| **A2 Datenzugriffsschicht** | **als Nächstes** | PDO-Konfiguration entdoppeln, Transaktionsgrenzen definieren und einen Integrationstest gegen `museum_v2` ergänzen. |
-| **A3–A6 Backend-Fundament** | geplant | Detailtyp-Allowlist, Nummernkreis, Benutzerumstellung und lesende Katalog-API in dieser Reihenfolge. A5 kann nach A2 parallel zu A3/A4/A6 bearbeitet werden. |
+| **A2 Datenzugriffsschicht** | **abgeschlossen** | `museum_database_config()` löst Datei- und Umgebungswerte einmalig auf, `museum_create_pdo()` erzeugt strikt konfigurierte Verbindungen und `museum_transaction()` kapselt Commit/Rollback. `MuseumRepository` stellt Verbindung und Transaktionsgrenze für konkrete Repositories bereit. Der Integrationstest liest 18 Detailtypen, schreibt einen Aktenplan-Prüfsatz und weist dessen automatischen Rollback nach. |
+| **A3 Detailtyp-Allowlist** | **als Nächstes** | Die 18 freigegebenen Codes und ihre 11 möglichen Detailtabellen als unveränderliche Backend-Zuordnung implementieren und gegen `katalog_detailtyp` prüfen. |
+| **A4–A6 Backend-Fundament** | geplant | Nummernkreis, Benutzerumstellung und lesende Katalog-API in dieser Reihenfolge. A5 kann nach A2 parallel zu A3/A4/A6 bearbeitet werden. |
 | **A7–A9 Katalogpflege** | geplant, vor Fachabnahme zwingend | Schreib-API, transaktionales Zusammenführen und anschließend die Verwaltungsoberfläche. |
 | **B–D** | geplant | Umsetzung gemäß Abhängigkeiten in Kap. 16.6; keine produktive Umschaltung vor grünen Backend-Integrationstests. |
 
 `03_verify.sql` ist bewusst Teil der Docker-Initialisierung. Das Skript bricht mit `SQLSTATE 45000` ab, sobald Struktur, Seed-Mengen oder die beiden Prüfviews vom erwarteten leeren Ausgangszustand abweichen. Die 180 Katalogwerte zählen die 25 fachlichen Katalogtabellen; die 16 Zeilen der technischen m:n-Tabelle `katalog_dienstgrad_gruppe` werden separat geprüft.
 
 Die bestehende lokale `.env` darf während A2 bis D6 weiterhin `MUSEUM_DB_NAME=museum` setzen und damit den Compose-Standard überschreiben. So bleibt die alte Anwendung im Zwischenstand funktionsfähig. Neue Umgebungen starten über `.env.example` bereits mit `museum_v2`; die endgültige Umschaltung der bestehenden Umgebung erfolgt erst in Phase 4. Ein Löschen des laufenden Docker-Volumes ist für die Verifikation nicht erforderlich und wurde beim Implementierungsbeginn nicht durchgeführt.
+
+Der A2-Test liegt unter `src/api/tests/integration/database.php` und besitzt eine harte Zielsperre: Er läuft ausschließlich mit `MUSEUM_DB_NAME=museum_v2`. Sein Schreibtest verwendet eine zufällige, hohe Aktenzahl, löst innerhalb von `museum_transaction()` gezielt eine Testexception aus und prüft anschließend, dass weder eine offene Transaktion noch ein Datensatz zurückbleibt. Auf einer bereits vor A1 erzeugten lokalen Datenbank muss der bestehende Anwendungsbenutzer einmalig Rechte auf `museum_v2` erhalten; bei einem frischen v2-Volume erledigt das MariaDB-Image diese Vergabe automatisch.
 
 ---
 
