@@ -252,6 +252,7 @@ export function V2ExponatWizardPage() {
         >
           {seriesMutation.isPending ? <CircularProgress size={20} /> : 'Weiteres gleichartiges Exponat erfassen'}
         </Button>
+        <Button component={Link} to={`/exponate/${finished.id}/beilagen`} variant="outlined">Beilagen verwalten</Button>
         <Button component={Link} to="/">Zur Startseite</Button>
       </Stack>
     );
