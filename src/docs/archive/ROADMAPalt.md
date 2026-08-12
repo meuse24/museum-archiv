@@ -11,7 +11,7 @@ Sie dient als Orientierung fuer Entwickler *und* als Kontextquelle fuer CLI-Tool
 - **Windows (native)** – WSL wurde abgelöst
 - **Apache 2.4.58** als Webserver
 - **PHP 8.2** (nativ, ohne XAMPP)
-- **MariaDB** mit Benutzer `root` / Passwort `b19evk`
+- **MariaDB** mit lokal konfiguriertem Anwendungsbenutzer; Zugangsdaten werden nicht versioniert
 - Virtual Host: `http://museum-archiv.local`
 - DocumentRoot: `/var/www/museum-archiv`
 

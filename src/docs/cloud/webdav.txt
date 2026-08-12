@@ -1,6 +1,9 @@
+WebDAV-Zugangsdaten werden nicht versioniert.
 
-url: https://cloudlogin02.world4you.com
-username: 31050971
-password: sGd$W8sHZ9
-folder: museum
+Lokale Provider-Konfiguration:
+  src/config/webdav.remote.php
 
+Versionierte Vorlage:
+  src/config/webdav.remote.example.php
+
+Alle Zugangsdaten, die jemals in Git standen, gelten als kompromittiert und muessen beim Provider rotiert werden.

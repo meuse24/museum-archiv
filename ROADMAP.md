@@ -1,13 +1,13 @@
 # Museum-Archiv - Roadmap
 
-**Stand:** 2025-12-30
-**Status:** Produktivbetrieb (React Frontend + PHP API)
+**Stand:** 2026-08-12
+**Status:** Produktivbetrieb bei World4You; lokale Entwicklung vollständig über Docker Desktop
 
 ---
 
 ## Aktueller Stand
 
-### ✅ Abgeschlossen (2024-2025)
+### ✅ Abgeschlossen (2024-2026)
 
 **Frontend-Modernisierung:**
 - Legacy Vanilla-JS UI vollständig durch React 19 + TypeScript ersetzt
@@ -22,10 +22,37 @@
 - MariaDB/MySQL Datenbank
 - RESTful API unter `/api/v1/*`
 - Monorepo-Struktur mit `src/` (Entwicklung) und `dist/` (Deployment)
+- Lokaler Drei-Container-Stack mit Node 24, PHP 8.2/Apache und MariaDB 12.1
+- Persistente Docker-Datenbank und lokale Uploads als Windows-Bind-Mount
+- Getrenntes, weiterhin FTP-faehiges World4You-Build-Paket in `dist/`
+
+**Docker-Migration (2026-08-12):**
+- Nativen Datenbestand extern gesichert und vollstaendig in Docker importiert
+- Tabellenzahlen verifiziert: `user=1`, `exponat=200`, `exponat_media=0`, `kategorie=7`, `aktenplan=9`
+- Frontendtests, TypeScript/Vite-Build, PHP-Lint, Auth/CSRF, Medien und Backup erfolgreich geprueft
+- Native PHP-Installation entfernt; Docker-Stack benoetigt kein natives PHP oder MariaDB
+- Vollstaendige Betriebsanleitung: [`docker.md`](docker.md)
 
 ---
 
-## Aktuelle Prioritäten (Q1 2026)
+## Aktuelle Prioritaeten (August 2026)
+
+### 0. Docker-Entwicklungsumgebung und Datenmigration (ABGESCHLOSSEN)
+
+**Ziel:** Reproduzierbare lokale Entwicklung ohne native PHP-/MariaDB-Abhaengigkeit
+
+**Aufgaben:**
+- [x] React/Vite mit Windows-tauglichem HMR im Node-Container
+- [x] PHP 8.2/Apache mit allen benoetigten Erweiterungen und Quellcode-Bind-Mount
+- [x] MariaDB 12.1 mit Healthcheck, Anwendungsbenutzer und persistentem Volume
+- [x] Native Datenbank extern sichern, importieren und Tabellenzahlen vergleichen
+- [x] Login, CSRF, Medienverarbeitung, ZIP-Backup und Persistenz testen
+- [x] Native PHP-Installation 8.2.30 entfernen und PATH bereinigen
+- [x] Provider-Konfigurationen aus Git-Verfolgung nehmen und Vorlagen anlegen
+- [ ] MariaDB 12.1.2 einmalig in einer administrativen PowerShell deinstallieren
+- [ ] Frueher eingecheckte World4You-Zugangsdaten beim Provider rotieren
+
+**Status:** Technische Umsetzung und Abnahme abgeschlossen. Die beiden offenen Punkte benoetigen Windows-Administratorrechte beziehungsweise Providerzugriff; Details stehen in [`docker.md`](docker.md).
 
 ### 1. Projekt-Reorganisation (ABGESCHLOSSEN)
 
@@ -49,20 +76,22 @@
 
 ---
 
-### 2. WebDAV Medien-Storage (Remote) (IN ARBEIT)
+### 2. WebDAV Medien-Storage (Remote) (IMPLEMENTIERT, PROVIDER-ABNAHME OFFEN)
 
 **Ziel:** Medien in Remote via WebDAV speichern, lokal bleibt `uploads/`. Zugriff in der App ueber API-Proxy.
 
 **Aufgaben:**
-- [ ] Storage-Abstraktion (local/webdav) + `config/webdav.remote.php` in `dist`
-- [ ] Upload-Flow: Resize -> Tempfile -> WebDAV PUT; max. 2048px (optional hoeher), Image-Byte-Limit nur fuer Bilder
-- [ ] API-Proxy: `GET /api/v1/exponate/{id}/media/{media_id}/file` + `media_url` in Responses
-- [ ] Delete/Backup: WebDAV-Delete; Admin-Backup DB-only (Cloud-Backup manuell)
-- [ ] Frontend/Print: `media_url` bevorzugen
-- [ ] Doku-Update (api-contract, environment, deployment, edge-cases)
-- [ ] Git-Workflow: feature-Branch, Commits pro Phase, Merge nach Tests
+- [x] Storage-Abstraktion (`local`/`webdav`) und lokale Provider-Konfiguration
+- [x] Upload-Flow: Resize -> Tempfile -> WebDAV PUT; max. 2048px und Bildgroessenlimit
+- [x] API-Proxy fuer Mediendateien und `media_url` in Responses
+- [x] WebDAV-Delete und DB-only-Backup fuer Remote-Betrieb
+- [x] Frontend/Print bevorzugt `media_url`
+- [x] Dokumentation fuer API, Umgebung und Deployment aktualisiert
+- [x] Reale Provider-Dateien ignoriert; bereinigte `*.example.php`-Vorlagen versioniert
+- [ ] Kompromittierte Provider-Zugangsdaten rotieren
+- [ ] WebDAV-Healthcheck und Medienfluss nach Rotation am Produktivsystem abnehmen
 
-**Zeitrahmen:** Q1 2026
+**Status:** Code abgeschlossen; produktive Abnahme wartet auf die Zugangsdatenrotation.
 
 ---
 
@@ -83,8 +112,9 @@
 - [ ] PHPUnit Setup
 - [ ] API-Endpunkt-Tests (Smoke Tests)
 - [ ] Datenbank-Integrationstests
+- [x] Docker-Abnahme fuer DB, Auth/CSRF, Medien, Backup und Persistenz manuell durchgefuehrt und dokumentiert
 
-**Zeitrahmen:** Q1 2026
+**Zeitrahmen:** Automatisierung der vorhandenen Smoke-Tests neu terminieren
 
 ---
 
@@ -98,7 +128,7 @@
 - [ ] Performance-Metriken sammeln (Core Web Vitals)
 - [ ] Uptime-Monitoring einrichten
 
-**Zeitrahmen:** Q1 2026
+**Zeitrahmen:** Backlog, neu zu terminieren
 
 ---
 
@@ -113,13 +143,13 @@
 - [ ] Kontrast-Verhältnisse optimieren
 - [ ] ARIA-Labels ergänzen
 
-**Zeitrahmen:** Q1 2026
+**Zeitrahmen:** Backlog, neu zu terminieren
 
 ---
 
-## Geplante Features (Q2-Q4 2026)
+## Feature-Backlog (ab Q4 2026, neu zu priorisieren)
 
-### 5. User Feedback & UX-Verbesserungen
+### 6. User Feedback & UX-Verbesserungen
 
 **Ziel:** User Feedback sammeln und umsetzen
 
@@ -129,11 +159,11 @@
 - [ ] Quick Wins umsetzen
 - [ ] Performance-Optimierungen
 
-**Zeitrahmen:** Q2 2026
+**Zeitrahmen:** Backlog, nach Nutzerfeedback priorisieren
 
 ---
 
-### 6. Erweiterte Such- und Filterfunktionen
+### 7. Erweiterte Such- und Filterfunktionen
 
 **Ziel:** Effizienteres Arbeiten mit großen Datenmengen
 
@@ -144,11 +174,11 @@
 - [ ] Erweiterte Sortierung
 - [ ] Favoriten/Merkliste
 
-**Zeitrahmen:** Q3 2026
+**Zeitrahmen:** Backlog, neu zu terminieren
 
 ---
 
-### 7. Export-Erweiterungen
+### 8. Export-Erweiterungen
 
 **Ziel:** Flexible Daten-Exports für verschiedene Anwendungsfälle
 
@@ -158,11 +188,11 @@
 - [ ] Druck-Templates anpassbar machen
 - [ ] QR-Code-Labels als PDF-Batch
 
-**Zeitrahmen:** Q3 2026
+**Zeitrahmen:** Backlog, neu zu terminieren
 
 ---
 
-### 8. Performance-Optimierung
+### 9. Performance-Optimierung
 
 **Ziel:** Schnellere Ladezeiten, bessere Mobile-Performance
 
@@ -173,11 +203,11 @@
 - [ ] Service Worker für Offline-Capabilities (PWA)
 - [ ] API-Caching-Strategie überarbeiten
 
-**Zeitrahmen:** Q4 2026
+**Zeitrahmen:** Q4 2026 oder spaeter, nach Audit priorisieren
 
 ---
 
-### 9. API-Dokumentation & Erweiterung
+### 10. API-Dokumentation & Erweiterung
 
 **Ziel:** API für externe Nutzung vorbereiten (optional)
 
@@ -187,7 +217,7 @@
 - [ ] Webhook-Support für Änderungen
 - [ ] API-Rate-Limiting
 
-**Zeitrahmen:** Q4 2026 (optional)
+**Zeitrahmen:** Optionaler Backlog
 
 ---
 
@@ -233,6 +263,13 @@
 ---
 
 ## Changelog
+
+**2026-08-12:**
+- Lokale Drei-Container-Entwicklungsumgebung umgesetzt und abgenommen
+- Nativen MariaDB-Bestand gesichert und mit identischen Tabellenzahlen nach Docker migriert
+- Native PHP-Installation entfernt; MariaDB-Deinstallation als administrativer Restschritt dokumentiert
+- Provider-Secrets aus dem aktuellen Git-Stand entfernt und Beispielkonfigurationen angelegt
+- WebDAV-Implementierung als abgeschlossen markiert; Provider-Rotation und Produktivabnahme bleiben offen
 
 **2025-12-26:**
 - Projekt-Reorganisation abgeschlossen (src/dist-Struktur)

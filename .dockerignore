@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+dist
+uploads
+node_modules
+src/client/node_modules
+src/config/db.remote.php
+src/config/webdav.remote.php
+*.log

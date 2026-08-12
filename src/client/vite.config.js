@@ -1,4 +1,4 @@
-var _a;
+var _a, _b;
 import fs from 'fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -8,7 +8,8 @@ var previewPort = Number(process.env.VITE_PREVIEW_PORT || 4173);
 var rawBase = process.env.VITE_BASE || '/archiv/';
 var proxyTarget = process.env.VITE_PROXY_TARGET || process.env.VITE_API_TARGET || 'http://localhost:8000';
 var base = rawBase.endsWith('/') ? rawBase : "".concat(rawBase, "/");
-var httpsFlag = "".concat((_a = process.env.VITE_HTTPS) !== null && _a !== void 0 ? _a : '').toLowerCase();
+var usePolling = ['1', 'true', 'yes', 'on'].includes("".concat((_a = process.env.VITE_USE_POLLING) !== null && _a !== void 0 ? _a : '').toLowerCase());
+var httpsFlag = "".concat((_b = process.env.VITE_HTTPS) !== null && _b !== void 0 ? _b : '').toLowerCase();
 var useHttps = ['1', 'true', 'yes', 'on'].includes(httpsFlag);
 var certPath = process.env.VITE_HTTPS_CERT || '/etc/apache2/ssl/museum-archiv.crt';
 var keyPath = process.env.VITE_HTTPS_KEY || '/etc/apache2/ssl/museum-archiv.key';
@@ -57,6 +58,10 @@ export default defineConfig({
         host: host,
         port: port,
         https: https,
+        watch: {
+            usePolling: usePolling,
+            interval: usePolling ? 300 : undefined,
+        },
         proxy: {
             '/uploads': {
                 target: proxyTarget,

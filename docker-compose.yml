@@ -1,0 +1,72 @@
+name: museum-archiv
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+    restart: unless-stopped
+    environment:
+      VITE_BASE: /archiv/
+      VITE_HOST: 0.0.0.0
+      VITE_PORT: 5175
+      VITE_PROXY_TARGET: http://backend
+      VITE_USE_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "5175:5175"
+    volumes:
+      - ./src:/workspace/src
+      - ./dist:/workspace/dist
+      - frontend_node_modules:/workspace/src/client/node_modules
+    depends_on:
+      backend:
+        condition: service_started
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      MUSEUM_DB_PROFILE: local
+      MUSEUM_DB_HOST: mariadb
+      MUSEUM_DB_PORT: 3306
+      MUSEUM_DB_NAME: ${MUSEUM_DB_NAME:-museum}
+      MUSEUM_DB_USER: ${MUSEUM_DB_USER}
+      MUSEUM_DB_PASS: ${MUSEUM_DB_PASSWORD}
+      MUSEUM_DEBUG: ${MUSEUM_DEBUG:-true}
+    ports:
+      - "8000:80"
+    volumes:
+      - ./src:/var/www/html/src
+      - ./uploads:/var/www/html/uploads
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  mariadb:
+    image: mariadb:12.1
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MUSEUM_DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${MUSEUM_DB_NAME:-museum}
+      MARIADB_USER: ${MUSEUM_DB_USER}
+      MARIADB_PASSWORD: ${MUSEUM_DB_PASSWORD}
+      MARIADB_AUTO_UPGRADE: "1"
+    ports:
+      - "3307:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./src/database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./src/database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$${MARIADB_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  frontend_node_modules:
+  mariadb_data:

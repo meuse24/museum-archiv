@@ -8,6 +8,7 @@ const previewPort = Number(process.env.VITE_PREVIEW_PORT || 4173);
 const rawBase = process.env.VITE_BASE || '/archiv/';
 const proxyTarget = process.env.VITE_PROXY_TARGET || process.env.VITE_API_TARGET || 'http://localhost:8000';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+const usePolling = ['1', 'true', 'yes', 'on'].includes(`${process.env.VITE_USE_POLLING ?? ''}`.toLowerCase());
 
 const httpsFlag = `${process.env.VITE_HTTPS ?? ''}`.toLowerCase();
 const useHttps = ['1', 'true', 'yes', 'on'].includes(httpsFlag);
@@ -52,6 +53,10 @@ export default defineConfig({
     host,
     port,
     https,
+    watch: {
+      usePolling,
+      interval: usePolling ? 300 : undefined,
+    },
     proxy: {
       '/uploads': {
         target: proxyTarget,

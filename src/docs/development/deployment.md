@@ -11,7 +11,7 @@ cd /var/www/museum-archiv/src/client
 npm run build
 ```
 
-**Ergebnis:** `/var/www/museum-archiv/dist` ist FTP-ready (Frontend + API + Lib + Config + Uploads, inkl. `webdav.remote.php`).
+**Ergebnis:** `/var/www/museum-archiv/dist` ist das getrennte Provider-Paket (Frontend + API + Lib + Config). Vor einem Upload muss der ignorierte Build-Ordner lokal geprueft werden.
 
 ---
 
@@ -30,7 +30,7 @@ public_html/archiv/    (= dist/)
 └── uploads/ (nur local genutzt)
 ```
 
-**FTP-Zugangsdaten:** Siehe `src/docs/development/ENVIRONMENT.md`.
+**FTP-Zugangsdaten:** Ausschliesslich im Passwortmanager bzw. in der Provider-Verwaltung; niemals im Repository.
 
 ---
 
@@ -43,7 +43,7 @@ public_html/archiv/    (= dist/)
 - `config/db.remote.php` enthaelt die Provider-Zugangsdaten.
 
 **WebDAV-Credentials:**
-- `config/webdav.remote.php` enthaelt die WebDAV-Zugangsdaten (remote).
+- `config/webdav.remote.php` wird nur lokal aus der bereinigten Vorlage erstellt und darf nicht eingecheckt werden.
 
 **Debug-Flag:**
 - `config/debug.php` steuert API-Debug-Ausgaben (prod: `false`).

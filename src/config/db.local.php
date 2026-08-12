@@ -2,9 +2,9 @@
 
 return [
     'host'     => 'localhost',
-    'port'     => '3306',
+    'port'     => '3307',
     'name'     => 'museum',
-    'user'     => 'root',
-    'pass'     => 'b19evk',
+    'user'     => 'museum_app',
+    'pass'     => '',
     'charset'  => 'utf8mb4',
 ];

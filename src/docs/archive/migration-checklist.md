@@ -106,11 +106,11 @@ Diese Checkliste basiert auf `docs/api.md`, `docs/database.md` und `docs/improve
 - [ ] Remote-Zugangsdaten eintragen:
   ```php
   return [
-      'host' => 'mysqlsvr75.world4you.com',  // Dein Remote-Host
+      'host' => 'provider-database.example.com',
       'port' => '3306',
-      'name' => '4221986db7',                 // Deine Datenbank
-      'user' => 'sql2245435',                 // Dein User
-      'pass' => 's8@+*8@4',                   // Dein Passwort
+      'name' => 'database_name',
+      'user' => 'database_user',
+      'pass' => 'replace-with-provider-secret',
   ];
   ```
 - [ ] **WICHTIG**: Diese Datei NICHT ins Git committen!
@@ -121,10 +121,10 @@ Diese Checkliste basiert auf `docs/api.md`, `docs/database.md` und `docs/improve
 Alternativ oder zusätzlich ENV-Variablen setzen (siehe `docs/api.md`):
 
 **Datenbank (Pflicht):**
-- [ ] `MUSEUM_DB_HOST` (z.B. `mysqlsvr75.world4you.com`)
+- [ ] `MUSEUM_DB_HOST` (z.B. `provider-database.example.com`)
 - [ ] `MUSEUM_DB_PORT` (z.B. `3306`)
-- [ ] `MUSEUM_DB_NAME` (z.B. `4221986db7`)
-- [ ] `MUSEUM_DB_USER` (z.B. `sql2245435`)
+- [ ] `MUSEUM_DB_NAME` (z.B. `database_name`)
+- [ ] `MUSEUM_DB_USER` (z.B. `database_user`)
 - [ ] `MUSEUM_DB_PASS` (Dein DB-Passwort)
 
 **Sicherheit (Empfohlen fuer Produktion):**
