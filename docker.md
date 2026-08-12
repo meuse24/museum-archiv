@@ -229,7 +229,7 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 20 Frontendtests in 9 Testdateien, TypeScript/Vite-Build und PHP-Syntaxpruefung erfolgreich.
+- 22 Frontendtests in 10 Testdateien, TypeScript/Vite-Build und PHP-Syntaxpruefung erfolgreich.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
 - Bild-Upload, GD-Verarbeitung, Abruf und Loeschung ueber die echte API erfolgreich; Medienbestand danach wieder `0`.

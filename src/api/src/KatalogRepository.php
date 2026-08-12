@@ -60,6 +60,16 @@ final class KatalogRepository extends MuseumRepository
     }
 
     /** @return list<array<string, mixed>> */
+    public function alleDetailtypen(): array
+    {
+        return $this->connection()->query(
+            'SELECT id, code, bezeichnung, sortierung, aktiv AS active, zuordnung_id AS parent_id '
+            . 'FROM katalog_detailtyp WHERE deleted_at IS NULL '
+            . 'ORDER BY aktiv DESC, sortierung ASC, bezeichnung ASC'
+        )->fetchAll();
+    }
+
+    /** @return list<array<string, mixed>> */
     public function raeume(int $standortId): array
     {
         return $this->kinder('katalog_raum', 'standort_id', $standortId);

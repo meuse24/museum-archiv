@@ -42,6 +42,20 @@ final class KatalogVerwaltungService extends MuseumRepository
         'datentraegerarten' => ['table' => 'katalog_datentraegerart', 'parent' => null, 'parent_table' => null],
     ];
 
+    /** @return list<array<string, mixed>> */
+    public function auflisten(string $rolle, string $ressource): array
+    {
+        $this->adminPruefen($rolle);
+        $definition = $this->definition($ressource);
+        $parentSelect = $definition['parent'] === null ? '' : ', ' . $definition['parent'] . ' AS parent_id';
+        $stmt = $this->connection()->query(
+            'SELECT id, code, bezeichnung, sortierung, aktiv AS active' . $parentSelect
+            . ' FROM ' . $definition['table'] . ' WHERE deleted_at IS NULL'
+            . ' ORDER BY aktiv DESC, sortierung ASC, bezeichnung ASC'
+        );
+        return $stmt->fetchAll();
+    }
+
     /** @param array{code: string, bezeichnung: string, sortierung?: int, parent_id?: int|null} $daten */
     public function anlegen(string $rolle, string $ressource, array $daten): array
     {
@@ -119,12 +133,33 @@ final class KatalogVerwaltungService extends MuseumRepository
             throw new KatalogValidierungException('Keine Aenderung angegeben');
         }
 
-        $stmt = $this->connection()->prepare(
-            'UPDATE ' . $definition['table'] . ' SET ' . implode(', ', $set)
-            . ' WHERE id = :id AND deleted_at IS NULL'
-        );
-        $stmt->execute($parameter);
-        return $this->findenOderNull($definition['table'], $id);
+        return $this->transaction(function (PDO $pdo) use ($definition, $daten, $set, $parameter, $id): ?array {
+            if (($daten['active'] ?? false) === true && $definition['parent'] !== null) {
+                $current = $pdo->prepare(
+                    'SELECT ' . $definition['parent'] . ' AS parent_id FROM ' . $definition['table']
+                    . ' WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
+                );
+                $current->execute(['id' => $id]);
+                $parentId = $current->fetchColumn();
+                if ($parentId !== false && $parentId !== null) {
+                    $parent = $pdo->prepare(
+                        'SELECT id FROM ' . $definition['parent_table']
+                        . ' WHERE id = :parent_id AND aktiv = 1 AND deleted_at IS NULL FOR UPDATE'
+                    );
+                    $parent->execute(['parent_id' => $parentId]);
+                    if ($parent->fetchColumn() === false) {
+                        throw new KatalogValidierungException('parent_id ist nicht aktiv oder existiert nicht');
+                    }
+                }
+            }
+
+            $stmt = $pdo->prepare(
+                'UPDATE ' . $definition['table'] . ' SET ' . implode(', ', $set)
+                . ' WHERE id = :id AND deleted_at IS NULL'
+            );
+            $stmt->execute($parameter);
+            return $this->findenOderNull($definition['table'], $id);
+        });
     }
 
     public function stilllegen(string $rolle, string $ressource, int $id): bool

@@ -19,6 +19,15 @@ try {
     $pdo = museum_pdo();
     $repository = new KatalogRepository($pdo);
 
+    if ($method === 'GET' && count($segments) === 2 && $segments[1] === 'verwaltung') {
+        $actor = museum_require_role(['admin']);
+        if ($segments[0] === 'detailtypen') {
+            museum_send_json($repository->alleDetailtypen());
+        }
+        $verwaltung = new KatalogVerwaltungService($pdo);
+        museum_send_json($verwaltung->auflisten($actor['role'], $segments[0]));
+    }
+
     if ($method !== 'GET') {
         $actor = museum_require_role(['admin']);
         museum_csrf_verify();

@@ -70,6 +70,13 @@ try {
     $stillStored = $pdo->prepare('SELECT COUNT(*) FROM katalog_standort WHERE id = :id AND deleted_at IS NULL');
     $stillStored->execute(['id' => $standort['id']]);
     assertKatalogverwaltung((int) $stillStored->fetchColumn() === 1, 'Deactivation deleted the value');
+    $adminRows = $verwaltung->auflisten('admin', 'standorte');
+    $adminRow = array_values(array_filter(
+        $adminRows,
+        static fn (array $row): bool => (int) $row['id'] === (int) $standort['id']
+    ));
+    assertKatalogverwaltung(count($adminRow) === 1, 'Inactive value is missing from administration list');
+    assertKatalogverwaltung((int) $adminRow[0]['active'] === 0, 'Administration list hides inactive state');
 
     try {
         $verwaltung->anlegen('admin', 'raeume', [
@@ -81,8 +88,17 @@ try {
     } catch (KatalogValidierungException) {
     }
 
+    assertKatalogverwaltung($verwaltung->stilllegen('admin', 'raeume', (int) $raum['id']), 'Room deactivation failed');
+    try {
+        $verwaltung->aktualisieren('admin', 'raeume', (int) $raum['id'], ['active' => true]);
+        throw new RuntimeException('Child was reactivated below an inactive parent');
+    } catch (KatalogValidierungException) {
+    }
+
     $reactivated = $verwaltung->aktualisieren('admin', 'standorte', (int) $standort['id'], ['active' => true]);
     assertKatalogverwaltung($reactivated !== null && (int) $reactivated['active'] === 1, 'Reactivation failed');
+    $roomReactivated = $verwaltung->aktualisieren('admin', 'raeume', (int) $raum['id'], ['active' => true]);
+    assertKatalogverwaltung($roomReactivated !== null && (int) $roomReactivated['active'] === 1, 'Child reactivation failed');
 } finally {
     $pdo->rollBack();
 }

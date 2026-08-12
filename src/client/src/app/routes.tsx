@@ -17,6 +17,7 @@ import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const CatalogAdminPage = lazy(() => import('./pages/CatalogAdminPage').then((m) => ({ default: m.CatalogAdminPage })));
 const ReferenceDataPage = lazy(() => import('./pages/ReferenceDataPage').then((m) => ({ default: m.ReferenceDataPage })));
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
 const PausengamePage = lazy(() => import('./pages/PausengamePage').then((m) => ({ default: m.PausengamePage })));
@@ -112,9 +113,14 @@ const Header = () => {
                 Exponate
               </MenuItem>
               {user.role === 'admin' && (
-                <MenuItem component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname === '/admin'}>
-                  Admin
-                </MenuItem>
+                <>
+                  <MenuItem component={Link} to="/kataloge" onClick={menu.handleClose} selected={location.pathname === '/kataloge'}>
+                    Kataloge
+                  </MenuItem>
+                  <MenuItem component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname === '/admin'}>
+                    Admin
+                  </MenuItem>
+                </>
               )}
               <MenuItem component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
                 Hilfe
@@ -265,6 +271,16 @@ export function AppRoutes() {
             <LazyPage>
               <ReferenceDataPage />
             </LazyPage>
+          }
+        />
+        <Route
+          path="/kataloge"
+          element={
+            <RouteErrorBoundary fallbackPath="/">
+              <LazyPage>
+                <CatalogAdminPage />
+              </LazyPage>
+            </RouteErrorBoundary>
           }
         />
         <Route

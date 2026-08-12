@@ -30,6 +30,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `GET /api/v1/kataloge/verwendungsgruppen/{id}/dienstgrade` → gruppierte Dienstgrade.
 - `GET /api/v1/kataloge/uniformarten?detailtyp_id={id}` → Uniformarten eines Detailtyps.
 - `GET /api/v1/kataloge/epochen` → Wurzelepochen mit rekursivem `children`-Array.
+- `GET /api/v1/kataloge/{name}/verwaltung` → alle nicht gelöschten Werte einschließlich `active=false`; nur Admin.
 - `POST /api/v1/kataloge/{name}` → `{ code, bezeichnung, sortierung?, parent_id? }`; nur Admin, CSRF erforderlich.
 - `PATCH /api/v1/kataloge/{name}/{id}` → beliebige Kombination aus `bezeichnung`, `sortierung`, `active`; Codes bleiben unveränderlich.
 - `DELETE /api/v1/kataloge/{name}/{id}` → `204`, setzt ausschließlich `aktiv=0`; bestehende Referenzen bleiben erhalten.

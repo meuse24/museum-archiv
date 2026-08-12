@@ -122,6 +122,16 @@ Fehler (alle User-Endpunkte):
 
 Alle Endpunkte liefern nur aktive, nicht soft-gelöschte Werte. Unbekannte Katalognamen liefern 404; `katalog_detailtyp.detail_tabelle` ist kein Bestandteil der API.
 
+#### Katalogverwaltung (Admin only)
+
+- `GET /api/v1/kataloge/{name}/verwaltung` liefert auch stillgelegte Werte samt `active`; bei hierarchischen Katalogen zusätzlich `parent_id`.
+- `POST /api/v1/kataloge/{name}` legt `{ code, bezeichnung, sortierung?, parent_id? }` an.
+- `PATCH /api/v1/kataloge/{name}/{id}` ändert `bezeichnung`, `sortierung` und/oder `active`.
+- `DELETE /api/v1/kataloge/{name}/{id}` legt einen Wert still, ohne ihn oder bestehende Referenzen zu löschen.
+- `POST /api/v1/kataloge/{name}/{id}/zusammenfuehren` mit `{ "ziel_id": 123 }` hängt Referenzen transaktional um und legt die Quelle still.
+
+Alle schreibenden Aufrufe benötigen eine Admin-Sitzung und CSRF-Token. Kinder können nur unter aktiven, nicht gelöschten Elternwerten angelegt oder reaktiviert werden. Zusammenführen ist bei hierarchischen Katalogen nur innerhalb desselben Elternwerts zulässig.
+
 #### Exponate
 
 - `GET /api/v1/exponate/{id}/print`
