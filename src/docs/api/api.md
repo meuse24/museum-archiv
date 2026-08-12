@@ -110,6 +110,18 @@ Fehler (alle User-Endpunkte):
 - `unauthorized` (401), `forbidden` (403), `validation_error` (400)
 - `duplicate_username` (409) bei `POST`
 
+#### Kataloge (lesend)
+
+- `GET /api/v1/kataloge/{name}` für freigegebene flache Kataloge
+- `GET /api/v1/kataloge/zuordnungen/{id}/detailtypen`
+- `GET /api/v1/kataloge/standorte/{id}/raeume`
+- `GET /api/v1/kataloge/raeume/{id}/ablagen`
+- `GET /api/v1/kataloge/verwendungsgruppen/{id}/dienstgrade`
+- `GET /api/v1/kataloge/uniformarten?detailtyp_id={id}`
+- `GET /api/v1/kataloge/epochen` mit geschachtelten `children`
+
+Alle Endpunkte liefern nur aktive, nicht soft-gelöschte Werte. Unbekannte Katalognamen liefern 404; `katalog_detailtyp.detail_tabelle` ist kein Bestandteil der API.
+
 #### Exponate
 
 - `GET /api/v1/exponate/{id}/print`

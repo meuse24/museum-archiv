@@ -22,6 +22,15 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `PATCH /api/v1/users/{id}` → User-Objekt; erlaubt `display_name`, `role`, `active` und `password`.
 - `DELETE /api/v1/users/{id}` → `204 No Content`; setzt `active=false` und `deleted_at`, löscht nicht physisch.
 
+## Kataloge
+- Alle Antworten enthalten ausschließlich `aktiv=1 AND deleted_at IS NULL` und sind nach `sortierung`, `bezeichnung` geordnet.
+- `GET /api/v1/kataloge/{name}` → freigegebener flacher Katalog; unbekannte Namen liefern 404 und werden nie als Tabellenname übernommen.
+- `GET /api/v1/kataloge/zuordnungen/{id}/detailtypen` → Detailtypen ohne internes Feld `detail_tabelle`.
+- `GET /api/v1/kataloge/standorte/{id}/raeume` und `GET /api/v1/kataloge/raeume/{id}/ablagen` → Standortkaskade.
+- `GET /api/v1/kataloge/verwendungsgruppen/{id}/dienstgrade` → gruppierte Dienstgrade.
+- `GET /api/v1/kataloge/uniformarten?detailtyp_id={id}` → Uniformarten eines Detailtyps.
+- `GET /api/v1/kataloge/epochen` → Wurzelepochen mit rekursivem `children`-Array.
+
 ## Exponate
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
 - `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
