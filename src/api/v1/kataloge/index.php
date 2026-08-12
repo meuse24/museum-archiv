@@ -5,14 +5,48 @@ require __DIR__ . '/../../src/pdo.php';
 require __DIR__ . '/../../src/http.php';
 require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/KatalogRepository.php';
+require __DIR__ . '/../../src/KatalogVerwaltungService.php';
+require __DIR__ . '/../../src/auth.php';
+require __DIR__ . '/../../src/csrf.php';
 
-museum_apply_cors([], ['GET', 'OPTIONS']);
+museum_apply_cors([], ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']);
 museum_apply_rate_limit('kataloge');
-$method = museum_allow_methods(['GET']);
+$method = museum_allow_methods(['GET', 'POST', 'PATCH', 'DELETE']);
 $segments = ($path = museum_request_path()) === '' ? [] : explode('/', $path);
 
 try {
-    $repository = new KatalogRepository(museum_pdo());
+    $pdo = museum_pdo();
+    $repository = new KatalogRepository($pdo);
+
+    if ($method !== 'GET') {
+        $actor = museum_require_role(['admin']);
+        museum_csrf_verify();
+        $verwaltung = new KatalogVerwaltungService($pdo);
+
+        if ($method === 'POST' && count($segments) === 1) {
+            $created = $verwaltung->anlegen($actor['role'], $segments[0], museum_read_json_body());
+            museum_send_json($created, 201);
+        }
+        if (($method === 'PATCH' || $method === 'DELETE')
+            && count($segments) === 2
+            && ctype_digit($segments[1])) {
+            $id = (int) $segments[1];
+            if ($method === 'PATCH') {
+                $updated = $verwaltung->aktualisieren($actor['role'], $segments[0], $id, museum_read_json_body());
+                if ($updated === null) {
+                    museum_send_error('not_found', 404);
+                }
+                museum_send_json($updated);
+            }
+            if (!$verwaltung->stilllegen($actor['role'], $segments[0], $id)) {
+                museum_send_error('not_found', 404);
+            }
+            http_response_code(204);
+            exit;
+        }
+        museum_send_error('not_found', 404);
+    }
+
     $result = null;
 
     if (count($segments) === 1) {
@@ -47,6 +81,15 @@ try {
     museum_send_json_with_etag($result, 200, 86400);
 } catch (UnbekannterKatalogException) {
     museum_send_error('not_found', 404);
+} catch (KatalogBerechtigungException) {
+    museum_send_error('forbidden', 403);
+} catch (KatalogValidierungException $e) {
+    museum_send_error('validation_error', 400, ['fields' => ['_schema' => $e->getMessage()]]);
+} catch (PDOException $e) {
+    if ($e->getCode() === '23000') {
+        museum_send_error('catalog_conflict', 409);
+    }
+    throw $e;
 } catch (Throwable $e) {
     $payload = museum_debug_enabled() ? ['detail' => $e->getMessage()] : [];
     museum_log_event('error', 'internal_server_error', ['exception' => $e::class, 'message' => $e->getMessage()]);

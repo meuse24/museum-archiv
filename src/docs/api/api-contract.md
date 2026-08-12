@@ -30,6 +30,9 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `GET /api/v1/kataloge/verwendungsgruppen/{id}/dienstgrade` → gruppierte Dienstgrade.
 - `GET /api/v1/kataloge/uniformarten?detailtyp_id={id}` → Uniformarten eines Detailtyps.
 - `GET /api/v1/kataloge/epochen` → Wurzelepochen mit rekursivem `children`-Array.
+- `POST /api/v1/kataloge/{name}` → `{ code, bezeichnung, sortierung?, parent_id? }`; nur Admin, CSRF erforderlich.
+- `PATCH /api/v1/kataloge/{name}/{id}` → beliebige Kombination aus `bezeichnung`, `sortierung`, `active`; Codes bleiben unveränderlich.
+- `DELETE /api/v1/kataloge/{name}/{id}` → `204`, setzt ausschließlich `aktiv=0`; bestehende Referenzen bleiben erhalten.
 
 ## Exponate
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
