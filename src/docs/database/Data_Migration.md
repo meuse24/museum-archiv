@@ -1279,8 +1279,9 @@ Drei Stellen, an denen Erfahrung sagt, dass es klemmt:
 |---|---|---|
 | **A1 Schema aufsetzen** | **abgeschlossen** | `docker-compose.yml` verwendet für neue Datenvolumes `museum_v2` sowie `v2/01_ddl.sql`, `v2/02_seed.sql` und anschließend `v2/03_verify.sql`. `.env.example` zeigt ebenfalls auf `museum_v2`. Ein isolierter Neuaufbau mit MariaDB 12.1.2 ergab 50 Tabellen, 4 Views, 180 Katalogwerte, 16 Dienstgrad-Zuordnungen und einen Aktenplan-Platzhalter; der Anwendungsbenutzer konnte anschließend auf das Schema zugreifen. |
 | **A2 Datenzugriffsschicht** | **abgeschlossen** | `museum_database_config()` löst Datei- und Umgebungswerte einmalig auf, `museum_create_pdo()` erzeugt strikt konfigurierte Verbindungen und `museum_transaction()` kapselt Commit/Rollback. `MuseumRepository` stellt Verbindung und Transaktionsgrenze für konkrete Repositories bereit. Der Integrationstest liest 18 Detailtypen, schreibt einen Aktenplan-Prüfsatz und weist dessen automatischen Rollback nach. |
-| **A3 Detailtyp-Allowlist** | **als Nächstes** | Die 18 freigegebenen Codes und ihre 11 möglichen Detailtabellen als unveränderliche Backend-Zuordnung implementieren und gegen `katalog_detailtyp` prüfen. |
-| **A4–A6 Backend-Fundament** | geplant | Nummernkreis, Benutzerumstellung und lesende Katalog-API in dieser Reihenfolge. A5 kann nach A2 parallel zu A3/A4/A6 bearbeitet werden. |
+| **A3 Detailtyp-Allowlist** | **abgeschlossen** | `Detailtypen.php` enthält alle 18 Codes; drei davon lösen bewusst zu `NULL` auf. Unbekannte Codes schlagen ohne Rückfall auf den Datenbankwert fehl. Der Integrationstest vergleicht die Allowlist mit allen aktiven Katalogzeilen und prüft für die 11 Zieltabelle jeweils Existenz, `exponat_id` und den FK auf `exponat`. |
+| **A4 Nummernkreis-Service** | **als Nächstes** | Jahreskreis innerhalb einer Transaktion selbst anlegen und die nächste Nummer mit `SELECT ... FOR UPDATE` konkurrenzsicher vergeben. |
+| **A5–A6 Backend-Fundament** | geplant | Benutzerumstellung und lesende Katalog-API. Beide können nach A2 unabhängig von A4 umgesetzt werden. |
 | **A7–A9 Katalogpflege** | geplant, vor Fachabnahme zwingend | Schreib-API, transaktionales Zusammenführen und anschließend die Verwaltungsoberfläche. |
 | **B–D** | geplant | Umsetzung gemäß Abhängigkeiten in Kap. 16.6; keine produktive Umschaltung vor grünen Backend-Integrationstests. |
 
