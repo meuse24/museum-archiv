@@ -1,0 +1,60 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/../../src/ExponatService.php';
+
+function assertExponatService(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$config = museum_database_config();
+assertExponatService($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+$pdo = museum_create_pdo($config);
+$service = new ExponatService($pdo);
+$suffix = bin2hex(random_bytes(5));
+
+$pdo->beginTransaction();
+try {
+    $pdo->prepare(
+        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Test', 'admin')"
+    )->execute(['name' => 'test_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
+    $userId = (int) $pdo->lastInsertId();
+    $types = $pdo->query(
+        "SELECT code, id FROM katalog_detailtyp WHERE code IN ('dt_abzeichen', 'dt_buch', 'dt_fahrzeug')"
+    )->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    $created = $service->anlegen($userId, [
+        'detailtyp_id' => (int) $types['dt_abzeichen'],
+        'bezeichnung' => 'Service-Test',
+        'detail' => ['hat_etui' => true],
+    ]);
+    $id = (int) $created['id'];
+    assertExponatService(str_starts_with($created['objektnummer'], 'EXP-'), 'Object number was not allocated');
+    assertExponatService((int) $created['detail']['hat_etui'] === 1, 'Initial detail was not written');
+
+    $book = $service->aktualisieren($userId, $id, [
+        'detailtyp_id' => (int) $types['dt_buch'],
+        'detail' => ['werktitel' => 'Testbuch', 'erscheinungsjahr' => 2026],
+    ]);
+    assertExponatService($book !== null && $book['detailtyp_code'] === 'dt_buch', 'Detail type was not changed');
+    assertExponatService($book['detail']['werktitel'] === 'Testbuch', 'Replacement detail was not written');
+    assertExponatService((int) $pdo->query("SELECT COUNT(*) FROM exponat_abzeichen WHERE exponat_id = $id")->fetchColumn() === 0, 'Old detail row remains');
+
+    $withoutDetail = $service->aktualisieren($userId, $id, [
+        'detailtyp_id' => (int) $types['dt_fahrzeug'],
+        'erfassungs_status' => 'abgeschlossen',
+    ]);
+    assertExponatService($withoutDetail !== null && $withoutDetail['detail'] === null, 'Tableless detail type created a detail row');
+    $problems = $pdo->query(
+        "SELECT COUNT(*) FROM v_exponat_konsistenz WHERE exponat_id = $id AND pruefung IN ('detailzeile_fehlt', 'detailzeile_in_falscher_tabelle', 'mehrere_detailzeilen')"
+    )->fetchColumn();
+    assertExponatService((int) $problems === 0, 'Consistency branches 5-7 found a detail error');
+} finally {
+    $pdo->rollBack();
+}
+
+fwrite(STDOUT, "Exhibit service OK: create and detail type changes keep consistency branches 5-7 empty\n");
