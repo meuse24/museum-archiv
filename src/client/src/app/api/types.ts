@@ -51,6 +51,24 @@ export type Exponat = {
   erstellt_am: string;
   aktualisiert_am: string;
   detail: ExponatDetail | null;
+  objektnummer?: string;
+  bezeichnung?: string | null;
+  zuordnung_id?: number;
+  zuordnung_bezeichnung?: string;
+  detailtyp_id?: number;
+  detailtyp_code?: string;
+  detailtyp_bezeichnung?: string;
+  standort_id?: number | null;
+  standort_bezeichnung?: string | null;
+  raum_id?: number | null;
+  raum_bezeichnung?: string | null;
+  ablage_id?: number | null;
+  ablage_bezeichnung?: string | null;
+  ablage_fach?: string | null;
+  zustand_id?: number | null;
+  zustand_bezeichnung?: string | null;
+  erfassungs_status?: 'entwurf' | 'abgeschlossen';
+  version?: number;
 };
 
 export type ExponatListResponse =

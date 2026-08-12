@@ -14,6 +14,7 @@ require __DIR__ . '/media.php';
 require __DIR__ . '/beilagen.php';
 require __DIR__ . '/mutations.php';
 require __DIR__ . '/listing.php';
+require __DIR__ . '/listing_v2.php';
 require __DIR__ . '/../../src/ExponatCode.php';
 require __DIR__ . '/../../src/ExponatService.php';
 
@@ -195,6 +196,9 @@ try {
         museum_exponat_create($pdo);
     }
 
+    if ($isV2) {
+        museum_exponat_list_v2($pdo, $route, $routeExponatId);
+    }
     museum_exponat_list($pdo, $route, $routeExponatId);
 
 } catch (ExponatUnvollstaendigException $e) {

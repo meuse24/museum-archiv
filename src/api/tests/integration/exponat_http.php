@@ -146,6 +146,30 @@ try {
     assertExponatHttp($created['status'] === 201 && (int) $created['body']['version'] === 1, 'HTTP create failed');
     $exponatId = (int) $created['body']['id'];
 
+    $listed = exponatHttpRequest(
+        $baseUrl . '/exponate/index.php?detailtyp_id=' . $detailtypId . '&erfassungs_status=entwurf&page=1&pageSize=20',
+        $cookieJar
+    );
+    assertExponatHttp(
+        $listed['status'] === 200
+        && (int) $listed['body']['totalItems'] >= 1
+        && in_array($exponatId, array_map(static fn (array $row): int => (int) $row['id'], $listed['body']['items']), true),
+        'HTTP v2 list filters failed'
+    );
+    $listedItem = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId, $cookieJar);
+    assertExponatHttp(
+        $listedItem['status'] === 200
+        && $listedItem['body']['objektnummer'] === $created['body']['objektnummer']
+        && $listedItem['body']['inventarnummer'] === $created['body']['objektnummer'],
+        'HTTP v2 list item presentation failed'
+    );
+    $invalidHierarchy = exponatHttpRequest($baseUrl . '/exponate/index.php?raum_id=1', $cookieJar);
+    assertExponatHttp(
+        $invalidHierarchy['status'] === 400
+        && ($invalidHierarchy['body']['fields']['standort_id'] ?? null) === 'required_for_raum_id',
+        'HTTP v2 list hierarchy validation failed'
+    );
+
     assertExponatHttp(is_string($attachmentFile) && file_put_contents($attachmentFile, "%PDF-1.4\nHTTP attachment " . $suffix) !== false, 'Attachment fixture failed');
     $uploaded = exponatHttpUpload(
         $baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen',
@@ -256,4 +280,4 @@ try {
     }
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, attachment upload/download, duplicate, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list, create, attachment upload/download, duplicate, conflict and soft delete\n");
