@@ -152,6 +152,7 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/benutzer.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/kataloge.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalogverwaltung.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalog_zusammenfuehren.php
 docker compose exec backend php -m
 ```
 

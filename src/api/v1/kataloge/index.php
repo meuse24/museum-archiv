@@ -6,6 +6,7 @@ require __DIR__ . '/../../src/http.php';
 require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/KatalogRepository.php';
 require __DIR__ . '/../../src/KatalogVerwaltungService.php';
+require __DIR__ . '/../../src/KatalogZusammenfuehrenService.php';
 require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/csrf.php';
 
@@ -22,6 +23,24 @@ try {
         $actor = museum_require_role(['admin']);
         museum_csrf_verify();
         $verwaltung = new KatalogVerwaltungService($pdo);
+
+        if ($method === 'POST'
+            && count($segments) === 3
+            && ctype_digit($segments[1])
+            && $segments[2] === 'zusammenfuehren') {
+            $data = museum_read_json_body();
+            $targetId = $data['ziel_id'] ?? null;
+            if (filter_var($targetId, FILTER_VALIDATE_INT) === false || (int) $targetId < 1) {
+                museum_send_error('validation_error', 400, ['fields' => ['ziel_id' => 'required']]);
+            }
+            $service = new KatalogZusammenfuehrenService($pdo);
+            museum_send_json($service->zusammenfuehren(
+                $actor['role'],
+                $segments[0],
+                (int) $segments[1],
+                (int) $targetId
+            ));
+        }
 
         if ($method === 'POST' && count($segments) === 1) {
             $created = $verwaltung->anlegen($actor['role'], $segments[0], museum_read_json_body());

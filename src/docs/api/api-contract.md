@@ -33,6 +33,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `POST /api/v1/kataloge/{name}` → `{ code, bezeichnung, sortierung?, parent_id? }`; nur Admin, CSRF erforderlich.
 - `PATCH /api/v1/kataloge/{name}/{id}` → beliebige Kombination aus `bezeichnung`, `sortierung`, `active`; Codes bleiben unveränderlich.
 - `DELETE /api/v1/kataloge/{name}/{id}` → `204`, setzt ausschließlich `aktiv=0`; bestehende Referenzen bleiben erhalten.
+- `POST /api/v1/kataloge/{name}/{id}/zusammenfuehren` mit `{ ziel_id }` → verschiebt alle Referenzen transaktional und legt die Quelle still; nur Admin, CSRF erforderlich.
 
 ## Exponate
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
