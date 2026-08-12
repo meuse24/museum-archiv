@@ -4,7 +4,7 @@
 **Auftraggeber:** Landespolizeidirektion Vorarlberg, Polizeimuseum
 **DBMS:** MariaDB 12.1 · InnoDB · utf8mb4 / utf8mb4_unicode_ci
 **Stack:** PHP 8.2 (REST-API, Apache) · React 19 / TypeScript / Vite 7 / Material UI / TanStack Query
-**Lauffähiges Schema:** [`src/database/v2/01_ddl.sql`](../../database/v2/01_ddl.sql) · [`src/database/v2/02_seed.sql`](../../database/v2/02_seed.sql)
+**Lauffähiges Schema:** [`src/database/v2/01_ddl.sql`](../../database/v2/01_ddl.sql) · [`src/database/v2/02_seed.sql`](../../database/v2/02_seed.sql) · [`src/database/v2/03_verify.sql`](../../database/v2/03_verify.sql)
 
 ---
 
@@ -1208,7 +1208,7 @@ Die Phasen aus 16.3 sind die Grobgliederung. Hier die umsetzbare Ebene: 24 Arbei
 
 | # | Paket | → | PT | Fertig, wenn |
 |---|---|---|---|---|
-| **A1** | **Schema aufsetzen**: `01_ddl.sql` + `02_seed.sql` gegen `museum_v2`, `docker-compose.yml` auf die neuen Skripte und `MARIADB_DATABASE=museum_v2` umstellen | — | 0,5 | `docker compose down -v && up` erzeugt 50 Tabellen, 4 Views, 180 Katalogwerte |
+| **A1** | **Schema aufsetzen**: `01_ddl.sql` + `02_seed.sql` gegen `museum_v2`, `docker-compose.yml` auf die neuen Skripte und `MARIADB_DATABASE=museum_v2` umstellen | — | 0,5 | Ein frischer Docker-Start führt `03_verify.sql` erfolgreich aus: 50 Tabellen, 4 Views, 180 Katalogwerte |
 | **A2** | **Datenzugriffsschicht**: PDO-Wrapper prüfen, Repository-Basis, Transaktionshelfer | A1 | 1 | Integrationstest liest und schreibt gegen `museum_v2` |
 | **A3** | **Detailtyp-Allowlist** `Detailtypen.php` mit allen 18 Codes, davon 3 ohne Tabelle | A2 | 0,5 | Build schlägt fehl, wenn Allowlist und `katalog_detailtyp` auseinanderlaufen (Kap. 12.4) |
 | **A4** | **Nummernkreis-Service**: `SELECT … FOR UPDATE`, Selbstanlage des Jahreskreises | A2 | 0,5 | 4 parallele Anfragen erzeugen 4 verschiedene Nummern; Test mit gesetztem 1. Januar |
@@ -1270,6 +1270,22 @@ Drei Stellen, an denen Erfahrung sagt, dass es klemmt:
 1. **B6 wird unterschätzt.** Elf Detailmasken plus drei tabellenlose Typen sind repetitiv, aber jede hat ihre Eigenheit (gefilterte Uniformarten, Paar/Seite-Logik, Taschen-Unterart). Ein generischer Formulargenerator aus `katalog_detailtyp` klingt verlockend und wird erfahrungsgemäß teurer als 14 handgeschriebene Masken.
 2. **A8 (Zusammenführen) wird verschoben** und fehlt dann genau, wenn die ersten Dubletten da sind. Das ist absehbar, weil vier Personen dieselben Werte unabhängig anlegen werden.
 3. **C1 wird als „nur Pfade ändern" eingeplant.** Tatsächlich hängen daran Upload, Download, Export, Druck und der WebDAV-Sync.
+
+### 16.7 Umsetzungsstand
+
+**Beginn:** 12. August 2026
+
+| Paket | Status | Umsetzung und Nachweis |
+|---|---|---|
+| **A1 Schema aufsetzen** | **abgeschlossen** | `docker-compose.yml` verwendet für neue Datenvolumes `museum_v2` sowie `v2/01_ddl.sql`, `v2/02_seed.sql` und anschließend `v2/03_verify.sql`. `.env.example` zeigt ebenfalls auf `museum_v2`. Ein isolierter Neuaufbau mit MariaDB 12.1.2 ergab 50 Tabellen, 4 Views, 180 Katalogwerte, 16 Dienstgrad-Zuordnungen und einen Aktenplan-Platzhalter; der Anwendungsbenutzer konnte anschließend auf das Schema zugreifen. |
+| **A2 Datenzugriffsschicht** | **als Nächstes** | PDO-Konfiguration entdoppeln, Transaktionsgrenzen definieren und einen Integrationstest gegen `museum_v2` ergänzen. |
+| **A3–A6 Backend-Fundament** | geplant | Detailtyp-Allowlist, Nummernkreis, Benutzerumstellung und lesende Katalog-API in dieser Reihenfolge. A5 kann nach A2 parallel zu A3/A4/A6 bearbeitet werden. |
+| **A7–A9 Katalogpflege** | geplant, vor Fachabnahme zwingend | Schreib-API, transaktionales Zusammenführen und anschließend die Verwaltungsoberfläche. |
+| **B–D** | geplant | Umsetzung gemäß Abhängigkeiten in Kap. 16.6; keine produktive Umschaltung vor grünen Backend-Integrationstests. |
+
+`03_verify.sql` ist bewusst Teil der Docker-Initialisierung. Das Skript bricht mit `SQLSTATE 45000` ab, sobald Struktur, Seed-Mengen oder die beiden Prüfviews vom erwarteten leeren Ausgangszustand abweichen. Die 180 Katalogwerte zählen die 25 fachlichen Katalogtabellen; die 16 Zeilen der technischen m:n-Tabelle `katalog_dienstgrad_gruppe` werden separat geprüft.
+
+Die bestehende lokale `.env` darf während A2 bis D6 weiterhin `MUSEUM_DB_NAME=museum` setzen und damit den Compose-Standard überschreiben. So bleibt die alte Anwendung im Zwischenstand funktionsfähig. Neue Umgebungen starten über `.env.example` bereits mit `museum_v2`; die endgültige Umschaltung der bestehenden Umgebung erfolgt erst in Phase 4. Ein Löschen des laufenden Docker-Volumes ist für die Verifikation nicht erforderlich und wurde beim Implementierungsbeginn nicht durchgeführt.
 
 ---
 
