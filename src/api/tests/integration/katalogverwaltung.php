@@ -71,6 +71,16 @@ try {
     $stillStored->execute(['id' => $standort['id']]);
     assertKatalogverwaltung((int) $stillStored->fetchColumn() === 1, 'Deactivation deleted the value');
 
+    try {
+        $verwaltung->anlegen('admin', 'raeume', [
+            'code' => 'test_blocked_' . $suffix,
+            'bezeichnung' => 'Darf nicht entstehen',
+            'parent_id' => (int) $standort['id'],
+        ]);
+        throw new RuntimeException('Child was created below an inactive parent');
+    } catch (KatalogValidierungException) {
+    }
+
     $reactivated = $verwaltung->aktualisieren('admin', 'standorte', (int) $standort['id'], ['active' => true]);
     assertKatalogverwaltung($reactivated !== null && (int) $reactivated['active'] === 1, 'Reactivation failed');
 } finally {

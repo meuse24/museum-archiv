@@ -14,32 +14,32 @@ final class KatalogValidierungException extends InvalidArgumentException
 
 final class KatalogVerwaltungService extends MuseumRepository
 {
-    /** @var array<string, array{table: string, parent: string|null}> */
+    /** @var array<string, array{table: string, parent: string|null, parent_table: string|null}> */
     private const RESSOURCEN = [
-        'zuordnungen' => ['table' => 'katalog_zuordnung', 'parent' => null],
-        'epochen' => ['table' => 'katalog_epoche', 'parent' => 'parent_id'],
-        'standorte' => ['table' => 'katalog_standort', 'parent' => null],
-        'raeume' => ['table' => 'katalog_raum', 'parent' => 'standort_id'],
-        'ablagen' => ['table' => 'katalog_ablage', 'parent' => 'raum_id'],
-        'verfuegbarkeiten' => ['table' => 'katalog_verfuegbarkeit', 'parent' => null],
-        'herkunftsarten' => ['table' => 'katalog_herkunftsart', 'parent' => null],
-        'zustaende' => ['table' => 'katalog_zustand', 'parent' => null],
-        'zustandsanmerkungen' => ['table' => 'katalog_zustandsanmerkung', 'parent' => null],
-        'schaetzer' => ['table' => 'katalog_schaetzer', 'parent' => null],
-        'verwendungsgruppen' => ['table' => 'katalog_verwendungsgruppe', 'parent' => null],
-        'dienstgrade' => ['table' => 'katalog_dienstgrad', 'parent' => null],
-        'abzeichenarten' => ['table' => 'katalog_abzeichenart', 'parent' => null],
-        'abzeichenmaterialien' => ['table' => 'katalog_abzeichenmaterial', 'parent' => null],
-        'uniformarten' => ['table' => 'katalog_uniformart', 'parent' => 'detailtyp_id'],
-        'abzeichentraeger' => ['table' => 'katalog_abzeichentraeger', 'parent' => null],
-        'ausruestungsarten' => ['table' => 'katalog_ausruestungsart', 'parent' => null],
-        'taschenarten' => ['table' => 'katalog_taschenart', 'parent' => null],
-        'waffenarten' => ['table' => 'katalog_waffenart', 'parent' => null],
-        'inventararten' => ['table' => 'katalog_inventarart', 'parent' => null],
-        'sachzuordnungen' => ['table' => 'katalog_sachzuordnung', 'parent' => null],
-        'dienststellen' => ['table' => 'katalog_dienststelle', 'parent' => null],
-        'darstellungen' => ['table' => 'katalog_darstellung', 'parent' => null],
-        'datentraegerarten' => ['table' => 'katalog_datentraegerart', 'parent' => null],
+        'zuordnungen' => ['table' => 'katalog_zuordnung', 'parent' => null, 'parent_table' => null],
+        'epochen' => ['table' => 'katalog_epoche', 'parent' => 'parent_id', 'parent_table' => 'katalog_epoche'],
+        'standorte' => ['table' => 'katalog_standort', 'parent' => null, 'parent_table' => null],
+        'raeume' => ['table' => 'katalog_raum', 'parent' => 'standort_id', 'parent_table' => 'katalog_standort'],
+        'ablagen' => ['table' => 'katalog_ablage', 'parent' => 'raum_id', 'parent_table' => 'katalog_raum'],
+        'verfuegbarkeiten' => ['table' => 'katalog_verfuegbarkeit', 'parent' => null, 'parent_table' => null],
+        'herkunftsarten' => ['table' => 'katalog_herkunftsart', 'parent' => null, 'parent_table' => null],
+        'zustaende' => ['table' => 'katalog_zustand', 'parent' => null, 'parent_table' => null],
+        'zustandsanmerkungen' => ['table' => 'katalog_zustandsanmerkung', 'parent' => null, 'parent_table' => null],
+        'schaetzer' => ['table' => 'katalog_schaetzer', 'parent' => null, 'parent_table' => null],
+        'verwendungsgruppen' => ['table' => 'katalog_verwendungsgruppe', 'parent' => null, 'parent_table' => null],
+        'dienstgrade' => ['table' => 'katalog_dienstgrad', 'parent' => null, 'parent_table' => null],
+        'abzeichenarten' => ['table' => 'katalog_abzeichenart', 'parent' => null, 'parent_table' => null],
+        'abzeichenmaterialien' => ['table' => 'katalog_abzeichenmaterial', 'parent' => null, 'parent_table' => null],
+        'uniformarten' => ['table' => 'katalog_uniformart', 'parent' => 'detailtyp_id', 'parent_table' => 'katalog_detailtyp'],
+        'abzeichentraeger' => ['table' => 'katalog_abzeichentraeger', 'parent' => null, 'parent_table' => null],
+        'ausruestungsarten' => ['table' => 'katalog_ausruestungsart', 'parent' => null, 'parent_table' => null],
+        'taschenarten' => ['table' => 'katalog_taschenart', 'parent' => null, 'parent_table' => null],
+        'waffenarten' => ['table' => 'katalog_waffenart', 'parent' => null, 'parent_table' => null],
+        'inventararten' => ['table' => 'katalog_inventarart', 'parent' => null, 'parent_table' => null],
+        'sachzuordnungen' => ['table' => 'katalog_sachzuordnung', 'parent' => null, 'parent_table' => null],
+        'dienststellen' => ['table' => 'katalog_dienststelle', 'parent' => null, 'parent_table' => null],
+        'darstellungen' => ['table' => 'katalog_darstellung', 'parent' => null, 'parent_table' => null],
+        'datentraegerarten' => ['table' => 'katalog_datentraegerart', 'parent' => null, 'parent_table' => null],
     ];
 
     /** @param array{code: string, bezeichnung: string, sortierung?: int, parent_id?: int|null} $daten */
@@ -69,6 +69,17 @@ final class KatalogVerwaltungService extends MuseumRepository
         }
 
         return $this->transaction(function (PDO $pdo) use ($definition, $spalten, $werte, $parameter): array {
+            if ($definition['parent_table'] !== null && ($parameter['parent_id'] ?? null) !== null) {
+                $parent = $pdo->prepare(
+                    'SELECT id FROM ' . $definition['parent_table']
+                    . ' WHERE id = :parent_id AND aktiv = 1 AND deleted_at IS NULL FOR UPDATE'
+                );
+                $parent->execute(['parent_id' => $parameter['parent_id']]);
+                if ($parent->fetchColumn() === false) {
+                    throw new KatalogValidierungException('parent_id ist nicht aktiv oder existiert nicht');
+                }
+            }
+
             $stmt = $pdo->prepare(
                 'INSERT INTO ' . $definition['table'] . ' (' . implode(', ', $spalten) . ') '
                 . 'VALUES (' . implode(', ', $werte) . ')'
@@ -128,7 +139,7 @@ final class KatalogVerwaltungService extends MuseumRepository
         return $stmt->rowCount() === 1;
     }
 
-    /** @return array{table: string, parent: string|null} */
+    /** @return array{table: string, parent: string|null, parent_table: string|null} */
     private function definition(string $ressource): array
     {
         return self::RESSOURCEN[$ressource]
