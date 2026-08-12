@@ -150,6 +150,10 @@ try {
             $completed !== null && $completed['erfassungs_status'] === 'abgeschlossen' && (int) $completed['version'] === 2,
             $code . ': complete exhibit was rejected'
         );
+        $actions = $pdo->query(
+            'SELECT GROUP_CONCAT(aktion ORDER BY id) FROM exponat_aenderung WHERE exponat_id = ' . (int) $completeDraft['id']
+        )->fetchColumn();
+        assertAbschluss($actions === 'anlage,abschluss', $code . ': completion history is wrong');
         $viewRow = $pdo->query(
             'SELECT fehlende_felder, hinweise FROM v_exponat_unvollstaendig WHERE id = ' . (int) $completeDraft['id']
         )->fetch();

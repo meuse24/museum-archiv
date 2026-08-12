@@ -89,6 +89,18 @@ try {
     $deleted = $pdo->query("SELECT deleted_at, version FROM exponat WHERE id = $id")->fetch();
     assertExponatService(is_array($deleted) && $deleted['deleted_at'] !== null, 'Soft delete timestamp is missing');
     assertExponatService((int) $deleted['version'] === 4, 'Soft delete did not increment version');
+    $history = $pdo->query(
+        "SELECT aktion, benutzer_id, aenderungen FROM exponat_aenderung WHERE exponat_id = $id ORDER BY id"
+    )->fetchAll();
+    assertExponatService(count($history) === 4, 'Each successful mutation must write exactly one history row');
+    assertExponatService(
+        array_column($history, 'aktion') === ['anlage', 'aenderung', 'aenderung', 'loeschung'],
+        'History actions are wrong'
+    );
+    foreach ($history as $entry) {
+        assertExponatService((int) $entry['benutzer_id'] === $userId, 'History contains wrong user');
+        assertExponatService(is_array(json_decode((string) $entry['aenderungen'], true)), 'History diff is not JSON');
+    }
 } finally {
     $pdo->rollBack();
 }

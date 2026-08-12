@@ -42,6 +42,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `DELETE /api/v1/exponate/{id}` verlangt `If-Match: "{version}"` und liefert `204`; in v2 als Soft-Delete mit `deleted_at` und erhöhter `version`.
 - Veraltete Versionen liefern `409 { "error": "version_conflict", "current": { ... } }` mit der aktuellen Serverfassung.
 - Ein Speichern mit `erfassungs_status="abgeschlossen"` wird gegen `v_exponat_unvollstaendig.fehlende_felder` geprüft. Fachliche Lücken liefern `422 { "error": "incomplete_exhibit", "fields": [...] }`; reine Hinweise wie fehlendes Titelbild oder fehlende Bewertung blockieren nicht.
+- Erfolgreiche v2-Mutationen schreiben atomar genau einen JSON-Diff nach `exponat_aenderung` (`anlage`, `aenderung`, `abschluss` oder `loeschung`) und ordnen ihn dem angemeldeten Benutzer zu. Fehlgeschlagene Mutationen erzeugen keinen Historieneintrag.
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
 - `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
 - `GET /api/v1/exponate/code/{code}` – Gleiches wie `{id}`, Code dekodiert ID.

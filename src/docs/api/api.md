@@ -138,6 +138,8 @@ Bei `museum_v2` laufen `POST`, `PUT`, `PATCH` und `DELETE` ausschließlich über
 
 Beim Statuswechsel auf `abgeschlossen` prüft der Service die Pflichtfelder aus `v_exponat_unvollstaendig`. Fehlende Pflichtangaben liefern HTTP 422 `incomplete_exhibit` mit `fields`; die Hinweise „kein Titelbild“ und „keine Bewertung“ bleiben bewusst nicht blockierend.
 
+Jede erfolgreiche v2-Mutation schreibt in derselben Transaktion genau einen Eintrag nach `exponat_aenderung`. Er enthält Benutzer, Aktion und JSON-Diff; bei Validierungs- oder Versionsfehlern bleibt die Historie unverändert.
+
 - `GET /api/v1/exponate/{id}/print`
   - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS

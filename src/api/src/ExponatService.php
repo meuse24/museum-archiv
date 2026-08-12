@@ -106,7 +106,9 @@ final class ExponatService extends MuseumRepository
             $id = (int) $pdo->lastInsertId();
             $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
             $this->mehrfachErsetzen($pdo, $id, $daten, true);
-            return $this->finden($pdo, $id);
+            $created = $this->finden($pdo, $id);
+            $this->historieSchreiben($pdo, $id, $benutzerId, 'anlage', $this->diff([], $created));
+            return $created;
         });
     }
 
@@ -132,6 +134,7 @@ final class ExponatService extends MuseumRepository
             if ((int) $currentRow['version'] !== $erwarteteVersion) {
                 throw new ExponatKonfliktException($this->finden($pdo, $id));
             }
+            $vorher = $this->finden($pdo, $id);
             $bisherigerDetailtyp = (int) $currentRow['detailtyp_id'];
 
             $detailtypId = array_key_exists('detailtyp_id', $daten)
@@ -172,7 +175,12 @@ final class ExponatService extends MuseumRepository
             if ($status === 'abgeschlossen') {
                 $this->abschlussPruefen($pdo, $id);
             }
-            return $this->finden($pdo, $id);
+            $aktuell = $this->finden($pdo, $id);
+            $aktion = $currentRow['erfassungs_status'] !== 'abgeschlossen' && $status === 'abgeschlossen'
+                ? 'abschluss'
+                : 'aenderung';
+            $this->historieSchreiben($pdo, $id, $benutzerId, $aktion, $this->diff($vorher, $aktuell));
+            return $aktuell;
         });
     }
 
@@ -203,7 +211,14 @@ final class ExponatService extends MuseumRepository
                 . 'WHERE id = :id AND version = :expected_version AND deleted_at IS NULL'
             );
             $stmt->execute(['id' => $id, 'updated_by' => $benutzerId, 'expected_version' => $erwarteteVersion]);
-            return $stmt->rowCount() === 1;
+            if ($stmt->rowCount() !== 1) {
+                return false;
+            }
+            $deletedAt = $pdo->query('SELECT deleted_at FROM exponat WHERE id = ' . $id)->fetchColumn();
+            $this->historieSchreiben($pdo, $id, $benutzerId, 'loeschung', [
+                'deleted_at' => ['alt' => null, 'neu' => $deletedAt],
+            ]);
+            return true;
         });
     }
 
@@ -358,5 +373,44 @@ final class ExponatService extends MuseumRepository
                 $insert->execute(['exponat_id' => $exponatId, 'catalog_id' => $catalogId]);
             }
         }
+    }
+
+    /** @return array<string, array{alt: mixed, neu: mixed}> */
+    private function diff(array $vorher, array $aktuell): array
+    {
+        $ignorieren = ['id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'version', 'detailtyp_code'];
+        $keys = array_unique(array_merge(array_keys($vorher), array_keys($aktuell)));
+        $diff = [];
+        foreach ($keys as $key) {
+            if (in_array($key, $ignorieren, true)) {
+                continue;
+            }
+            $alt = $vorher[$key] ?? null;
+            $neu = $aktuell[$key] ?? null;
+            if ($alt !== $neu) {
+                $diff[$key] = ['alt' => $alt, 'neu' => $neu];
+            }
+        }
+        return $diff;
+    }
+
+    /** @param array<string, array{alt: mixed, neu: mixed}> $aenderungen */
+    private function historieSchreiben(
+        PDO $pdo,
+        int $exponatId,
+        int $benutzerId,
+        string $aktion,
+        array $aenderungen
+    ): void {
+        $stmt = $pdo->prepare(
+            'INSERT INTO exponat_aenderung (exponat_id, benutzer_id, aktion, aenderungen) '
+            . 'VALUES (:exponat_id, :benutzer_id, :aktion, :aenderungen)'
+        );
+        $stmt->execute([
+            'exponat_id' => $exponatId,
+            'benutzer_id' => $benutzerId,
+            'aktion' => $aktion,
+            'aenderungen' => json_encode($aenderungen, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        ]);
     }
 }
