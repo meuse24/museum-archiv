@@ -28,7 +28,11 @@ function museum_exponat_update_v2(PDO $pdo, int $exponatId, int $benutzerId): ne
 
 function museum_exponat_delete_v2(PDO $pdo, int $exponatId, int $benutzerId): never
 {
-    if (!(new ExponatService($pdo))->loeschen($benutzerId, $exponatId)) {
+    $ifMatch = trim((string) ($_SERVER['HTTP_IF_MATCH'] ?? ''), " \t\n\r\0\x0B\"");
+    if (filter_var($ifMatch, FILTER_VALIDATE_INT) === false || (int) $ifMatch < 1) {
+        throw new ExponatValidierungException('If-Match muss die aktuelle version enthalten');
+    }
+    if (!(new ExponatService($pdo))->loeschen($benutzerId, $exponatId, (int) $ifMatch)) {
         museum_send_error('not_found', 404);
     }
     museum_log_event('info', 'exponat_deleted', ['id' => $exponatId]);

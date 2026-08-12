@@ -37,6 +37,7 @@ try {
     assertExponatService((int) $created['detail']['hat_etui'] === 1, 'Initial detail was not written');
 
     $book = $service->aktualisieren($userId, $id, [
+        'version' => 1,
         'detailtyp_id' => (int) $types['dt_buch'],
         'detail' => ['werktitel' => 'Testbuch', 'erscheinungsjahr' => 2026],
     ]);
@@ -45,6 +46,7 @@ try {
     assertExponatService((int) $pdo->query("SELECT COUNT(*) FROM exponat_abzeichen WHERE exponat_id = $id")->fetchColumn() === 0, 'Old detail row remains');
 
     $withoutDetail = $service->aktualisieren($userId, $id, [
+        'version' => 2,
         'detailtyp_id' => (int) $types['dt_fahrzeug'],
         'erfassungs_status' => 'abgeschlossen',
     ]);
@@ -54,12 +56,19 @@ try {
     )->fetchColumn();
     assertExponatService((int) $problems === 0, 'Consistency branches 5-7 found a detail error');
 
-    assertExponatService($service->loeschen($userId, $id), 'Soft delete failed');
+    try {
+        $service->aktualisieren($userId, $id, ['version' => 2, 'bezeichnung' => 'Veraltet']);
+        throw new RuntimeException('Stale update was accepted');
+    } catch (ExponatKonfliktException $e) {
+        assertExponatService((int) $e->aktuell()['version'] === 3, 'Conflict does not contain current version');
+    }
+
+    assertExponatService($service->loeschen($userId, $id, 3), 'Soft delete failed');
     $deleted = $pdo->query("SELECT deleted_at, version FROM exponat WHERE id = $id")->fetch();
     assertExponatService(is_array($deleted) && $deleted['deleted_at'] !== null, 'Soft delete timestamp is missing');
-    assertExponatService((int) $deleted['version'] === 2, 'Soft delete did not increment version');
+    assertExponatService((int) $deleted['version'] === 4, 'Soft delete did not increment version');
 } finally {
     $pdo->rollBack();
 }
 
-fwrite(STDOUT, "Exhibit service OK: create and detail type changes keep consistency branches 5-7 empty\n");
+fwrite(STDOUT, "Exhibit service OK: detail changes, optimistic locking and soft delete\n");

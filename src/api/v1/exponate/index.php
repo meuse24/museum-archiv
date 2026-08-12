@@ -162,6 +162,8 @@ try {
 
     museum_exponat_list($pdo, $route, $routeExponatId);
 
+} catch (ExponatKonfliktException $e) {
+    museum_send_error('version_conflict', 409, ['current' => $e->aktuell()]);
 } catch (ExponatValidierungException $e) {
     museum_send_error('validation_error', 400, ['fields' => ['_schema' => $e->getMessage()]]);
 } catch (PDOException $e) {

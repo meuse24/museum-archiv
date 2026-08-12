@@ -9,6 +9,21 @@ final class ExponatValidierungException extends InvalidArgumentException
 {
 }
 
+final class ExponatKonfliktException extends RuntimeException
+{
+    /** @param array<string, mixed> $aktuell */
+    public function __construct(private readonly array $aktuell)
+    {
+        parent::__construct('Das Exponat wurde zwischenzeitlich geaendert');
+    }
+
+    /** @return array<string, mixed> */
+    public function aktuell(): array
+    {
+        return $this->aktuell;
+    }
+}
+
 final class ExponatService extends MuseumRepository
 {
     /** @var array<string, list<string>> */
@@ -76,22 +91,33 @@ final class ExponatService extends MuseumRepository
             throw new ExponatValidierungException('id ist ungueltig');
         }
 
-        return $this->transaction(function (PDO $pdo) use ($benutzerId, $id, $daten): ?array {
+        $erwarteteVersion = $this->positiveId($daten['version'] ?? null, 'version');
+
+        return $this->transaction(function (PDO $pdo) use ($benutzerId, $id, $daten, $erwarteteVersion): ?array {
             $current = $pdo->prepare(
-                'SELECT detailtyp_id FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
+                'SELECT detailtyp_id, version FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
             );
             $current->execute(['id' => $id]);
-            $bisherigerDetailtyp = $current->fetchColumn();
-            if ($bisherigerDetailtyp === false) {
+            $currentRow = $current->fetch();
+            if (!is_array($currentRow)) {
                 return null;
             }
+            if ((int) $currentRow['version'] !== $erwarteteVersion) {
+                throw new ExponatKonfliktException($this->finden($pdo, $id));
+            }
+            $bisherigerDetailtyp = (int) $currentRow['detailtyp_id'];
 
             $detailtypId = array_key_exists('detailtyp_id', $daten)
                 ? $this->positiveId($daten['detailtyp_id'], 'detailtyp_id')
-                : (int) $bisherigerDetailtyp;
+                : $bisherigerDetailtyp;
             $detailtyp = $this->detailtyp($pdo, $detailtypId);
             $grunddaten = $this->grunddaten($daten);
-            $set = ['zuordnung_id = :zuordnung_id', 'detailtyp_id = :detailtyp_id', 'updated_by = :updated_by'];
+            $set = [
+                'zuordnung_id = :zuordnung_id',
+                'detailtyp_id = :detailtyp_id',
+                'updated_by = :updated_by',
+                'version = version + 1',
+            ];
             $parameter = [
                 'id' => $id,
                 'zuordnung_id' => $detailtyp['zuordnung_id'],
@@ -102,27 +128,49 @@ final class ExponatService extends MuseumRepository
                 $set[] = $spalte . ' = :' . $spalte;
                 $parameter[$spalte] = $wert;
             }
-            $pdo->prepare('UPDATE exponat SET ' . implode(', ', $set) . ' WHERE id = :id')->execute($parameter);
+            $parameter['expected_version'] = $erwarteteVersion;
+            $update = $pdo->prepare(
+                'UPDATE exponat SET ' . implode(', ', $set) . ' WHERE id = :id AND version = :expected_version'
+            );
+            $update->execute($parameter);
+            if ($update->rowCount() !== 1) {
+                throw new ExponatKonfliktException($this->finden($pdo, $id));
+            }
 
-            if ($detailtypId !== (int) $bisherigerDetailtyp || array_key_exists('detail', $daten)) {
+            if ($detailtypId !== $bisherigerDetailtyp || array_key_exists('detail', $daten)) {
                 $this->detailErsetzen($pdo, $id, $detailtyp['code'], $daten['detail'] ?? []);
             }
             return $this->finden($pdo, $id);
         });
     }
 
-    public function loeschen(int $benutzerId, int $id): bool
+    public function loeschen(int $benutzerId, int $id, int $erwarteteVersion): bool
     {
         if ($benutzerId < 1 || $id < 1) {
             throw new ExponatValidierungException('id ist ungueltig');
         }
 
-        return $this->transaction(function (PDO $pdo) use ($benutzerId, $id): bool {
+        if ($erwarteteVersion < 1) {
+            throw new ExponatValidierungException('version ist ungueltig');
+        }
+
+        return $this->transaction(function (PDO $pdo) use ($benutzerId, $id, $erwarteteVersion): bool {
+            $current = $pdo->prepare(
+                'SELECT version FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE'
+            );
+            $current->execute(['id' => $id]);
+            $version = $current->fetchColumn();
+            if ($version === false) {
+                return false;
+            }
+            if ((int) $version !== $erwarteteVersion) {
+                throw new ExponatKonfliktException($this->finden($pdo, $id));
+            }
             $stmt = $pdo->prepare(
                 'UPDATE exponat SET deleted_at = NOW(), updated_by = :updated_by, version = version + 1 '
-                . 'WHERE id = :id AND deleted_at IS NULL'
+                . 'WHERE id = :id AND version = :expected_version AND deleted_at IS NULL'
             );
-            $stmt->execute(['id' => $id, 'updated_by' => $benutzerId]);
+            $stmt->execute(['id' => $id, 'updated_by' => $benutzerId, 'expected_version' => $erwarteteVersion]);
             return $stmt->rowCount() === 1;
         });
     }
