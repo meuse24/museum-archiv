@@ -7,6 +7,8 @@ export const WizardCatalogItemSchema: z.ZodType<WizardCatalogItem> = z.object({
   code: z.string(),
   bezeichnung: z.string(),
   sortierung: z.number(),
+  hat_unterart: z.union([z.boolean(), z.number()]).optional(),
+  langtext: z.string().optional(),
   children: z.array(z.lazy(() => WizardCatalogItemSchema)).optional(),
 }).passthrough();
 
@@ -15,10 +17,17 @@ export type WizardCatalogItem = {
   code: string;
   bezeichnung: string;
   sortierung: number;
+  hat_unterart?: boolean | number;
+  langtext?: string;
   children?: WizardCatalogItem[];
 };
 
 const WizardCatalogListSchema = z.array(WizardCatalogItemSchema);
+const AktenplanItemSchema = z.object({
+  aktenzahl: z.number(),
+  titel: z.string(),
+  bemerkung: z.string().nullable(),
+});
 const V2ExhibitSchema = z.object({
   id: z.number(),
   objektnummer: z.string(),
@@ -29,6 +38,7 @@ const V2ExhibitSchema = z.object({
 }).passthrough();
 
 export type V2Exhibit = z.infer<typeof V2ExhibitSchema>;
+export type AktenplanItem = z.infer<typeof AktenplanItemSchema>;
 
 export function listWizardCatalog(resource: string) {
   return apiFetch<WizardCatalogItem[]>(`/kataloge/${resource}`, {
@@ -40,6 +50,13 @@ export function listWizardCatalog(resource: string) {
 export function listWizardChildren(parentResource: string, parentId: number, childResource: string) {
   return apiFetch<WizardCatalogItem[]>(`/kataloge/${parentResource}/${parentId}/${childResource}`, {
     schema: WizardCatalogListSchema,
+    timeoutMs: TIMEOUT_DEFAULT,
+  });
+}
+
+export function listAktenplan() {
+  return apiFetch<AktenplanItem[]>('/aktenplan', {
+    schema: z.array(AktenplanItemSchema),
     timeoutMs: TIMEOUT_DEFAULT,
   });
 }

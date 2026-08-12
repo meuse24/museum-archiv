@@ -35,6 +35,7 @@ vi.mock('../api/wizard', async () => {
   return {
     createV2ExhibitDraft: mocks.create,
     updateV2Exhibit: mocks.update,
+    listAktenplan: vi.fn(() => Promise.resolve([])),
     listWizardCatalog: vi.fn((resource: string) => Promise.resolve(catalogs[resource] ?? [])),
     listWizardChildren: vi.fn((parent: string) => {
       if (parent === 'zuordnungen') return Promise.resolve([item(4, 'dt_dienstgradabzeichen', 'Dienstgradabzeichen')]);
@@ -90,7 +91,9 @@ describe('V2ExponatWizardPage', () => {
 
     await selectOption(user, 'Träger', 'Kragen');
     await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
+    await user.keyboard('{Escape}');
     await selectOption(user, 'Dienstgrad', 'BezInsp');
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Weiter' }));
 
     await user.type(screen.getByRole('textbox', { name: /^Bezeichnung/ }), 'Dienstgradabzeichen Kragen BezInsp');

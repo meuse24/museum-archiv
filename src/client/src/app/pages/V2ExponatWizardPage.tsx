@@ -29,17 +29,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../hooks/useToast';
 import { ApiError } from '../../lib/api';
 import { effectiveDetailType, flattenEpochs, readWizardDefaults } from './v2WizardUtils';
+import { V2DetailFields } from './V2DetailFields';
+import { buildV2DetailPayload, canContinueV2Detail, initialV2DetailState } from './v2DetailForm';
 
 const steps = ['Zuordnung', 'Detaildaten', 'Grunddaten'];
 const defaults = readWizardDefaults(sessionStorage);
-
-type DetailState = {
-  traegerId: string;
-  istPaar: boolean;
-  seite: '' | 'links' | 'rechts';
-  verwendungsgruppeId: string;
-  dienstgradIds: number[];
-};
 
 type GroundState = {
   bezeichnung: string;
@@ -53,20 +47,13 @@ type GroundState = {
   zustandsanmerkungIds: number[];
   verfuegbarkeitId: string;
   istVersichert: boolean;
+  modell: string;
   besonderheit: string;
   anmerkung: string;
   wertBetrag: string;
   wertJahr: string;
   schaetzerId: string;
   wertAnmerkung: string;
-};
-
-const initialDetail: DetailState = {
-  traegerId: '',
-  istPaar: true,
-  seite: '',
-  verwendungsgruppeId: '',
-  dienstgradIds: [],
 };
 
 const initialGround: GroundState = {
@@ -81,6 +68,7 @@ const initialGround: GroundState = {
   zustandsanmerkungIds: [],
   verfuegbarkeitId: '',
   istVersichert: false,
+  modell: '',
   besonderheit: '',
   anmerkung: '',
   wertBetrag: '',
@@ -132,7 +120,7 @@ export function V2ExponatWizardPage() {
   const [zuordnungId, setZuordnungId] = useState('');
   const [detailtypId, setDetailtypId] = useState('');
   const [draft, setDraft] = useState<V2Exhibit | null>(null);
-  const [detail, setDetail] = useState<DetailState>(initialDetail);
+  const [detail, setDetail] = useState(initialV2DetailState);
   const [ground, setGround] = useState<GroundState>(initialGround);
   const [finished, setFinished] = useState<V2Exhibit | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -153,14 +141,6 @@ export function V2ExponatWizardPage() {
   const zustandsanmerkungen = useWizardCatalog('zustandsanmerkungen', step === 2);
   const verfuegbarkeiten = useWizardCatalog('verfuegbarkeiten', step === 2);
   const schaetzer = useWizardCatalog('schaetzer', step === 2);
-  const traeger = useWizardCatalog('abzeichentraeger', step === 1 && effectiveType?.code === 'dt_dienstgradabzeichen');
-  const verwendungsgruppen = useWizardCatalog('verwendungsgruppen', step === 1 && effectiveType?.code === 'dt_dienstgradabzeichen');
-  const dienstgrade = useQuery({
-    queryKey: ['wizard-catalog', 'dienstgrade', detail.verwendungsgruppeId],
-    queryFn: () => listWizardChildren('verwendungsgruppen', Number(detail.verwendungsgruppeId), 'dienstgrade'),
-    staleTime: Infinity,
-    enabled: step === 1 && Boolean(detail.verwendungsgruppeId),
-  });
   const raeume = useQuery({
     queryKey: ['wizard-catalog', 'raeume', ground.standortId],
     queryFn: () => listWizardChildren('standorte', Number(ground.standortId), 'raeume'),
@@ -187,7 +167,6 @@ export function V2ExponatWizardPage() {
   const saveMutation = useMutation({
     mutationFn: ({ complete }: { complete: boolean }) => {
       if (!draft || !effectiveType) throw new Error('Entwurf fehlt');
-      const isDga = effectiveType.code === 'dt_dienstgradabzeichen';
       return updateV2Exhibit(draft.id, {
         version: draft.version,
         bezeichnung: ground.bezeichnung.trim() || null,
@@ -201,6 +180,7 @@ export function V2ExponatWizardPage() {
         zustandsanmerkung_ids: ground.zustandsanmerkungIds,
         verfuegbarkeit_id: nullableId(ground.verfuegbarkeitId),
         ist_versichert: ground.istVersichert,
+        modell: ground.modell.trim() || null,
         besonderheit: ground.besonderheit.trim() || null,
         anmerkung: ground.anmerkung.trim() || null,
         ...(ground.wertBetrag !== '' ? {
@@ -212,15 +192,7 @@ export function V2ExponatWizardPage() {
           },
         } : {}),
         erfassungs_status: complete ? 'abgeschlossen' : 'entwurf',
-        ...(isDga ? {
-          detail: {
-            traeger_id: nullableId(detail.traegerId),
-            ist_paar: detail.istPaar,
-            seite: detail.istPaar ? null : detail.seite || null,
-          },
-          verwendungsgruppe_ids: detail.verwendungsgruppeId ? [Number(detail.verwendungsgruppeId)] : [],
-          dienstgrad_ids: detail.dienstgradIds,
-        } : {}),
+        ...buildV2DetailPayload(effectiveType.code, detail),
       });
     },
     onSuccess: (saved) => {
@@ -285,31 +257,11 @@ export function V2ExponatWizardPage() {
       {step === 1 && effectiveType && (
         <Stack spacing={2}>
           <Alert severity="info">{draft?.objektnummer} · {effectiveType.bezeichnung}</Alert>
-          {effectiveType.code === 'dt_dienstgradabzeichen' ? (
-            <>
-              <TextField select label="Träger" value={detail.traegerId} onChange={(event) => setDetail({ ...detail, traegerId: event.target.value })} required>
-                {(traeger.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
-              </TextField>
-              <FormControlLabel control={<Checkbox checked={detail.istPaar} onChange={(event) => setDetail({ ...detail, istPaar: event.target.checked, seite: '' })} />} label="Paar" />
-              {!detail.istPaar && (
-                <TextField select label="Seite" value={detail.seite} onChange={(event) => setDetail({ ...detail, seite: event.target.value as DetailState['seite'] })}>
-                  <MenuItem value="links">Links</MenuItem><MenuItem value="rechts">Rechts</MenuItem>
-                </TextField>
-              )}
-              <TextField select label="Verwendungsgruppe" value={detail.verwendungsgruppeId} onChange={(event) => setDetail({ ...detail, verwendungsgruppeId: event.target.value, dienstgradIds: [] })} required>
-                {(verwendungsgruppen.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
-              </TextField>
-              <TextField select label="Dienstgrad" value={detail.dienstgradIds[0] ?? ''} onChange={(event) => setDetail({ ...detail, dienstgradIds: ids(event.target.value) })} required disabled={!detail.verwendungsgruppeId}>
-                {(dienstgrade.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
-              </TextField>
-              <CatalogHelp isAdmin={isAdmin} />
-            </>
-          ) : (
-            <Alert severity="info">Die spezifische Detailmaske für diesen Typ folgt in Arbeitspaket B6.</Alert>
-          )}
+          <V2DetailFields detailType={effectiveType} value={detail} onChange={setDetail} />
+          <CatalogHelp isAdmin={isAdmin} />
           <Stack direction="row" spacing={1}>
             <Button onClick={() => setStep(0)} disabled={Boolean(draft)}>Zurück</Button>
-            <Button variant="contained" onClick={() => setStep(2)} disabled={effectiveType.code === 'dt_dienstgradabzeichen' && (!detail.traegerId || !detail.verwendungsgruppeId || detail.dienstgradIds.length === 0)}>
+            <Button variant="contained" onClick={() => setStep(2)} disabled={!canContinueV2Detail(effectiveType.code, detail)}>
               Weiter
             </Button>
           </Stack>
@@ -318,6 +270,8 @@ export function V2ExponatWizardPage() {
 
       {step === 2 && (
         <Stack spacing={2}>
+          {effectiveType?.code === 'dt_fahrzeug' && <Alert severity="info">Für den Abschluss ist ein Modell oder eine interne Anmerkung erforderlich.</Alert>}
+          {(effectiveType?.code === 'dt_papier_sonstiges' || effectiveType?.code === 'dt_sonstiges') && <Alert severity="info">Für den Abschluss ist eine interne Anmerkung als Beschreibung erforderlich.</Alert>}
           <TextField label="Bezeichnung" value={ground.bezeichnung} onChange={(event) => setGround({ ...ground, bezeichnung: event.target.value })} required />
           <TextField select label="Epochen" value={ground.epocheIds} onChange={(event) => setGround({ ...ground, epocheIds: ids(event.target.value) })} SelectProps={{ multiple: true }} required>
             {epochOptions.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
@@ -345,6 +299,7 @@ export function V2ExponatWizardPage() {
             {(verfuegbarkeiten.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           <FormControlLabel control={<Checkbox checked={ground.istVersichert} onChange={(event) => setGround({ ...ground, istVersichert: event.target.checked })} />} label="Versichert" />
+          <TextField label="Modell" value={ground.modell} required={effectiveType?.code === 'dt_fahrzeug' && ground.anmerkung.trim() === ''} onChange={(event) => setGround({ ...ground, modell: event.target.value })} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField label="Wert in EUR" type="number" value={ground.wertBetrag} onChange={(event) => setGround({ ...ground, wertBetrag: event.target.value })} inputProps={{ min: 0, step: '0.01' }} />
             <TextField label="Bewertungsjahr" type="number" value={ground.wertJahr} onChange={(event) => setGround({ ...ground, wertJahr: event.target.value })} inputProps={{ min: 1900, max: 2200 }} />
@@ -355,7 +310,14 @@ export function V2ExponatWizardPage() {
           </TextField>
           <TextField label="Anmerkung zur Bewertung" value={ground.wertAnmerkung} onChange={(event) => setGround({ ...ground, wertAnmerkung: event.target.value })} />
           <TextField label="Besonderheit" multiline minRows={2} value={ground.besonderheit} onChange={(event) => setGround({ ...ground, besonderheit: event.target.value })} />
-          <TextField label="Interne Anmerkung" multiline minRows={2} value={ground.anmerkung} onChange={(event) => setGround({ ...ground, anmerkung: event.target.value })} />
+          <TextField
+            label="Interne Anmerkung"
+            multiline
+            minRows={2}
+            required={effectiveType?.code === 'dt_papier_sonstiges' || effectiveType?.code === 'dt_sonstiges' || (effectiveType?.code === 'dt_fahrzeug' && ground.modell.trim() === '')}
+            value={ground.anmerkung}
+            onChange={(event) => setGround({ ...ground, anmerkung: event.target.value })}
+          />
           <CatalogHelp isAdmin={isAdmin} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
             <Button onClick={() => setStep(1)}>Zurück</Button>
