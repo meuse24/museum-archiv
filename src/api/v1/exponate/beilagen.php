@@ -1,0 +1,253 @@
+<?php
+declare(strict_types=1);
+
+function museum_beilage_url(int $exponatId, int $beilageId, bool $inline = false): string
+{
+    $path = $exponatId . '/beilagen/' . $beilageId . '/file';
+    $query = ['_path' => $path];
+    if ($inline) {
+        $query['inline'] = '1';
+    }
+    return museum_api_base_path() . '/exponate/index.php?' . http_build_query($query);
+}
+
+function museum_beilage_present(array $row): array
+{
+    $id = (int) $row['id'];
+    $exponatId = (int) $row['exponat_id'];
+    return [
+        'id' => $id,
+        'exponat_id' => $exponatId,
+        'originalname' => $row['originalname'],
+        'mime_typ' => $row['mime_typ'],
+        'dateigroesse' => $row['dateigroesse'] === null ? null : (int) $row['dateigroesse'],
+        'beschriftung' => $row['beschriftung'],
+        'urheber' => $row['urheber'],
+        'aufnahmedatum' => $row['aufnahmedatum'],
+        'sortierung' => (int) $row['sortierung'],
+        'ist_titelbild' => (bool) $row['ist_titelbild'],
+        'datei_fehlt' => (bool) $row['datei_fehlt'],
+        'created_at' => $row['created_at'],
+        'download_url' => museum_beilage_url($exponatId, $id),
+        'preview_url' => museum_beilage_url($exponatId, $id, true),
+    ];
+}
+
+function museum_beilage_select(PDO $pdo, int $exponatId, ?int $beilageId = null, bool $includeDeleted = false): array|false
+{
+    $where = 'exponat_id = :exponat_id';
+    $params = ['exponat_id' => $exponatId];
+    if ($beilageId !== null) {
+        $where .= ' AND id = :id';
+        $params['id'] = $beilageId;
+    }
+    if (!$includeDeleted) {
+        $where .= ' AND deleted_at IS NULL';
+    }
+    $stmt = $pdo->prepare('SELECT id, exponat_id, relativer_pfad, dateiname, originalname, mime_typ, dateigroesse, pruefsumme, beschriftung, urheber, aufnahmedatum, sortierung, deleted_at, datei_fehlt, ist_titelbild, created_at FROM exponat_beilage WHERE ' . $where . ' ORDER BY sortierung, id');
+    $stmt->execute($params);
+    return $beilageId === null ? $stmt->fetchAll() : $stmt->fetch();
+}
+
+function museum_exponat_beilage_list(PDO $pdo, int $exponatId): void
+{
+    $exists = $pdo->prepare('SELECT 1 FROM exponat WHERE id = :id AND deleted_at IS NULL');
+    $exists->execute(['id' => $exponatId]);
+    if (!$exists->fetchColumn()) { museum_send_error('not_found', 404); }
+    $rows = museum_beilage_select($pdo, $exponatId);
+    museum_send_json(array_map('museum_beilage_present', is_array($rows) ? $rows : []));
+}
+
+function museum_beilage_bool(mixed $value): bool
+{
+    return in_array($value, [true, 1, '1', 'true', 'on', 'ja'], true);
+}
+
+function museum_beilage_date(mixed $value): ?string
+{
+    $date = trim((string) ($value ?? ''));
+    if ($date === '') { return null; }
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts) || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+        museum_send_error('validation_error', 400, ['fields' => ['aufnahmedatum' => 'invalid']]);
+    }
+    return $date;
+}
+
+function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, string $projectRoot): void
+{
+    $uploadRate = (int) (getenv('MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE') ?: 0);
+    if ($uploadRate > 0) { museum_apply_rate_limit('exponate_beilage_upload', $uploadRate); }
+    if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
+        museum_send_error('missing_file', 400);
+    }
+    $upload = $_FILES['file'];
+    if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        museum_send_error('upload_failed', 400, ['code' => (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE)]);
+    }
+    $source = (string) ($upload['tmp_name'] ?? '');
+    if ($source === '' || !is_uploaded_file($source)) {
+        museum_send_error('invalid_upload', 400);
+    }
+    $exists = $pdo->prepare('SELECT 1 FROM exponat WHERE id = :id AND deleted_at IS NULL');
+    $exists->execute(['id' => $exponatId]);
+    if (!$exists->fetchColumn()) {
+        museum_send_error('not_found', 404);
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string) $finfo->file($source);
+    $extensions = [
+        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
+        'image/gif' => 'gif', 'application/pdf' => 'pdf',
+    ];
+    if (!isset($extensions[$mime])) {
+        museum_send_error('unsupported_file_type', 415, ['allowed' => array_keys($extensions)]);
+    }
+    $size = filesize($source);
+    $checksum = hash_file('sha256', $source);
+    if ($size === false || $checksum === false) {
+        museum_send_error('invalid_upload', 400);
+    }
+    $max = (int) (getenv('MUSEUM_MAX_UPLOAD_BYTES') ?: 25 * 1024 * 1024);
+    if ($max > 0 && $size > $max) {
+        museum_send_error('request_too_large', 413, ['max_bytes' => $max]);
+    }
+    $duplicate = $pdo->prepare('SELECT id FROM exponat_beilage WHERE exponat_id = :exponat_id AND pruefsumme = :pruefsumme AND deleted_at IS NULL LIMIT 1');
+    $duplicate->execute(['exponat_id' => $exponatId, 'pruefsumme' => $checksum]);
+    if ($duplicate->fetchColumn()) {
+        museum_send_error('duplicate_attachment', 409);
+    }
+    $isTitle = museum_beilage_bool($_POST['ist_titelbild'] ?? false);
+    if ($isTitle) {
+        $title = $pdo->prepare('SELECT 1 FROM exponat_beilage WHERE exponat_id = :id AND ist_titelbild = 1 AND deleted_at IS NULL');
+        $title->execute(['id' => $exponatId]);
+        if ($title->fetchColumn()) {
+            museum_send_error('duplicate_titelbild', 409);
+        }
+    }
+
+    $uuid = museum_uuid_v4();
+    $storedName = $uuid . '.' . $extensions[$mime];
+    $directory = museum_beilage_directory($exponatId);
+    $finalPath = $directory . '/' . $storedName;
+    $tempPath = $finalPath . '.tmp';
+    $handle = @fopen($source, 'ab');
+    if (is_resource($handle)) {
+        fflush($handle);
+        if (function_exists('fsync')) { @fsync($handle); }
+        fclose($handle);
+    }
+    $storage = museum_storage($projectRoot);
+    museum_beilage_journal($projectRoot, 'put-temp', ['path' => $tempPath, 'exponat_id' => $exponatId]);
+    $storage->putFile($tempPath, $source, $mime);
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('INSERT INTO exponat_beilage (exponat_id, relativer_pfad, dateiname, originalname, mime_typ, dateigroesse, pruefsumme, beschriftung, urheber, aufnahmedatum, sortierung, ist_titelbild, created_by) VALUES (:exponat_id, :pfad, :dateiname, :originalname, :mime, :groesse, :pruefsumme, :beschriftung, :urheber, :aufnahmedatum, :sortierung, :titelbild, :created_by)');
+        $stmt->execute([
+            'exponat_id' => $exponatId, 'pfad' => $directory . '/', 'dateiname' => $storedName,
+            'originalname' => mb_substr(basename(str_replace('\\', '/', (string) ($upload['name'] ?? 'Datei.' . $extensions[$mime]))), 0, 255),
+            'mime' => $mime, 'groesse' => $size, 'pruefsumme' => $checksum,
+            'beschriftung' => trim((string) ($_POST['beschriftung'] ?? '')) ?: null,
+            'urheber' => trim((string) ($_POST['urheber'] ?? '')) ?: null,
+            'aufnahmedatum' => museum_beilage_date($_POST['aufnahmedatum'] ?? null),
+            'sortierung' => filter_var($_POST['sortierung'] ?? 100, FILTER_VALIDATE_INT) !== false ? (int) ($_POST['sortierung'] ?? 100) : 100,
+            'titelbild' => $isTitle ? 1 : 0, 'created_by' => $actorId,
+        ]);
+        $id = (int) $pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        museum_beilage_journal($projectRoot, 'delete-temp-after-db-error', ['path' => $tempPath]);
+        $storage->delete($tempPath);
+        throw $e;
+    }
+    try {
+        museum_beilage_journal($projectRoot, 'promote-temp', ['from' => $tempPath, 'to' => $finalPath, 'beilage_id' => $id]);
+        $storage->move($tempPath, $finalPath);
+    } catch (Throwable $e) {
+        $pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 1 WHERE id = :id')->execute(['id' => $id]);
+        throw $e;
+    }
+    $row = museum_beilage_select($pdo, $exponatId, $id);
+    museum_send_api_location('/exponate/' . $exponatId . '/beilagen/' . $id);
+    museum_send_json(museum_beilage_present($row), 201);
+}
+
+function museum_exponat_beilage_reorder(PDO $pdo, int $exponatId): void
+{
+    $data = museum_read_json_body();
+    $order = $data['order'] ?? null;
+    if (!is_array($order) || count($order) !== count(array_unique($order))) {
+        museum_send_error('validation_error', 400, ['fields' => ['order' => 'invalid']]);
+    }
+    $rows = museum_beilage_select($pdo, $exponatId);
+    $existing = array_map(static fn (array $row): int => (int) $row['id'], is_array($rows) ? $rows : []);
+    $normalized = array_map('intval', $order);
+    sort($existing); $check = $normalized; sort($check);
+    if ($existing !== $check) {
+        museum_send_error('validation_error', 400, ['fields' => ['order' => 'incomplete']]);
+    }
+    museum_transaction($pdo, static function () use ($pdo, $exponatId, $normalized): void {
+        $stmt = $pdo->prepare('UPDATE exponat_beilage SET sortierung = :sortierung WHERE id = :id AND exponat_id = :exponat_id AND deleted_at IS NULL');
+        foreach ($normalized as $index => $id) {
+            $stmt->execute(['sortierung' => ($index + 1) * 10, 'id' => $id, 'exponat_id' => $exponatId]);
+        }
+    });
+    museum_exponat_beilage_list($pdo, $exponatId);
+}
+
+function museum_exponat_beilage_item(PDO $pdo, int $exponatId, int $beilageId, string $method): void
+{
+    $row = museum_beilage_select($pdo, $exponatId, $beilageId);
+    if (!is_array($row)) { museum_send_error('not_found', 404); }
+    if ($method === 'DELETE') {
+        $pdo->prepare('UPDATE exponat_beilage SET deleted_at = NOW(), ist_titelbild = 0 WHERE id = :id AND exponat_id = :exponat_id AND deleted_at IS NULL')->execute(['id' => $beilageId, 'exponat_id' => $exponatId]);
+        museum_send_json(['deleted' => true]);
+    }
+    if ($method !== 'PATCH') { museum_send_error('method_not_allowed', 405); }
+    $data = museum_read_json_body();
+    $allowed = ['beschriftung', 'urheber', 'aufnahmedatum', 'sortierung', 'ist_titelbild'];
+    $set = []; $params = ['id' => $beilageId, 'exponat_id' => $exponatId];
+    foreach ($allowed as $field) {
+        if (!array_key_exists($field, $data)) { continue; }
+        if ($field === 'ist_titelbild') {
+            $params[$field] = museum_beilage_bool($data[$field]) ? 1 : 0;
+        } elseif ($field === 'sortierung') {
+            if (filter_var($data[$field], FILTER_VALIDATE_INT) === false) { museum_send_error('validation_error', 400, ['fields' => [$field => 'invalid']]); }
+            $params[$field] = (int) $data[$field];
+        } else {
+            $params[$field] = $field === 'aufnahmedatum' ? museum_beilage_date($data[$field]) : (trim((string) ($data[$field] ?? '')) ?: null);
+        }
+        $set[] = $field . ' = :' . $field;
+    }
+    if ($set === []) { museum_send_error('validation_error', 400, ['fields' => ['_schema' => 'empty']]); }
+    try {
+        $stmt = $pdo->prepare('UPDATE exponat_beilage SET ' . implode(', ', $set) . ' WHERE id = :id AND exponat_id = :exponat_id AND deleted_at IS NULL');
+        $stmt->execute($params);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000' && str_contains($e->getMessage(), 'uq_beilage_titelbild')) { museum_send_error('duplicate_titelbild', 409); }
+        throw $e;
+    }
+    $updated = museum_beilage_select($pdo, $exponatId, $beilageId);
+    museum_send_json(museum_beilage_present($updated));
+}
+
+function museum_exponat_beilage_file(PDO $pdo, int $exponatId, int $beilageId, string $projectRoot): void
+{
+    $row = museum_beilage_select($pdo, $exponatId, $beilageId);
+    if (!is_array($row) || (bool) $row['datei_fehlt']) { museum_send_error('not_found', 404); }
+    $object = $pdo->prepare('SELECT objektnummer FROM exponat WHERE id = :id AND deleted_at IS NULL');
+    $object->execute(['id' => $exponatId]);
+    $number = $object->fetchColumn();
+    if (!is_string($number)) { museum_send_error('not_found', 404); }
+    $extension = strtolower((string) pathinfo((string) $row['dateiname'], PATHINFO_EXTENSION));
+    $label = trim((string) ($row['beschriftung'] ?? '')) ?: pathinfo((string) ($row['originalname'] ?? 'Beilage'), PATHINFO_FILENAME);
+    $safe = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '_', $number . '_' . $label), '_');
+    $downloadName = $safe . ($extension === '' ? '' : '.' . $extension);
+    museum_apply_security_headers();
+    header('Content-Type: ' . ((string) ($row['mime_typ'] ?? '') ?: 'application/octet-stream'));
+    $inline = ($_GET['inline'] ?? null) === '1';
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes($downloadName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+    if (!museum_storage($projectRoot)->stream((string) $row['relativer_pfad'] . (string) $row['dateiname'])) { museum_send_error('not_found', 404); }
+    exit;
+}

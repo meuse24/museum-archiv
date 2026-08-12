@@ -144,6 +144,10 @@ Mit `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` kann POST 
 
 `POST /api/v1/exponate/{id}/duplizieren` legt für die Serienerfassung einen neuen Entwurf mit frischer Objektnummer an. Detailtyp, Standortkaskade, Herkunft und Epochen werden übernommen; Bezeichnung, Detailfelder, Bewertung und sonstige objektspezifische Angaben bleiben leer. Die Mutation verlangt Login und CSRF und liefert 201 samt `Location`.
 
+Die v2-Beilagen liegen unter `/api/v1/exponate/{id}/beilagen`. GET listet aktive Einträge ohne UUID, Storage-Pfad und Prüfsumme. POST akzeptiert Bilder oder PDF als Multipart-Upload; SHA-256-Dubletten und ein zweites aktives Titelbild werden mit HTTP 409 abgewiesen. PATCH aktualisiert `beschriftung`, `urheber`, `aufnahmedatum`, `sortierung` und `ist_titelbild`, `PATCH .../order` sortiert die vollständige aktive Liste, DELETE ist ein Soft-Delete. Der Datei-Endpunkt `GET .../{beilage_id}/file` baut den sichtbaren Downloadnamen bei jeder Anfrage aus der aktuellen Objektnummer; `inline=1` wird von der Vorschau verwendet.
+
+Die Oberfläche `/exponate/{id}/beilagen` bietet Dropzone, Bildvorschau/PDF-Kennzeichnung, Metadatenpflege, Sortierung, Titelbild und Löschen. Sie ist nach dem Abschluss des v2-Wizards direkt erreichbar.
+
 Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. `/exponate/neu-v2` ist während der Migration direkt erreichbar; mit `VITE_DATA_MODEL=museum_v2` zeigt auch `/exponate/neu` auf den Wizard. Alle 18 Detailtyp-Codes besitzen eine Fachmaske. Uniformarten, Dienstgrade und Taschen-Unterarten werden abhängig von der vorangehenden Auswahl geladen; die drei tabellenlosen Typen schreiben ihre Beschreibung ausschließlich in die Grundfelder `modell` und/oder `anmerkung`.
 
 - `GET /api/v1/exponate/{id}/print`

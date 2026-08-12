@@ -11,6 +11,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/print.php';
 require __DIR__ . '/print_list.php';
 require __DIR__ . '/media.php';
+require __DIR__ . '/beilagen.php';
 require __DIR__ . '/mutations.php';
 require __DIR__ . '/listing.php';
 require __DIR__ . '/../../src/ExponatCode.php';
@@ -32,6 +33,7 @@ if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
 $route = 'collection';
 $routeExponatId = null;
 $routeMediaId = null;
+$routeBeilageId = null;
 $routePrintId = null;
 $routePrintList = false;
 
@@ -76,11 +78,35 @@ if (count($segments) === 1 && $segments[0] === 'print') {
     $route = 'media_file';
     $routeExponatId = (int) $segments[0];
     $routeMediaId = (int) $segments[2];
+} elseif (count($segments) === 2 && ctype_digit($segments[0]) && $segments[1] === 'beilagen') {
+    $route = 'beilagen';
+    $routeExponatId = (int) $segments[0];
+} elseif (count($segments) === 3 && ctype_digit($segments[0]) && $segments[1] === 'beilagen' && $segments[2] === 'order') {
+    $route = 'beilagen_order';
+    $routeExponatId = (int) $segments[0];
+} elseif (count($segments) === 3 && ctype_digit($segments[0]) && $segments[1] === 'beilagen' && ctype_digit($segments[2])) {
+    $route = 'beilage_item';
+    $routeExponatId = (int) $segments[0];
+    $routeBeilageId = (int) $segments[2];
+} elseif (count($segments) === 4 && ctype_digit($segments[0]) && $segments[1] === 'beilagen' && ctype_digit($segments[2]) && $segments[3] === 'file') {
+    $route = 'beilage_file';
+    $routeExponatId = (int) $segments[0];
+    $routeBeilageId = (int) $segments[2];
 }
 
 try {
     $pdo = museum_pdo();
     $isV2 = museum_database_config()['name'] === 'museum_v2';
+
+    if (str_starts_with($route, 'beilage')) {
+        if (!$isV2) { museum_send_error('not_found', 404); }
+        if ($route === 'beilagen' && $method === 'GET') { museum_exponat_beilage_list($pdo, $routeExponatId); }
+        if ($route === 'beilagen' && $method === 'POST') { museum_exponat_beilage_upload($pdo, $routeExponatId, (int) $actor['id'], $projectRoot); }
+        if ($route === 'beilagen_order' && $method === 'PATCH') { museum_exponat_beilage_reorder($pdo, $routeExponatId); }
+        if ($route === 'beilage_item') { museum_exponat_beilage_item($pdo, $routeExponatId, $routeBeilageId, $method); }
+        if ($route === 'beilage_file' && $method === 'GET') { museum_exponat_beilage_file($pdo, $routeExponatId, $routeBeilageId, $projectRoot); }
+        museum_send_error('method_not_allowed', 405);
+    }
 
     if ($route === 'print') {
         if ($method !== 'GET') {

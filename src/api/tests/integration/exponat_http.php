@@ -44,6 +44,39 @@ function exponatHttpRequest(string $url, string $cookieJar, string $method = 'GE
     return ['status' => $status, 'body' => $decoded];
 }
 
+/** @return array{status: int, body: mixed} */
+function exponatHttpUpload(string $url, string $cookieJar, string $file, string $csrf, array $fields = []): array
+{
+    $handle = curl_init($url);
+    $fields['file'] = new CURLFile($file, 'application/pdf', 'Inventarkarte.pdf');
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'X-CSRF-Token: ' . $csrf],
+        CURLOPT_COOKIEJAR => $cookieJar,
+        CURLOPT_COOKIEFILE => $cookieJar,
+        CURLOPT_POSTFIELDS => $fields,
+        CURLOPT_TIMEOUT => 10,
+    ]);
+    $raw = curl_exec($handle);
+    $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    return ['status' => $status, 'body' => is_string($raw) && $raw !== '' ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : null];
+}
+
+/** @return array{status: int, headers: string, body: string} */
+function exponatHttpDownload(string $url, string $cookieJar): array
+{
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEFILE => $cookieJar, CURLOPT_TIMEOUT => 10]);
+    $raw = curl_exec($handle);
+    $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    $headerSize = (int) curl_getinfo($handle, CURLINFO_HEADER_SIZE);
+    curl_close($handle);
+    assertExponatHttp(is_string($raw), 'Attachment download failed');
+    return ['status' => $status, 'headers' => substr($raw, 0, $headerSize), 'body' => substr($raw, $headerSize)];
+}
+
 $config = museum_database_config();
 assertExponatHttp($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
 $pdo = museum_create_pdo($config);
@@ -59,6 +92,9 @@ $documentRoot = dirname(__DIR__, 3);
 $process = null;
 $exponatId = null;
 $duplicateId = null;
+$attachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
+$secondAttachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
+$attachmentPaths = [];
 $previousNumber = (int) $pdo->query(
     "SELECT letzter_wert FROM nummernkreis WHERE kreis = CONCAT('objekt-', YEAR(CURDATE()))"
 )->fetchColumn();
@@ -109,6 +145,34 @@ try {
     ], $csrfHeaders);
     assertExponatHttp($created['status'] === 201 && (int) $created['body']['version'] === 1, 'HTTP create failed');
     $exponatId = (int) $created['body']['id'];
+
+    assertExponatHttp(is_string($attachmentFile) && file_put_contents($attachmentFile, "%PDF-1.4\nHTTP attachment " . $suffix) !== false, 'Attachment fixture failed');
+    $uploaded = exponatHttpUpload(
+        $baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen',
+        $cookieJar,
+        $attachmentFile,
+        $csrf['body']['csrf_token'],
+        ['beschriftung' => 'Vorderansicht', 'ist_titelbild' => '1']
+    );
+    assertExponatHttp($uploaded['status'] === 201 && ($uploaded['body']['ist_titelbild'] ?? false) === true, 'HTTP attachment upload failed');
+    assertExponatHttp(!array_key_exists('dateiname', $uploaded['body']) && !array_key_exists('relativer_pfad', $uploaded['body']) && !array_key_exists('pruefsumme', $uploaded['body']), 'HTTP attachment response leaked internal storage data');
+    $duplicateUpload = exponatHttpUpload($baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen', $cookieJar, $attachmentFile, $csrf['body']['csrf_token']);
+    assertExponatHttp($duplicateUpload['status'] === 409 && $duplicateUpload['body']['error'] === 'duplicate_attachment', 'Duplicate checksum was not rejected');
+    $downloadUrl = 'http://127.0.0.1:' . $port . $uploaded['body']['download_url'];
+    $download = exponatHttpDownload($downloadUrl, $cookieJar);
+    assertExponatHttp($download['status'] === 200 && str_contains($download['headers'], $created['body']['objektnummer'] . '_Vorderansicht.pdf'), 'Download name does not use current object number');
+    assertExponatHttp(!preg_match('/[0-9a-f]{8}-[0-9a-f-]{27}/i', $download['headers']), 'Download exposed UUID');
+    $correctedNumber = 'HTTP-CORR-' . strtoupper($suffix);
+    $pdo->prepare('UPDATE exponat SET objektnummer = :nummer WHERE id = :id')->execute(['nummer' => $correctedNumber, 'id' => $exponatId]);
+    $renamedDownload = exponatHttpDownload($downloadUrl, $cookieJar);
+    assertExponatHttp(str_contains($renamedDownload['headers'], $correctedNumber . '_Vorderansicht.pdf'), 'Download did not use corrected current object number');
+    assertExponatHttp(is_string($secondAttachmentFile) && file_put_contents($secondAttachmentFile, "%PDF-1.4\nSecond title " . $suffix) !== false, 'Second attachment fixture failed');
+    $secondTitle = exponatHttpUpload($baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen', $cookieJar, $secondAttachmentFile, $csrf['body']['csrf_token'], ['ist_titelbild' => '1']);
+    assertExponatHttp($secondTitle['status'] === 409 && $secondTitle['body']['error'] === 'duplicate_titelbild', 'Second active title image was not rejected');
+    $deletedAttachment = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen/' . $uploaded['body']['id'], $cookieJar, 'DELETE', null, $csrfHeaders);
+    assertExponatHttp($deletedAttachment['status'] === 200 && $deletedAttachment['body']['deleted'] === true, 'Attachment soft delete failed');
+    $replacementTitle = exponatHttpUpload($baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen', $cookieJar, $secondAttachmentFile, $csrf['body']['csrf_token'], ['ist_titelbild' => '1']);
+    assertExponatHttp($replacementTitle['status'] === 201 && $replacementTitle['body']['ist_titelbild'] === true, 'Soft-deleted title image blocked replacement');
 
     $duplicated = exponatHttpRequest(
         $baseUrl . '/exponate/index.php?_path=' . $exponatId . '/duplizieren',
@@ -166,6 +230,11 @@ try {
         proc_close($process);
     }
     if (is_int($exponatId) && $exponatId > 0) {
+        $pathStmt = $pdo->prepare('SELECT CONCAT(relativer_pfad, dateiname) FROM exponat_beilage WHERE exponat_id = :id');
+        $pathStmt->execute(['id' => $exponatId]);
+        $attachmentPaths = $pathStmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+    if (is_int($exponatId) && $exponatId > 0) {
         $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $exponatId]);
     }
     if (is_int($duplicateId) && $duplicateId > 0) {
@@ -179,6 +248,12 @@ try {
     $restoreNumber->execute(['previous' => $previousNumber, 'consumed' => $previousNumber + 2]);
     @unlink($cookieJar);
     @unlink($serverLog);
+    if (is_string($attachmentFile)) { @unlink($attachmentFile); }
+    if (is_string($secondAttachmentFile)) { @unlink($secondAttachmentFile); }
+    foreach ($attachmentPaths as $attachmentPath) {
+        $absolute = dirname(__DIR__, 4) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
+        if (is_file($absolute)) { @unlink($absolute); }
+    }
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, duplicate, value history, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, create, attachment upload/download, duplicate, conflict and soft delete\n");

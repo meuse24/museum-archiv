@@ -45,6 +45,11 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - Ein Speichern mit `erfassungs_status="abgeschlossen"` wird gegen `v_exponat_unvollstaendig.fehlende_felder` geprüft. Fachliche Lücken liefern `422 { "error": "incomplete_exhibit", "fields": [...] }`; reine Hinweise wie fehlendes Titelbild oder fehlende Bewertung blockieren nicht.
 - Erfolgreiche v2-Mutationen schreiben atomar genau einen JSON-Diff nach `exponat_aenderung` (`anlage`, `aenderung`, `abschluss` oder `loeschung`) und ordnen ihn dem angemeldeten Benutzer zu. Fehlgeschlagene Mutationen erzeugen keinen Historieneintrag.
 - Optional schreibt `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` eine neue Zeile in `exponat_wert_historie`; vorhandene Bewertungen werden nicht überschrieben. Die Antwort enthält unter `wert` die durch `v_exponat_aktueller_wert` bestimmte aktuelle Bewertung oder `null`.
+- v2-Beilagen:
+  - `GET /api/v1/exponate/{id}/beilagen` liefert nur aktive Beilagen. Die Antwort enthält Originalname, MIME-Typ, Größe, Beschriftung, Urheber, Aufnahmedatum, Sortierung, Titelbild-/Fehlstatus sowie `download_url` und `preview_url`; UUID, interner Pfad und Prüfsumme werden nie ausgeliefert.
+  - `POST /api/v1/exponate/{id}/beilagen` akzeptiert `multipart/form-data` mit `file` (JPEG, PNG, WebP, GIF oder PDF) und optional `beschriftung`, `urheber`, `aufnahmedatum`, `sortierung`, `ist_titelbild`. Gleiche SHA-256-Prüfsummen am selben Exponat liefern `409 duplicate_attachment`; ein zweites aktives Titelbild liefert `409 duplicate_titelbild`.
+  - `PATCH /api/v1/exponate/{id}/beilagen/{beilage_id}` ändert Metadaten oder Titelbildstatus; `PATCH .../beilagen/order` erwartet `{ "order": [id, ...] }` mit allen aktiven Beilagen.
+  - `DELETE /api/v1/exponate/{id}/beilagen/{beilage_id}` setzt `deleted_at`; die Datei bleibt 30 Tage erhalten. `GET .../{beilage_id}/file` streamt sie mit einem aus der aktuellen Objektnummer erzeugten `Content-Disposition`-Namen. `?inline=1` dient ausschließlich der geschützten Bildvorschau.
 - Der v2-Client legt nach Zuordnung und Detailtyp zunächst per POST einen Entwurf an und speichert Detail- und Grunddaten anschließend per PATCH mit dessen `version`. Die direkte Migrationsroute lautet `/exponate/neu-v2`; bei `VITE_DATA_MODEL=museum_v2` verwendet auch `/exponate/neu` den Wizard. Für alle 18 Detailtyp-Codes ist eine Maske vorhanden. Sie sendet ausschließlich die Spalten der zugehörigen Detailtabelle und die fachlich passenden m:n-Listen; Fahrzeug und die beiden Sonstiges-Typen verwenden nur `modell` beziehungsweise `anmerkung` aus den Grunddaten.
 - `GET /api/v1/exponate` – Liste mit Filtern `q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`; Sortierung `sort_by` (id|titel|objekt_typ|kategorie), `sort_dir`; Pagination wahlweise `page/pageSize` oder `limit/offset`. Response: Array oder `{ items, currentPage, pageSize, totalItems, totalPages }` bei Pagination. Items enthalten `detail` je nach Objektart.
 - `GET /api/v1/exponate/{id}` – Einzelnes Exponat (inkl. detail + Kategorie-Name); 404 bei fehlend.
@@ -54,7 +59,7 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `DELETE /api/v1/exponate/{id}` – Löscht Exponat + Medien; 404 bei fehlend.
 - `GET /api/v1/exponate/{id}/print` – HTML-Detaildruck (Login erforderlich).
 - `GET /api/v1/exponate/print` – HTML-Liste der Treffer (Filter wie GET-Liste).
-- Medien:
+- Legacy-Medien (nur Datenmodell `museum`):
   - `GET /api/v1/exponate/{id}/media` – Liste Medien für Exponat.
     - Response enthaelt `media_url` (API-Proxy). Client sollte diese URL bevorzugen.
   - `POST /api/v1/exponate/{id}/media` – Upload (multipart/form-data: `file`, optional `titel`, `beschreibung`, `ist_titelbild`, `sortierung`). Bilder werden auf max. 2048px lange Seite und max. 750 KB JPEG konvertiert (konfigurierbar via `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` und `MUSEUM_MAX_IMAGE_BYTES`). Fehler: `missing_file`, `upload_failed`, `invalid_image`, `request_too_large`, `duplicate_titelbild` (409 wenn zweites Titelbild).
