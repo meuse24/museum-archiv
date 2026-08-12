@@ -69,6 +69,52 @@ final class LocalStorage implements MuseumStorage
         return is_file($this->absolutePath($relativePath));
     }
 
+    public function move(string $sourcePath, string $targetPath): void
+    {
+        $source = $this->absolutePath($sourcePath);
+        $target = $this->absolutePath($targetPath);
+        $dir = dirname($target);
+        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new RuntimeException('local_storage_unavailable');
+        }
+        if (!is_file($source) || !@rename($source, $target)) {
+            throw new RuntimeException('local_storage_move_failed');
+        }
+    }
+
+    public function checksum(string $relativePath): ?string
+    {
+        $target = $this->absolutePath($relativePath);
+        if (!is_file($target)) {
+            return null;
+        }
+        $checksum = hash_file('sha256', $target);
+        if ($checksum === false) {
+            throw new RuntimeException('local_storage_read_failed');
+        }
+        return $checksum;
+    }
+
+    public function listFiles(string $prefix): array
+    {
+        $base = $this->absolutePath(rtrim($prefix, '/') . '/.scan-root');
+        $base = dirname($base);
+        if (!is_dir($base)) {
+            return [];
+        }
+        $result = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($this->root) + 1));
+            $result[] = ['path' => $relative, 'modified_at' => $file->getMTime()];
+        }
+        usort($result, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+        return $result;
+    }
+
     private function absolutePath(string $relativePath): string
     {
         $trimmed = ltrim(str_replace('\\', '/', $relativePath), '/');

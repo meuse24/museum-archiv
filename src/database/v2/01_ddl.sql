@@ -685,6 +685,7 @@ CREATE TABLE exponat_beilage (
   aufnahmedatum  DATE NULL,
   sortierung     SMALLINT NOT NULL DEFAULT 100,
   deleted_at     DATETIME NULL,
+  datei_fehlt    TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Vom Reparaturjob gesetzter physischer Fehlstatus',
   ist_titelbild  TINYINT(1) NOT NULL DEFAULT 0,
   -- STORED generated column statt Trigger: erzwingt HOECHSTENS ein aktives
   -- Titelbild je Exponat, weil NULL-Werte in einem UNIQUE-Index nicht

@@ -64,6 +64,7 @@ services:
       - ./src/database/v2/01_ddl.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./src/database/v2/02_seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
       - ./src/database/v2/03_verify.sql:/docker-entrypoint-initdb.d/03-verify.sql:ro
+      - ./src/database/v2/04_beilagen.sql:/docker-entrypoint-initdb.d/04-beilagen.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$${MARIADB_ROOT_PASSWORD} --silent"]
       interval: 5s
