@@ -127,15 +127,29 @@ final class LocalStorage implements MuseumStorage
             if ($parent !== $dir && str_starts_with($parent, $this->root)) {
                 $this->ensureDirectory($parent);
             }
-            if (!mkdir($dir, 0777) && !is_dir($dir)) {
+            if (!mkdir($dir, 0775) && !is_dir($dir)) {
                 throw new RuntimeException('local_storage_unavailable');
             }
         }
 
+        // Web-Uploads und CLI-Reparaturjobs laufen unter verschiedenen
+        // Unix-Benutzern derselben Gruppe. Deshalb wird das Gruppen-Schreibrecht
+        // ergaenzt - mkdir() allein genuegt nicht, weil die umask es meist
+        // wegmaskiert.
+        //
+        // Der Versuch ist bewusst folgenlos, wenn er scheitert: Beim Provider
+        // gehoert uploads/ dem FTP-Benutzer und PHP laeuft unter einem anderen;
+        // dort schlaegt jedes chmod fehl, obwohl ueber die bestehenden
+        // Gruppenrechte laengst geschrieben werden koennte. Frueher brach die
+        // Storage-Schicht hier ab - jeder Upload waere im 500er geendet.
+        // Entscheidend ist allein, ob geschrieben werden kann.
         clearstatcache(true, $dir);
         $permissions = fileperms($dir);
-        // Web uploads and CLI repair jobs can run under different Unix users.
-        if (($permissions === false || ($permissions & 0022) !== 0022) && !chmod($dir, 0777)) {
+        if ($permissions !== false && ($permissions & 0020) !== 0020) {
+            @chmod($dir, ($permissions & 0777) | 0020);
+            clearstatcache(true, $dir);
+        }
+        if (!is_writable($dir)) {
             throw new RuntimeException('local_storage_permissions_failed');
         }
     }

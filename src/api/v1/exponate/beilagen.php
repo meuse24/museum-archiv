@@ -63,6 +63,16 @@ function museum_beilage_bool(mixed $value): bool
     return in_array($value, [true, 1, '1', 'true', 'on', 'ja'], true);
 }
 
+/**
+ * Leerer Text wird NULL - "0" aber nicht.
+ * `trim($x) ?: null` verschluckt die Null, weil "0" in PHP falsy ist.
+ */
+function museum_beilage_text(mixed $value): ?string
+{
+    $text = trim((string) ($value ?? ''));
+    return $text === '' ? null : $text;
+}
+
 function museum_beilage_date(mixed $value): ?string
 {
     $date = trim((string) ($value ?? ''));
@@ -147,8 +157,8 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
             'exponat_id' => $exponatId, 'pfad' => $directory . '/', 'dateiname' => $storedName,
             'originalname' => mb_substr(basename(str_replace('\\', '/', (string) ($upload['name'] ?? 'Datei.' . $extensions[$mime]))), 0, 255),
             'mime' => $mime, 'groesse' => $size, 'pruefsumme' => $checksum,
-            'beschriftung' => trim((string) ($_POST['beschriftung'] ?? '')) ?: null,
-            'urheber' => trim((string) ($_POST['urheber'] ?? '')) ?: null,
+            'beschriftung' => museum_beilage_text($_POST['beschriftung'] ?? null),
+            'urheber' => museum_beilage_text($_POST['urheber'] ?? null),
             'aufnahmedatum' => museum_beilage_date($_POST['aufnahmedatum'] ?? null),
             'sortierung' => filter_var($_POST['sortierung'] ?? 100, FILTER_VALIDATE_INT) !== false ? (int) ($_POST['sortierung'] ?? 100) : 100,
             'titelbild' => $isTitle ? 1 : 0, 'created_by' => $actorId,
@@ -216,7 +226,9 @@ function museum_exponat_beilage_item(PDO $pdo, int $exponatId, int $beilageId, s
             if (filter_var($data[$field], FILTER_VALIDATE_INT) === false) { museum_send_error('validation_error', 400, ['fields' => [$field => 'invalid']]); }
             $params[$field] = (int) $data[$field];
         } else {
-            $params[$field] = $field === 'aufnahmedatum' ? museum_beilage_date($data[$field]) : (trim((string) ($data[$field] ?? '')) ?: null);
+            $params[$field] = $field === 'aufnahmedatum'
+                ? museum_beilage_date($data[$field])
+                : museum_beilage_text($data[$field] ?? null);
         }
         $set[] = $field . ' = :' . $field;
     }

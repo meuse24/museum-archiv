@@ -57,10 +57,24 @@ try {
     $mismatchId = $addRow($mismatchName, hash('sha256', 'expected'));
     $mismatchPath = $directory . '/' . $mismatchName;
     $storage->putFile($mismatchPath, attachmentTemp('different'), 'application/pdf'); $paths[] = $mismatchPath;
+    // Entscheidend ist, dass geschrieben werden kann - nicht ein bestimmter
+    // Rechtemodus. Frueher wurde hier "weltweit schreibbar" verlangt und die
+    // Storage-Schicht warf eine Ausnahme, wenn ein chmod scheiterte. Beim
+    // Provider gehoert uploads/ dem FTP-Benutzer, PHP laeuft unter einem
+    // anderen: Dort schlaegt jedes chmod fehl, obwohl ueber die Gruppenrechte
+    // laengst geschrieben werden koennte. Jeder Upload waere im 500er geendet.
     $attachmentDirectory = $projectRoot . '/uploads/' . $directory;
     clearstatcache(true, $attachmentDirectory);
+    assertAttachment(is_writable($attachmentDirectory), 'Attachment directory is not writable');
     $attachmentDirectoryMode = fileperms($attachmentDirectory);
-    assertAttachment($attachmentDirectoryMode !== false && ($attachmentDirectoryMode & 0022) === 0022, 'Attachment directory is not writable across CLI and web users');
+    assertAttachment(
+        $attachmentDirectoryMode !== false && ($attachmentDirectoryMode & 0020) === 0020,
+        'Attachment directory is not group-writable, CLI repair jobs would lock out the web user'
+    );
+    assertAttachment(
+        ($attachmentDirectoryMode & 0002) === 0,
+        'Attachment directory is world-writable'
+    );
 
     $orphanMatch = 'beilagen/999/' . museum_uuid_v4() . '.pdf';
     $storage->putFile($orphanMatch, attachmentTemp($restoreContents), 'application/pdf'); $paths[] = $orphanMatch;

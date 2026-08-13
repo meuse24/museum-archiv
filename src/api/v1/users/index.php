@@ -159,6 +159,8 @@ try {
     }
 
     museum_send_error('not_found', 404);
+} catch (BenutzerDuplikatException) {
+    museum_send_json(['error' => 'duplicate_username'], 409);
 } catch (PDOException $e) {
     if ($e->getCode() === '23000') {
         if (strpos($e->getMessage(), 'uq_benutzer_name') !== false) {

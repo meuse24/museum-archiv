@@ -85,13 +85,32 @@ export function V2AttachmentsPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
+      // Dateitypen zuerst vollstaendig pruefen: Sonst laedt die erste Datei
+      // hoch und die zweite bricht die Schleife ab.
+      const abgelehnt = files.filter((file) => !allowedTypes.includes(file.type));
+      if (abgelehnt.length > 0) {
+        throw new Error(`${abgelehnt.map((file) => file.name).join(', ')}: nur Bilder und PDF sind erlaubt`);
+      }
+      let hochgeladen = 0;
       for (const file of files) {
-        if (!allowedTypes.includes(file.type)) throw new Error(`${file.name}: nur Bilder und PDF sind erlaubt`);
-        await uploadAttachment(id, file);
+        try {
+          await uploadAttachment(id, file);
+          hochgeladen += 1;
+        } catch (fehler) {
+          // Was bereits liegt, bleibt liegen - der Fehler nennt die Stelle.
+          throw new Error(
+            hochgeladen === 0
+              ? message(fehler)
+              : `${hochgeladen} von ${files.length} hochgeladen, dann ${file.name}: ${message(fehler)}`,
+          );
+        }
       }
     },
-    onSuccess: async () => { await refresh(); toast.success('Beilage hochgeladen'); },
+    onSuccess: () => toast.success('Beilage hochgeladen'),
     onError: (error) => toast.error(message(error)),
+    // Immer neu laden: Auch ein Abbruch mitten in der Reihe hat die bereits
+    // gespeicherten Dateien angelegt, und die muessen sichtbar werden.
+    onSettled: () => refresh(),
   });
   const update = useMutation({
     mutationFn: ({ item, changes }: { item: Attachment; changes: Partial<Attachment> }) => updateAttachment(id, item.id, changes),

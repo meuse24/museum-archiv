@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/repository.php';
 
+/** Ein aktives Konto traegt diesen Namen bereits. */
+final class BenutzerDuplikatException extends RuntimeException
+{
+    public function __construct(string $benutzername)
+    {
+        parent::__construct('Benutzername bereits vergeben: ' . $benutzername);
+    }
+}
+
 final class BenutzerRepository extends MuseumRepository
 {
     /** @return list<array<string, mixed>> */
@@ -55,23 +64,57 @@ final class BenutzerRepository extends MuseumRepository
         return is_array($row) ? $row : null;
     }
 
+    /**
+     * Legt ein Konto an - oder erweckt ein gleichnamiges, das nur soft
+     * geloescht war.
+     *
+     * Loeschen setzt lediglich `deleted_at`, der eindeutige Schluessel
+     * `uq_benutzer_name` gilt aber ueber die ganze Spalte. Ein einfaches
+     * INSERT scheiterte deshalb mit 409 an einem Namen, den die
+     * Benutzerverwaltung gar nicht mehr anzeigt - der Name waere fuer immer
+     * verbrannt gewesen.
+     */
     public function anlegen(
         string $benutzername,
         string $passwortHash,
         ?string $anzeigename,
         string $rolle
     ): int {
-        $stmt = $this->connection()->prepare(
-            'INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) '
-            . 'VALUES (:username, :password_hash, :display_name, :role)'
-        );
-        $stmt->execute([
-            'username' => $benutzername,
-            'password_hash' => $passwortHash,
-            'display_name' => $anzeigename,
-            'role' => $rolle,
-        ]);
-        return (int) $this->connection()->lastInsertId();
+        return $this->transaction(function (PDO $pdo) use ($benutzername, $passwortHash, $anzeigename, $rolle): int {
+            $vorhanden = $pdo->prepare(
+                'SELECT id, deleted_at FROM benutzer WHERE benutzername = :username FOR UPDATE'
+            );
+            $vorhanden->execute(['username' => $benutzername]);
+            $row = $vorhanden->fetch();
+
+            if (is_array($row)) {
+                if ($row['deleted_at'] === null) {
+                    // Aktiver Namensvetter: bleibt ein Konflikt.
+                    throw new BenutzerDuplikatException($benutzername);
+                }
+                $pdo->prepare(
+                    'UPDATE benutzer SET passwort_hash = :password_hash, anzeigename = :display_name, '
+                    . 'rolle = :role, aktiv = 1, deleted_at = NULL WHERE id = :id'
+                )->execute([
+                    'password_hash' => $passwortHash,
+                    'display_name' => $anzeigename,
+                    'role' => $rolle,
+                    'id' => $row['id'],
+                ]);
+                return (int) $row['id'];
+            }
+
+            $pdo->prepare(
+                'INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) '
+                . 'VALUES (:username, :password_hash, :display_name, :role)'
+            )->execute([
+                'username' => $benutzername,
+                'password_hash' => $passwortHash,
+                'display_name' => $anzeigename,
+                'role' => $rolle,
+            ]);
+            return (int) $pdo->lastInsertId();
+        });
     }
 
     /** @param array{display_name?: string|null, role?: string, active?: bool, password_hash?: string} $werte */

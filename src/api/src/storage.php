@@ -16,6 +16,20 @@ interface MuseumStorage
     public function listFiles(string $prefix): array;
 }
 
+/**
+ * Normalisiert die Projektwurzel.
+ *
+ * Der Code liegt unter src/, uploads/ und config/ liegen daneben im
+ * Repositorywurzelverzeichnis. Wer die Wurzel aus __DIR__ ableitet, landet
+ * je nach Startpunkt auf src/ - und sucht uploads/ dann an einer Stelle, an
+ * der es nicht existiert.
+ */
+function museum_project_root(string $candidate): string
+{
+    $candidate = rtrim($candidate, '/\\');
+    return basename($candidate) === 'src' ? dirname($candidate) : $candidate;
+}
+
 function museum_storage_profile(string $projectRoot): string
 {
     $profile = getenv('MUSEUM_DB_PROFILE');
@@ -90,18 +104,6 @@ function museum_storage(string $projectRoot): MuseumStorage
     return $instances[$key];
 }
 
-function museum_media_storage_path(int $exponatId, string $storedName): string
-{
-    return 'exponate/' . $exponatId . '/' . $storedName;
-}
-
-function museum_media_proxy_url(int $exponatId, int $mediaId): string
-{
-    $path = $exponatId . '/media/' . $mediaId . '/file';
-    $query = http_build_query(['_path' => $path]);
-    return museum_api_base_path() . '/exponate/index.php?' . $query;
-}
-
 function museum_beilage_directory(int $exponatId): string
 {
     if ($exponatId < 1) {
@@ -137,11 +139,13 @@ function museum_beilage_journal(string $projectRoot, string $operation, array $c
     if (!is_string($line) || file_put_contents($journal, $line . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
         throw new RuntimeException('beilage_journal_write_failed');
     }
-    // CLI repair jobs commonly run as root while uploads run as the web user.
-    // Keep the shared append-only journal writable for both execution contexts.
+    // CLI-Reparaturjobs laufen oft als root, Uploads als Webbenutzer. Die
+    // Gruppenrechte zu ergaenzen ist ein Reparaturversuch; scheitert er, weil
+    // die Datei einem anderen Benutzer gehoert, ist das kein Fehler - der
+    // Schreibzugriff oben ist ja bereits gelungen.
     clearstatcache(true, $journal);
     $permissions = fileperms($journal);
-    if (($permissions === false || ($permissions & 0022) !== 0022) && !chmod($journal, 0666)) {
-        throw new RuntimeException('beilage_journal_permissions_failed');
+    if ($permissions !== false && ($permissions & 0060) !== 0060) {
+        @chmod($journal, ($permissions & 0777) | 0060);
     }
 }

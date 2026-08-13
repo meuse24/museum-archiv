@@ -67,4 +67,50 @@ describe('V2AttachmentsPage', () => {
     expect(mocks.remove).toHaveBeenCalledWith(42, 2);
     expect(container.querySelector('input[type="file"]')).toHaveAttribute('accept', expect.stringContaining('application/pdf'));
   });
+
+  it('zeigt bereits gespeicherte Dateien auch dann, wenn eine spaetere scheitert', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Erste Datei geht durch, zweite scheitert am Server.
+    mocks.upload
+      .mockResolvedValueOnce(attachment(3))
+      .mockRejectedValueOnce(new Error('duplicate_attachment'));
+    render(
+      <MemoryRouter initialEntries={['/exponate/42/beilagen']}>
+        <QueryClientProvider client={queryClient}>
+          <Routes><Route path="/exponate/:id/beilagen" element={<V2AttachmentsPage />} /></Routes>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Foto-1.jpg');
+    mocks.list.mockClear();
+
+    const eins = new File(['a'], 'eins.jpg', { type: 'image/jpeg' });
+    const zwei = new File(['b'], 'zwei.jpg', { type: 'image/jpeg' });
+    fireEvent.drop(screen.getByRole('button', { name: 'Beilagen hier ablegen' }), { dataTransfer: { files: [eins, zwei] } });
+
+    // Die Fehlermeldung nennt, wie weit es gekommen ist ...
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining('1 von 2 hochgeladen')));
+    // ... und die Liste wird trotzdem neu geladen, damit die erste Datei erscheint.
+    await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+  });
+
+  it('weist unerlaubte Dateitypen ab, bevor die erste Datei hochgeht', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter initialEntries={['/exponate/42/beilagen']}>
+        <QueryClientProvider client={queryClient}>
+          <Routes><Route path="/exponate/:id/beilagen" element={<V2AttachmentsPage />} /></Routes>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Foto-1.jpg');
+    mocks.upload.mockClear();
+
+    const gut = new File(['a'], 'gut.jpg', { type: 'image/jpeg' });
+    const schlecht = new File(['b'], 'notiz.txt', { type: 'text/plain' });
+    fireEvent.drop(screen.getByRole('button', { name: 'Beilagen hier ablegen' }), { dataTransfer: { files: [gut, schlecht] } });
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining('notiz.txt')));
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
 });
