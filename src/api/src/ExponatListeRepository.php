@@ -19,11 +19,12 @@ final class ExponatListeRepository extends MuseumRepository
 
     /**
      * @param array<string, int|string|null> $filter
-     * @return array{items: list<array<string, mixed>>, totalItems: int}
+     * @return array{items: list<array<string, mixed>>, totalItems: int, searchMode: 'none'|'fulltext'|'fulltext_like'}
      */
     public function suchen(array $filter, int $limit, int $offset, string $sortierung, string $richtung): array
     {
-        [$from, $where, $parameter] = $this->abfrageBausteine($filter);
+        $searchMode = $this->suchstrategie($filter);
+        [$from, $where, $parameter] = $this->abfrageBausteine($filter, $searchMode);
         $sortColumn = self::SORTIERUNG[$sortierung] ?? self::SORTIERUNG['id'];
         $sortDirection = strtoupper($richtung) === 'DESC' ? 'DESC' : 'ASC';
 
@@ -63,6 +64,7 @@ final class ExponatListeRepository extends MuseumRepository
         return [
             'items' => array_map([$this, 'praesentieren'], $stmt->fetchAll()),
             'totalItems' => (int) $count->fetchColumn(),
+            'searchMode' => $searchMode,
         ];
     }
 
@@ -81,7 +83,24 @@ final class ExponatListeRepository extends MuseumRepository
      */
     public function erklaeren(array $filter): array
     {
-        [$from, $where, $parameter] = $this->abfrageBausteine($filter);
+        [$from, $where, $parameter] = $this->abfrageBausteine($filter, $this->suchstrategie($filter));
+        $stmt = $this->connection()->prepare(
+            'EXPLAIN SELECT e.id ' . $from . ' WHERE ' . implode(' AND ', $where) . ' LIMIT 20'
+        );
+        $this->binden($stmt, $parameter);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Belegt separat, dass die erste Suchstufe den FULLTEXT-Index verwendet.
+     *
+     * @param array<string, int|string|null> $filter
+     * @return list<array<string, mixed>>
+     */
+    public function erklaerenVolltext(array $filter): array
+    {
+        [$from, $where, $parameter] = $this->abfrageBausteine($filter, 'fulltext');
         $stmt = $this->connection()->prepare(
             'EXPLAIN SELECT e.id ' . $from . ' WHERE ' . implode(' AND ', $where) . ' LIMIT 20'
         );
@@ -94,13 +113,21 @@ final class ExponatListeRepository extends MuseumRepository
      * @param array<string, int|string|null> $filter
      * @return array{string, list<string>, array<string, int|string>}
      */
-    private function abfrageBausteine(array $filter): array
+    private function abfrageBausteine(array $filter, string $searchMode = 'none'): array
     {
-        $index = $this->indexFuer($filter);
+        $query = $this->suchtext($filter);
         $epochId = $filter['epoche_id'] ?? null;
-        $from = $epochId !== null
-            ? 'FROM exponat_epoche ee FORCE INDEX (idx_ee_epoche) JOIN exponat e ON e.id = ee.exponat_id'
-            : 'FROM exponat e FORCE INDEX (' . $index . ')';
+        if ($epochId !== null) {
+            $fulltextHint = $query !== null && $searchMode === 'fulltext' ? ' FORCE INDEX (ft_exponat_suche)' : '';
+            $from = 'FROM exponat_epoche ee FORCE INDEX (idx_ee_epoche) JOIN exponat e'
+                . $fulltextHint . ' ON e.id = ee.exponat_id';
+        } elseif ($query !== null && $searchMode === 'fulltext') {
+            $from = 'FROM exponat e FORCE INDEX (ft_exponat_suche)';
+        } elseif ($query !== null) {
+            $from = 'FROM exponat e';
+        } else {
+            $from = 'FROM exponat e FORCE INDEX (' . $this->indexFuer($filter) . ')';
+        }
         $where = ['e.deleted_at IS NULL'];
         $parameter = [];
 
@@ -118,8 +145,50 @@ final class ExponatListeRepository extends MuseumRepository
             $where[] = 'e.erfassungs_status = :erfassungs_status';
             $parameter['erfassungs_status'] = (string) $filter['erfassungs_status'];
         }
+        if ($query !== null) {
+            $match = 'MATCH(e.bezeichnung, e.modell, e.besonderheit, e.anmerkung) '
+                . 'AGAINST (:suchtext IN NATURAL LANGUAGE MODE)';
+            if ($searchMode === 'fulltext_like') {
+                $likeParts = [];
+                foreach (['bezeichnung', 'modell', 'besonderheit', 'anmerkung'] as $field) {
+                    $parameterName = 'suchmuster_' . $field;
+                    $likeParts[] = 'COALESCE(e.' . $field . ", '') LIKE :" . $parameterName;
+                    $parameter[$parameterName] = '%' . $this->escapeLike($query) . '%';
+                }
+                $like = implode(' OR ', $likeParts);
+                $where[] = '(' . $match . ' OR ' . $like . ')';
+            } else {
+                $where[] = $match;
+            }
+            $parameter['suchtext'] = $query;
+        }
 
         return [$from, $where, $parameter];
+    }
+
+    /** @param array<string, int|string|null> $filter @return 'none'|'fulltext'|'fulltext_like' */
+    private function suchstrategie(array $filter): string
+    {
+        if ($this->suchtext($filter) === null) {
+            return 'none';
+        }
+        [$from, $where, $parameter] = $this->abfrageBausteine($filter, 'fulltext');
+        $stmt = $this->connection()->prepare('SELECT COUNT(*) ' . $from . ' WHERE ' . implode(' AND ', $where));
+        $this->binden($stmt, $parameter);
+        $stmt->execute();
+        return (int) $stmt->fetchColumn() < 20 ? 'fulltext_like' : 'fulltext';
+    }
+
+    /** @param array<string, int|string|null> $filter */
+    private function suchtext(array $filter): ?string
+    {
+        $query = trim((string) ($filter['q'] ?? ''));
+        return $query === '' ? null : $query;
+    }
+
+    private function escapeLike(string $value): string
+    {
+        return strtr($value, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
     }
 
     /** @param array<string, int|string|null> $filter */

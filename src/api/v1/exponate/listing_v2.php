@@ -31,6 +31,11 @@ function museum_exponat_list_v2(PDO $pdo, string $route, ?int $routeExponatId): 
         museum_send_error('validation_error', 400, ['fields' => ['erfassungs_status' => 'invalid']]);
     }
     $filter['erfassungs_status'] = $status === '' ? null : $status;
+    $query = trim((string) ($_GET['q'] ?? ''));
+    if (mb_strlen($query) > 200) {
+        museum_send_error('validation_error', 400, ['fields' => ['q' => 'too_long']]);
+    }
+    $filter['q'] = $query === '' ? null : $query;
 
     $page = museum_v2_list_positive_int('page', 1, 1, PHP_INT_MAX);
     $pageSize = museum_v2_list_positive_int('pageSize', 20, 1, 10000);
@@ -53,6 +58,7 @@ function museum_exponat_list_v2(PDO $pdo, string $route, ?int $routeExponatId): 
         'totalPages' => $pageSize > 0 ? (int) ceil($result['totalItems'] / $pageSize) : 0,
         'sortBy' => $sortierung,
         'sortDir' => $richtung,
+        'searchMode' => $result['searchMode'],
     ]);
 }
 

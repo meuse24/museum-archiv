@@ -156,6 +156,21 @@ try {
         && in_array($exponatId, array_map(static fn (array $row): int => (int) $row['id'], $listed['body']['items']), true),
         'HTTP v2 list filters failed'
     );
+    $searched = exponatHttpRequest(
+        $baseUrl . '/exponate/index.php?q=' . rawurlencode('Integration ' . $suffix) . '&page=1&pageSize=20',
+        $cookieJar
+    );
+    assertExponatHttp(
+        $searched['status'] === 200
+        && ($searched['body']['searchMode'] ?? null) === 'fulltext_like'
+        && in_array($exponatId, array_map(static fn (array $row): int => (int) $row['id'], $searched['body']['items']), true),
+        'HTTP v2 fulltext search failed'
+    );
+    $tooLongSearch = exponatHttpRequest($baseUrl . '/exponate/index.php?q=' . str_repeat('x', 201), $cookieJar);
+    assertExponatHttp(
+        $tooLongSearch['status'] === 400 && ($tooLongSearch['body']['fields']['q'] ?? null) === 'too_long',
+        'HTTP v2 search length validation failed'
+    );
     $listedItem = exponatHttpRequest($baseUrl . '/exponate/index.php?_path=' . $exponatId, $cookieJar);
     assertExponatHttp(
         $listedItem['status'] === 200
@@ -280,4 +295,4 @@ try {
     }
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list, create, attachment upload/download, duplicate, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list/search, create, attachment upload/download, duplicate, conflict and soft delete\n");

@@ -79,9 +79,10 @@ export type ExponatListResponse =
       pageSize: number;
       totalItems: number;
       totalPages: number;
-      sortBy?: string;
-      sortDir?: string;
-    };
+       sortBy?: string;
+       sortDir?: string;
+       searchMode?: 'none' | 'fulltext' | 'fulltext_like';
+      };
 
 export type Kategorie = { id: number; name: string; beschreibung: string | null };
 export type Aktenplan = { aktenzahl: number; titel: string; bemerkung: string | null };

@@ -3,6 +3,7 @@ import { Box, Button, MenuItem, TextField } from '@mui/material';
 import type { WizardCatalogItem } from '../../api/wizard';
 
 export type V2ListFilterState = {
+  q: string;
   exponat_id: string;
   zuordnung_id: string;
   detailtyp_id: string;
@@ -64,6 +65,13 @@ export function V2ExponateFilters({
 
   return (
     <Box component="form" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 1.5 }}>
+      <TextField
+        label="Volltextsuche"
+        placeholder="Bezeichnung, Modell, Besonderheit, Anmerkung"
+        size="small"
+        value={filters.q}
+        onChange={(event) => update({ q: String(event.target.value) })}
+      />
       <TextField label="Exponat-ID" size="small" value={filters.exponat_id} onChange={(event) => update({ exponat_id: String(event.target.value) })} />
       <TextField select label="Zuordnung" size="small" value={filters.zuordnung_id} onChange={(event) => update({ zuordnung_id: String(event.target.value), detailtyp_id: '' })}>
         <MenuItem value="">Alle</MenuItem>

@@ -13,6 +13,7 @@ import { V2ExponateFilters, type V2ListFilterState } from './exponate/V2Exponate
 import { flattenEpochs } from './v2WizardUtils';
 
 const defaults: V2ListFilterState = {
+  q: '',
   exponat_id: '',
   zuordnung_id: '',
   detailtyp_id: '',
@@ -100,7 +101,7 @@ export function V2ExponateListPage() {
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
         <div>
           <Typography variant="h5">Exponate</Typography>
-          <Typography variant="body2" color="text.secondary">Indexgestützte Listenansicht für das Datenmodell v2.</Typography>
+          <Typography variant="body2" color="text.secondary">Volltextsuche und indexgestützte Filter für das Datenmodell v2.</Typography>
         </div>
         {user && <Button component={Link} to="/exponate/neu" variant="contained">Neues Exponat</Button>}
       </Stack>

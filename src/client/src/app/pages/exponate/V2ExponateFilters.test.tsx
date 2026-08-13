@@ -9,7 +9,7 @@ import { V2ExponateFilters, type V2ListFilterState } from './V2ExponateFilters';
 const item = (id: number, name: string): WizardCatalogItem => ({ id, code: `code_${id}`, bezeichnung: name, sortierung: id });
 
 const initial: V2ListFilterState = {
-  exponat_id: '', zuordnung_id: '1', detailtyp_id: '2', standort_id: '10', raum_id: '11', ablage_id: '12',
+  q: '', exponat_id: '', zuordnung_id: '1', detailtyp_id: '2', standort_id: '10', raum_id: '11', ablage_id: '12',
   epoche_id: '', zustand_id: '', erfassungs_status: '', pageSize: '20', page: '4', sort_by: 'id', sort_dir: 'asc',
 };
 
@@ -49,6 +49,16 @@ describe('V2ExponateFilters', () => {
     await user.click(screen.getByRole('option', { name: 'Archiv' }));
     expect(JSON.parse(screen.getByTestId('state').textContent ?? '{}')).toEqual(expect.objectContaining({
       zuordnung_id: '3', detailtyp_id: '', page: '1',
+    }));
+  });
+
+  it('übernimmt den Suchtext in den Filterzustand und springt auf Seite eins', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Volltextsuche' }), 'Mantel');
+    expect(JSON.parse(screen.getByTestId('state').textContent ?? '{}')).toEqual(expect.objectContaining({
+      q: 'Mantel', page: '1',
     }));
   });
 });

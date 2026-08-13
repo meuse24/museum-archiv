@@ -60,7 +60,7 @@ export function ExponateResults({
       {pagedData && (
         <PaginationControls
           currentPage={Number(pagedData.currentPage ?? 1)}
-          totalPages={Number(pagedData.totalPages ?? 0)}
+          totalPages={totalItems === 0 ? 1 : Number(pagedData.totalPages ?? 0)}
           totalItems={totalItems}
           onChange={onPageChange}
         />
