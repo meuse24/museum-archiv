@@ -6,7 +6,7 @@ import { changePassword } from '../api/auth';
 import { ApiError } from '../../lib/api';
 import { useToast } from '../hooks/useToast';
 import { getPasswordStrength, passwordPolicyError } from '../pages/admin/userFormUtils';
-import { mapValidationMessage } from '../pages/exponatForm';
+import { mapValidationMessage } from '../api/validationMessages';
 
 type ChangePasswordForm = {
   old_password: string;

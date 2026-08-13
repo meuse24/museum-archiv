@@ -4,9 +4,9 @@ import { Controller, type UseFormReturn } from 'react-hook-form';
 import type { User } from '../../api/types';
 
 type UserDialogProps = {
-  form: UseFormReturn<{ username: string; password?: string; role: 'user' | 'admin' }>;
+  form: UseFormReturn<{ username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }>;
   onCancel: () => void;
-  onSubmit: (values: { username: string; password?: string; role: 'user' | 'admin' }) => void;
+  onSubmit: (values: { username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }) => void;
   open: boolean;
   policyMessage: string;
   selectedUser: User | null;
@@ -35,6 +35,13 @@ export function UserDialog({
       <DialogTitle>{selectedUser ? `Benutzer bearbeiten (#${selectedUser.id})` : 'Neuer Benutzer'}</DialogTitle>
       <DialogContent>
         <Box component="form" onSubmit={form.handleSubmit(async (vals) => onSubmit(vals))} id="user-form" sx={{ display: 'grid', gap: 2, pt: 1 }}>
+          <TextField
+            label="Anzeigename"
+            size="small"
+            {...form.register('display_name')}
+            error={Boolean(form.formState.errors.display_name)}
+            helperText={form.formState.errors.display_name?.message}
+          />
           <TextField
             label="Benutzername"
             size="small"
@@ -90,16 +97,34 @@ export function UserDialog({
                 label="Rolle"
                 select
                 size="small"
-                value={field.value ?? 'user'}
+                value={field.value ?? 'erfasser'}
                 onChange={(event) => field.onChange(event.target.value)}
                 error={Boolean(fieldState.error)}
                 helperText={fieldState.error?.message}
               >
-                <MenuItem value="user">user</MenuItem>
+                <MenuItem value="erfasser">Erfasser</MenuItem>
                 <MenuItem value="admin">admin</MenuItem>
               </TextField>
             )}
           />
+          {selectedUser && (
+            <Controller
+              name="active"
+              control={form.control}
+              render={({ field }) => (
+                <TextField
+                  label="Status"
+                  select
+                  size="small"
+                  value={field.value ? 'active' : 'inactive'}
+                  onChange={(event) => field.onChange(event.target.value === 'active')}
+                >
+                  <MenuItem value="active">Aktiv</MenuItem>
+                  <MenuItem value="inactive">Inaktiv</MenuItem>
+                </TextField>
+              )}
+            />
+          )}
         </Box>
       </DialogContent>
       <DialogActions>

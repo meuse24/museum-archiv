@@ -50,17 +50,17 @@ Hinweis:
 
 Die API verwendet Session-Cookies (Server-Session). Login setzt ein Cookie `museum_session`.
 Fuer Cross-Origin-Requests muss der Client Cookies senden und `MUSEUM_CORS_CREDENTIALS=1` gesetzt sein.
-Seed-Daten enthalten einen Default-Admin: `admin` / `admin`.
+Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `src/api/bin/create-admin.php` angelegt; siehe `docker.md`.
 
 ### Endpunkte
 
 - `POST /api/v1/auth/login`
   - Body: `{ "username": "...", "password": "..." }`
-  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Response: `{ "id": 1, "username": "admin", "display_name": "Administrator", "role": "admin" }`
   - Fehler: `invalid_credentials` (401), `validation_error` (400)
 
 - `GET /api/v1/auth/me`
-  - Response: `{ "id": 1, "username": "admin", "role": "admin" }`
+  - Response: `{ "id": 1, "username": "admin", "display_name": "Administrator", "role": "admin" }`
   - Fehler: `unauthorized` (401)
 
 - `POST /api/v1/auth/logout`
@@ -92,33 +92,90 @@ Seed-Daten enthalten einen Default-Admin: `admin` / `admin`.
 #### User-Verwaltung (Admin only)
 
 - `GET /api/v1/users`
-  - Response: Array von User-Objekten
+  - Response: Array von `{ id, username, display_name, role, active, created_at, updated_at }`
 
 - `POST /api/v1/users`
-  - Body: `{ "username": "...", "password": "...", "role": "user|admin" }`
+  - Body: `{ "username": "...", "display_name": "...", "password": "...", "role": "erfasser|admin" }`
   - Response: User-Objekt (201)
 
 - `PATCH /api/v1/users/{id}`
-  - Body: `{ "role": "..." }` und/oder `{ "password": "..." }`
+  - Body: beliebige Kombination aus `display_name`, `role`, `active` und `password`
   - Response: User-Objekt (200)
 
 - `DELETE /api/v1/users/{id}`
   - Response: `204 No Content`
+  - Verhalten: Soft-Delete (`aktiv=0`, `deleted_at` gesetzt)
 
 Fehler (alle User-Endpunkte):
 - `unauthorized` (401), `forbidden` (403), `validation_error` (400)
 - `duplicate_username` (409) bei `POST`
 
+#### Kataloge (lesend)
+
+- `GET /api/v1/kataloge/{name}` für freigegebene flache Kataloge
+- `GET /api/v1/kataloge/zuordnungen/{id}/detailtypen`
+- `GET /api/v1/kataloge/standorte/{id}/raeume`
+- `GET /api/v1/kataloge/raeume/{id}/ablagen`
+- `GET /api/v1/kataloge/verwendungsgruppen/{id}/dienstgrade`
+- `GET /api/v1/kataloge/uniformarten?detailtyp_id={id}`
+- `GET /api/v1/kataloge/epochen` mit geschachtelten `children`
+
+Alle Endpunkte liefern nur aktive, nicht soft-gelöschte Werte. Unbekannte Katalognamen liefern 404; `katalog_detailtyp.detail_tabelle` ist kein Bestandteil der API.
+
+#### Katalogverwaltung (Admin only)
+
+- `GET /api/v1/kataloge/{name}/verwaltung` liefert auch stillgelegte Werte samt `active`; bei hierarchischen Katalogen zusätzlich `parent_id`.
+- `POST /api/v1/kataloge/{name}` legt `{ code, bezeichnung, sortierung?, parent_id? }` an.
+- `PATCH /api/v1/kataloge/{name}/{id}` ändert `bezeichnung`, `sortierung` und/oder `active`.
+- `DELETE /api/v1/kataloge/{name}/{id}` legt einen Wert still, ohne ihn oder bestehende Referenzen zu löschen.
+- `POST /api/v1/kataloge/{name}/{id}/zusammenfuehren` mit `{ "ziel_id": 123 }` hängt Referenzen transaktional um und legt die Quelle still.
+
+Alle schreibenden Aufrufe benötigen eine Admin-Sitzung und CSRF-Token. Kinder können nur unter aktiven, nicht gelöschten Elternwerten angelegt oder reaktiviert werden. Zusammenführen ist bei hierarchischen Katalogen nur innerhalb desselben Elternwerts zulässig.
+
 #### Exponate
 
+Bei `museum_v2` liefert `GET /api/v1/exponate` immer `{ items, currentPage, pageSize, totalItems, totalPages, sortBy, sortDir, searchMode }`. Unterstützt werden `q`, `zuordnung_id`, `detailtyp_id`, die Standortkaskade `standort_id` → `raum_id` → `ablage_id`, `epoche_id`, `zustand_id` und `erfassungs_status=entwurf|abgeschlossen`. Raum setzt Standort, Ablage zusätzlich Raum voraus. `q` ist auf 200 Zeichen begrenzt und durchsucht `bezeichnung`, `modell`, `besonderheit` und `anmerkung`: zuerst über `ft_exponat_suche`, bei weniger als 20 Volltexttreffern zusätzlich mit einem escaped `LIKE`-Fallback für Wortteile und deutsche Komposita. `searchMode` meldet `none`, `fulltext` oder `fulltext_like`. `page`/`pageSize` paginieren; `sort_by` erlaubt `id`, `objektnummer`, `bezeichnung`, `detailtyp`, `standort`, `zustand`, `status` und `aktualisiert`. Soft-gelöschte Exponate erscheinen nie. Die Antwort enthält die nativen v2-Felder und vorübergehend kompatible Anzeige-Aliase für bestehende Detailkomponenten.
+
+Bei `museum_v2` laufen `POST`, `PUT`, `PATCH` und `DELETE` ausschließlich über `ExponatService`. Ein neues Exponat benötigt `detailtyp_id`; Objektnummer und dazugehörige `zuordnung_id` werden serverseitig bestimmt. `detail` akzeptiert nur die Felder der zugehörigen v2-Detailtabelle. Epochen, Zustandsanmerkungen, Verwendungsgruppen, Ausrüstungsarten, Darstellungen und Dienstgrade werden als die sechs `*_ids`-Listen geschrieben. Ein Detailtyp-Wechsel löscht die bisherige CTI-Zeile transaktional, bevor gegebenenfalls die neue angelegt wird. PUT/PATCH müssen die gelesene `version` mitsenden, DELETE dieselbe Fassung als `If-Match: "{version}"`. Veraltete Fassungen liefern HTTP 409 mit `error=version_conflict` und `current`; erfolgreiche Änderungen erhöhen `version`.
+
+Beim Statuswechsel auf `abgeschlossen` prüft der Service die Pflichtfelder aus `v_exponat_unvollstaendig`. Fehlende Pflichtangaben liefern HTTP 422 `incomplete_exhibit` mit `fields`; die Hinweise „kein Titelbild“ und „keine Bewertung“ bleiben bewusst nicht blockierend.
+
+Jede erfolgreiche v2-Mutation schreibt in derselben Transaktion genau einen Eintrag nach `exponat_aenderung`. Er enthält Benutzer, Aktion und JSON-Diff; bei Validierungs- oder Versionsfehlern bleibt die Historie unverändert.
+
+Mit `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` kann POST oder PATCH eine Bewertung ergänzen. Diese wird als neue Zeile in `exponat_wert_historie` gespeichert und nicht überschrieben; die Antwort liefert in `wert` die aktuelle Bewertung aus `v_exponat_aktueller_wert`.
+
+`POST /api/v1/exponate/{id}/duplizieren` legt für die Serienerfassung einen neuen Entwurf mit frischer Objektnummer an. Detailtyp, Standortkaskade, Herkunft und Epochen werden übernommen; Bezeichnung, Detailfelder, Bewertung und sonstige objektspezifische Angaben bleiben leer. Die Mutation verlangt Login und CSRF und liefert 201 samt `Location`.
+
+Die v2-Beilagen liegen unter `/api/v1/exponate/{id}/beilagen`. GET listet aktive Einträge ohne UUID, Storage-Pfad und Prüfsumme. POST akzeptiert Bilder oder PDF als Multipart-Upload; SHA-256-Dubletten und ein zweites aktives Titelbild werden mit HTTP 409 abgewiesen. PATCH aktualisiert `beschriftung`, `urheber`, `aufnahmedatum`, `sortierung` und `ist_titelbild`, `PATCH .../order` sortiert die vollständige aktive Liste, DELETE ist ein Soft-Delete. Der Datei-Endpunkt `GET .../{beilage_id}/file` baut den sichtbaren Downloadnamen bei jeder Anfrage aus der aktuellen Objektnummer; `inline=1` wird von der Vorschau verwendet.
+
+Die Oberfläche `/exponate/{id}/beilagen` bietet Dropzone, Bildvorschau/PDF-Kennzeichnung, Metadatenpflege, Sortierung, Titelbild und Löschen. Sie ist nach dem Abschluss des v2-Wizards direkt erreichbar.
+
+Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. Dieselbe Maske trägt die Bearbeitung: `/exponate/{id}/bearbeiten` lädt ihren Ausgangszustand aus `GET /api/v1/exponate/{id}/formular`, lässt den Detailtyp unverändert und belegt eine vorhandene Bewertung bewusst nicht vor, damit Speichern die Historie nicht verdoppelt. Alle 18 Detailtyp-Codes besitzen eine Fachmaske. Uniformarten, Dienstgrade und Taschen-Unterarten werden abhängig von der vorangehenden Auswahl geladen; die drei tabellenlosen Typen schreiben ihre Beschreibung ausschließlich in die Grundfelder `modell` und/oder `anmerkung`.
+
+- `GET /api/v1/exponate/code/{code}`
+  - Beschreibung: oeffentliche Besucherroute, einzige Exponatroute ohne Anmeldung
+  - Verwendung: Besucherseite `/exponat?code=…`, im Museum per QR-Code aufgerufen
+  - Der Code kodiert die ID kurz und pruefsummengesichert; Nachbarnummern lassen sich nicht durchprobieren
+- `GET /api/v1/exponate/{id}/ansicht`
+  - Beschreibung: aufgeloeste Lesesicht (Katalogbezeichnungen statt Fremdschluessel) fuer Detailansicht und Druck
+  - Response: Grunddaten, `detailfelder`, `mehrfachfelder`, aktuelle Bewertung, aktive Beilagen
+- `GET /api/v1/exponate/{id}/formular`
+  - Beschreibung: Rohform in genau der Gestalt, die POST/PATCH entgegennehmen; Grundlage der Bearbeitungsmaske
+- `GET|POST /api/v1/exponate/{id}/werte`
+  - Beschreibung: Bewertungshistorie lesen und ergaenzen; kein PATCH und kein DELETE, weil Werte nie ueberschrieben werden
+  - Hinweis: Schaetzwerte verlangen anders als die Beilagenliste schon zum Lesen eine Anmeldung
 - `GET /api/v1/exponate/{id}/print`
-  - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
+  - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Grunddaten, Detailfelder, Zuordnungen, Bewertung, Beilagen)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS
 - `GET /api/v1/exponate/print`
   - Beschreibung: HTML-Druckliste der Suchergebnisse (kompakte Tabelle)
-  - Query: wie Listen-Filter (`q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`, `limit`, `offset`)
-  - Sortierung: `objekt_typ ASC, id ASC`
-  - Response: HTML-Tabelle mit Spalten: ID, Titel, Typ, Kategorie, Aktenzahl, Epoche, Standort, Raum
+  - Query: wie Listen-Filter (`q`, `zuordnung_id`, `detailtyp_id`, `standort_id`, `raum_id`, `ablage_id`, `epoche_id`, `zustand_id`, `erfassungs_status`, `limit`, `offset`)
+  - Sortierung: `objektnummer ASC`
+  - Response: HTML-Tabelle mit Spalten: Objektnummer, Bezeichnung, Gruppe, Detailtyp, Standort, Zustand, Status
+- `GET /api/v1/exponate/export`
+  - Beschreibung: CSV derselben Auswahl, Semikolon-getrennt mit UTF-8-BOM
+- `GET /api/v1/berichte/versicherung|unvollstaendig|konsistenz`
+  - Beschreibung: Versicherungsreport je Standort sowie die beiden Pruef-Views; Login erforderlich, nur gegen `museum_v2`
 
 #### Admin
 

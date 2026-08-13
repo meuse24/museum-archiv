@@ -252,6 +252,92 @@ final class WebDavStorage implements MuseumStorage
         throw new RuntimeException($message);
     }
 
+    public function move(string $sourcePath, string $targetPath): void
+    {
+        $sourcePath = $this->normalizePath($sourcePath);
+        $targetPath = $this->normalizePath($targetPath);
+        $this->ensureDirectory(dirname($targetPath));
+        $ch = $this->initCurl($this->buildUrl($sourcePath));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'MOVE');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Destination: ' . $this->buildUrl($targetPath), 'Overwrite: F']);
+        curl_setopt($ch, CURLOPT_FAILONERROR, false);
+        $result = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = $result === false ? curl_error($ch) : '';
+        curl_close($ch);
+        if ($result === false || !in_array($status, [201, 204], true)) {
+            throw new RuntimeException($error !== '' ? $error : 'webdav_move_failed_' . $status);
+        }
+    }
+
+    public function checksum(string $relativePath): ?string
+    {
+        $buffer = tmpfile();
+        if (!is_resource($buffer)) {
+            throw new RuntimeException('webdav_checksum_buffer_failed');
+        }
+        $ch = $this->initCurl($this->buildUrl($this->normalizePath($relativePath)));
+        curl_setopt($ch, CURLOPT_FILE, $buffer);
+        $result = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($status === 404) {
+            fclose($buffer);
+            return null;
+        }
+        if ($result === false || $status < 200 || $status >= 300) {
+            fclose($buffer);
+            throw new RuntimeException('webdav_checksum_failed_' . $status);
+        }
+        rewind($buffer);
+        $hash = hash_init('sha256');
+        hash_update_stream($hash, $buffer);
+        fclose($buffer);
+        return hash_final($hash);
+    }
+
+    public function listFiles(string $prefix): array
+    {
+        $prefix = $this->normalizePath($prefix);
+        $ch = $this->initCurl($this->buildUrl($prefix));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: infinity', 'Content-Type: application/xml']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/></prop></propfind>');
+        curl_setopt($ch, CURLOPT_FAILONERROR, false);
+        $body = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($status === 404) {
+            return [];
+        }
+        if (!is_string($body) || $status !== 207) {
+            throw new RuntimeException('webdav_list_failed_' . $status);
+        }
+        $xml = @simplexml_load_string($body);
+        if ($xml === false) {
+            throw new RuntimeException('webdav_list_invalid_xml');
+        }
+        $xml->registerXPathNamespace('d', 'DAV:');
+        $files = [];
+        foreach ($xml->xpath('//d:response') ?: [] as $response) {
+            $href = (string) ($response->xpath('d:href')[0] ?? '');
+            $types = $response->xpath('.//d:resourcetype/d:collection');
+            if ($href === '' || ($types !== false && count($types) > 0)) {
+                continue;
+            }
+            $urlPath = rawurldecode((string) parse_url($href, PHP_URL_PATH));
+            $rootPath = rawurldecode((string) parse_url($this->buildUrl(''), PHP_URL_PATH));
+            if (!str_starts_with($urlPath, rtrim($rootPath, '/') . '/')) {
+                continue;
+            }
+            $path = ltrim(substr($urlPath, strlen(rtrim($rootPath, '/'))), '/');
+            $modified = (string) ($response->xpath('.//d:getlastmodified')[0] ?? '');
+            $files[] = ['path' => $path, 'modified_at' => strtotime($modified) ?: 0];
+        }
+        usort($files, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+        return $files;
+    }
+
     /**
      * @return array{ok: bool, status: int, error: string, duration_ms: int}
      */

@@ -6,13 +6,18 @@ import { createQrLabelCanvas, downloadCanvasPng } from '../../../lib/qrLabel';
 
 type QrDialogProps = {
   exponatId?: number | null;
+  /** Objektnummer - steht auf dem Etikett und im Dateinamen. */
+  exponatReference?: string | null;
   exponatTitle?: string | null;
   onClose: () => void;
   open: boolean;
   publicUrl: string;
 };
 
-export function QrDialog({ exponatId, exponatTitle, onClose, open, publicUrl }: QrDialogProps) {
+export function QrDialog({ exponatId, exponatReference, exponatTitle, onClose, open, publicUrl }: QrDialogProps) {
+  // Fuer Etikett und Dateiname zaehlt die Objektnummer; die interne ID dient
+  // nur als Rueckfallebene, falls sie noch nicht geladen ist.
+  const kennung = (exponatReference ?? '').trim() || (exponatId ? `exponat-${exponatId}` : '');
   const [qrError, setQrError] = useState<string | null>(null);
   const [qrNotice, setQrNotice] = useState<string | null>(null);
   const [qrCopied, setQrCopied] = useState(false);
@@ -52,9 +57,9 @@ export function QrDialog({ exponatId, exponatTitle, onClose, open, publicUrl }: 
       const canvas = await createQrLabelCanvas({
         url: publicUrl,
         title: exponatTitle || '',
-        id: exponatId,
+        reference: kennung,
       });
-      const result = await downloadCanvasPng(canvas, `exponat-${exponatId}-qr.png`);
+      const result = await downloadCanvasPng(canvas, `${kennung}-qr.png`);
       if (result === 'shared') {
         setQrNotice('QR-Code wurde zum Teilen geöffnet.');
       } else if (result === 'opened') {
@@ -63,7 +68,7 @@ export function QrDialog({ exponatId, exponatTitle, onClose, open, publicUrl }: 
     } catch {
       setQrError('QR-Code konnte nicht generiert werden.');
     }
-  }, [exponatId, exponatTitle, publicUrl]);
+  }, [exponatId, exponatTitle, kennung, publicUrl]);
 
   const handleCopyQr = useCallback(() => {
     setCopyError(null);
@@ -126,7 +131,7 @@ export function QrDialog({ exponatId, exponatTitle, onClose, open, publicUrl }: 
       const canvas = await createQrLabelCanvas({
         url: publicUrl,
         title: exponatTitle || '',
-        id: exponatId,
+        reference: kennung,
       });
       const blob = await new Promise<Blob | null>((resolve) => {
         canvas.toBlob((blob) => resolve(blob));
@@ -158,7 +163,7 @@ export function QrDialog({ exponatId, exponatTitle, onClose, open, publicUrl }: 
       }
       setQrError('Teilen fehlgeschlagen.');
     }
-  }, [exponatId, exponatTitle, publicUrl]);
+  }, [exponatId, exponatTitle, kennung, publicUrl]);
 
   const handleShareUrl = useCallback(async () => {
     setQrError(null);

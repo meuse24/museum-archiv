@@ -1,6 +1,6 @@
-import { apiFetch, TIMEOUT_DEFAULT, TIMEOUT_LONG } from '../../lib/api';
-import type { Exponat, ExponatListResponse, ExponatPayload } from './types';
-import { ExponatListSchema, ExponatSchema } from './schemas';
+import { apiFetch, TIMEOUT_DEFAULT } from '../../lib/api';
+import type { Exponat, ExponatAnsicht, ExponatBesucher, ExponatFormular, ExponatListResponse } from './types';
+import { ExponatAnsichtSchema, ExponatBesucherSchema, ExponatFormularSchema, ExponatListSchema, ExponatSchema } from './schemas';
 
 export async function listExponate(params: string) {
   return apiFetch<ExponatListResponse>(`/exponate?${params}`, {
@@ -16,36 +16,34 @@ export async function getExponat(id: number | string) {
   });
 }
 
+/** Oeffentlich erreichbar - liefert nur die fuenf besuchertauglichen Felder. */
 export async function getExponatByCode(code: string) {
-  return apiFetch<Exponat>(`/exponate/code/${code}`, {
-    schema: ExponatSchema,
+  return apiFetch<ExponatBesucher>(`/exponate/code/${code}`, {
+    schema: ExponatBesucherSchema,
     timeoutMs: TIMEOUT_DEFAULT,
   });
 }
 
-export async function createExponat(payload: ExponatPayload) {
-  return apiFetch<Exponat>('/exponate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    schema: ExponatSchema,
-    timeoutMs: TIMEOUT_LONG,
+/** Aufgeloeste Lesesicht fuer Detailansicht und Druck. */
+export async function getExponatAnsicht(id: number | string) {
+  return apiFetch<ExponatAnsicht>(`/exponate/${id}/ansicht`, {
+    schema: ExponatAnsichtSchema,
+    timeoutMs: TIMEOUT_DEFAULT,
   });
 }
 
-export async function updateExponat(id: number | string, payload: ExponatPayload) {
-  return apiFetch<Exponat>(`/exponate/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    schema: ExponatSchema,
-    timeoutMs: TIMEOUT_LONG,
+/** Rohform fuer die Bearbeitungsmaske. */
+export async function getExponatFormular(id: number | string) {
+  return apiFetch<ExponatFormular>(`/exponate/${id}/formular`, {
+    schema: ExponatFormularSchema,
+    timeoutMs: TIMEOUT_DEFAULT,
   });
 }
 
-export async function deleteExponat(id: number | string) {
+export async function deleteExponat(id: number | string, version: number) {
   return apiFetch(`/exponate/${id}`, {
     method: 'DELETE',
+    headers: { 'If-Match': `"${version}"` },
     timeoutMs: TIMEOUT_DEFAULT,
   });
 }

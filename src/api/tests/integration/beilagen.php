@@ -1,0 +1,130 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/../../src/http.php';
+require_once __DIR__ . '/../../src/storage.php';
+require_once __DIR__ . '/../../src/BeilagenPruefer.php';
+require_once __DIR__ . '/../../v1/exponate/beilagen.php';
+
+function assertAttachment(bool $condition, string $message): void
+{
+    if (!$condition) { throw new RuntimeException($message); }
+}
+
+function attachmentTemp(string $contents): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'museum_attachment_');
+    if ($path === false || file_put_contents($path, $contents) === false) { throw new RuntimeException('Could not create fixture'); }
+    return $path;
+}
+
+$config = museum_database_config();
+assertAttachment($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+$pdo = museum_create_pdo($config);
+$projectRoot = dirname(__DIR__, 4);
+$storage = museum_storage($projectRoot);
+$suffix = bin2hex(random_bytes(5));
+$paths = [];
+$orphanTargets = [];
+
+try {
+    $column = $pdo->query("SHOW COLUMNS FROM exponat_beilage LIKE 'datei_fehlt'")->fetchColumn();
+    assertAttachment($column !== false, 'Apply src/database/v2/04_beilagen.sql before running this test');
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Beilagen-Test', 'erfasser')")
+        ->execute(['name' => 'beilage_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
+    $userId = (int) $pdo->lastInsertId();
+    $detail = $pdo->query('SELECT id, zuordnung_id FROM katalog_detailtyp ORDER BY id LIMIT 1')->fetch();
+    $objectNumber = 'TEST-C-' . strtoupper($suffix);
+    $pdo->prepare('INSERT INTO exponat (objektnummer, zuordnung_id, detailtyp_id, created_by) VALUES (:nummer, :zuordnung, :detailtyp, :user)')
+        ->execute(['nummer' => $objectNumber, 'zuordnung' => $detail['zuordnung_id'], 'detailtyp' => $detail['id'], 'user' => $userId]);
+    $exhibitId = (int) $pdo->lastInsertId();
+    $directory = museum_beilage_directory($exhibitId);
+    assertAttachment((bool) preg_match('#^beilagen/[0-9]{3}/[0-9]{6}$#', $directory), 'ID path convention is wrong');
+
+    $insert = $pdo->prepare('INSERT INTO exponat_beilage (exponat_id, relativer_pfad, dateiname, originalname, mime_typ, dateigroesse, pruefsumme, ist_titelbild, deleted_at, created_by) VALUES (:exponat_id, :pfad, :dateiname, :originalname, :mime, :groesse, :checksum, :titel, :deleted_at, :user)');
+    $addRow = static function (string $name, string $checksum, bool $title = false, ?string $deletedAt = null) use ($pdo, $insert, $exhibitId, $directory, $userId): int {
+        $insert->execute(['exponat_id' => $exhibitId, 'pfad' => $directory . '/', 'dateiname' => $name, 'originalname' => 'sichtbarer-name.pdf', 'mime' => 'application/pdf', 'groesse' => 10, 'checksum' => $checksum, 'titel' => $title ? 1 : 0, 'deleted_at' => $deletedAt, 'user' => $userId]);
+        return (int) $pdo->lastInsertId();
+    };
+
+    $missingName = museum_uuid_v4() . '.pdf';
+    $missingId = $addRow($missingName, hash('sha256', 'never-found'));
+    $restoreName = museum_uuid_v4() . '.pdf';
+    $restoreContents = '%PDF-restore-' . $suffix;
+    $restoreId = $addRow($restoreName, hash('sha256', $restoreContents));
+    $mismatchName = museum_uuid_v4() . '.pdf';
+    $mismatchId = $addRow($mismatchName, hash('sha256', 'expected'));
+    $mismatchPath = $directory . '/' . $mismatchName;
+    $storage->putFile($mismatchPath, attachmentTemp('different'), 'application/pdf'); $paths[] = $mismatchPath;
+    // Entscheidend ist, dass geschrieben werden kann - nicht ein bestimmter
+    // Rechtemodus. Frueher wurde hier "weltweit schreibbar" verlangt und die
+    // Storage-Schicht warf eine Ausnahme, wenn ein chmod scheiterte. Beim
+    // Provider gehoert uploads/ dem FTP-Benutzer, PHP laeuft unter einem
+    // anderen: Dort schlaegt jedes chmod fehl, obwohl ueber die Gruppenrechte
+    // laengst geschrieben werden koennte. Jeder Upload waere im 500er geendet.
+    $attachmentDirectory = $projectRoot . '/uploads/' . $directory;
+    clearstatcache(true, $attachmentDirectory);
+    assertAttachment(is_writable($attachmentDirectory), 'Attachment directory is not writable');
+    $attachmentDirectoryMode = fileperms($attachmentDirectory);
+    assertAttachment(
+        $attachmentDirectoryMode !== false && ($attachmentDirectoryMode & 0020) === 0020,
+        'Attachment directory is not group-writable, CLI repair jobs would lock out the web user'
+    );
+    assertAttachment(
+        ($attachmentDirectoryMode & 0002) === 0,
+        'Attachment directory is world-writable'
+    );
+
+    $orphanMatch = 'beilagen/999/' . museum_uuid_v4() . '.pdf';
+    $storage->putFile($orphanMatch, attachmentTemp($restoreContents), 'application/pdf'); $paths[] = $orphanMatch;
+    $orphan = 'beilagen/999/' . museum_uuid_v4() . '.pdf';
+    $storage->putFile($orphan, attachmentTemp('%PDF-orphan-' . $suffix), 'application/pdf'); $paths[] = $orphan;
+    $oldTemp = $directory . '/' . museum_uuid_v4() . '.pdf.tmp';
+    $storage->putFile($oldTemp, attachmentTemp('old-temp'), 'application/pdf'); $paths[] = $oldTemp;
+    $oldTempAbsolute = $projectRoot . '/uploads/' . $oldTemp;
+    touch($oldTempAbsolute, time() - 90000);
+
+    $titleOne = $addRow(museum_uuid_v4() . '.jpg', hash('sha256', 'title-one'), true);
+    $duplicateRejected = false;
+    try { $addRow(museum_uuid_v4() . '.jpg', hash('sha256', 'title-two'), true); } catch (PDOException $e) { $duplicateRejected = $e->getCode() === '23000'; }
+    assertAttachment($duplicateRejected, 'Second active title image was not rejected');
+    $pdo->prepare('UPDATE exponat_beilage SET deleted_at = NOW() WHERE id = :id')->execute(['id' => $titleOne]);
+    $titleTwo = $addRow(museum_uuid_v4() . '.jpg', hash('sha256', 'title-two'), true);
+    assertAttachment($titleTwo > 0, 'Soft-deleted title image still blocks a new title image');
+
+    $presented = museum_beilage_present(museum_beilage_select($pdo, $exhibitId, $missingId));
+    assertAttachment(!array_key_exists('dateiname', $presented) && !array_key_exists('relativer_pfad', $presented) && !array_key_exists('pruefsumme', $presented), 'Internal UUID/path/checksum leaked through API representation');
+
+    $journal = $projectRoot . '/uploads/.beilagen-operations.jsonl';
+    $journalBefore = is_file($journal) ? filesize($journal) : 0;
+    $pdo->prepare('UPDATE exponat SET objektnummer = :nummer WHERE id = :id')->execute(['nummer' => $objectNumber . '-KORR', 'id' => $exhibitId]);
+    assertAttachment($storage->exists($mismatchPath), 'Object number change moved an attachment');
+    clearstatcache(true, $journal);
+    assertAttachment((is_file($journal) ? filesize($journal) : 0) === $journalBefore, 'Object number change caused a file operation');
+
+    $findings = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
+    clearstatcache(true, $journal);
+    $journalMode = fileperms($journal);
+    assertAttachment($journalMode !== false && ($journalMode & 0022) === 0022, 'Operations journal is not writable across CLI and web users');
+    $types = array_unique(array_column($findings, 'typ'));
+    foreach (['datei_fehlt', 'verwaiste_datei', 'pruefsummenabweichung', 'alte_tempdatei'] as $type) {
+        assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);
+    }
+    assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $missingId)->fetchColumn() === 1, 'Missing row was not marked');
+    assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $restoreId)->fetchColumn() === 0, 'Checksum match was not restored');
+    $restoredPath = $directory . '/' . $restoreName; $paths[] = $restoredPath;
+    assertAttachment($storage->exists($restoredPath), 'Checksum match was not moved to expected path');
+    assertAttachment(!$storage->exists($oldTemp), 'Old temp file was not deleted');
+    $orphanFinding = array_values(array_filter($findings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'verwaiste_datei' && ($finding['path'] ?? '') === $orphan))[0] ?? null;
+    assertAttachment(is_array($orphanFinding) && $storage->exists((string) $orphanFinding['ziel']), 'Unmatched orphan was not quarantined');
+    $orphanTargets[] = (string) $orphanFinding['ziel'];
+    $second = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
+    assertAttachment(count(array_filter($second, static fn (array $finding): bool => in_array($finding['typ'] ?? '', ['verwaiste_datei', 'alte_tempdatei'], true))) === 0, 'Repair job is not idempotent');
+} finally {
+    foreach (array_unique(array_merge($paths, $orphanTargets)) as $path) { try { $storage->delete($path); } catch (Throwable) {} }
+    if (isset($exhibitId)) { $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $exhibitId]); }
+    if (isset($userId)) { $pdo->prepare('DELETE FROM benutzer WHERE id = :id')->execute(['id' => $userId]); }
+}
+
+fwrite(STDOUT, "Attachments OK: ID paths, no UUID leak, title uniqueness and all repair findings verified\n");

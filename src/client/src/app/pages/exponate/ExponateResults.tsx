@@ -60,7 +60,7 @@ export function ExponateResults({
       {pagedData && (
         <PaginationControls
           currentPage={Number(pagedData.currentPage ?? 1)}
-          totalPages={Number(pagedData.totalPages ?? 0)}
+          totalPages={totalItems === 0 ? 1 : Number(pagedData.totalPages ?? 0)}
           totalItems={totalItems}
           onChange={onPageChange}
         />
@@ -85,8 +85,13 @@ export function ExponateResults({
             >
               <Typography variant="subtitle1">{it.titel}</Typography>
               <Typography variant="body2" color="text.secondary">
-                #{it.id} • {it.objekt_typ} • {it.kategorie_name ?? '-'}
+                {it.objektnummer} • {it.detailtyp_bezeichnung} • {it.zuordnung_bezeichnung}
               </Typography>
+              {it.erfassungs_status && (
+                <Typography variant="caption" color="text.secondary">
+                  {[it.standort_bezeichnung, it.raum_bezeichnung, it.ablage_bezeichnung].filter(Boolean).join(' → ') || 'Kein Standort'} • {it.zustand_bezeichnung ?? 'Kein Zustand'} • {it.erfassungs_status === 'abgeschlossen' ? 'Abgeschlossen' : 'Entwurf'}
+                </Typography>
+              )}
             </Box>
           </Box>
         ))}

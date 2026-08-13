@@ -10,6 +10,24 @@ interface MuseumStorage
     public function delete(string $relativePath): void;
     public function stream(string $relativePath): bool;
     public function exists(string $relativePath): bool;
+    public function move(string $sourcePath, string $targetPath): void;
+    public function checksum(string $relativePath): ?string;
+    /** @return list<array{path: string, modified_at: int}> */
+    public function listFiles(string $prefix): array;
+}
+
+/**
+ * Normalisiert die Projektwurzel.
+ *
+ * Der Code liegt unter src/, uploads/ und config/ liegen daneben im
+ * Repositorywurzelverzeichnis. Wer die Wurzel aus __DIR__ ableitet, landet
+ * je nach Startpunkt auf src/ - und sucht uploads/ dann an einer Stelle, an
+ * der es nicht existiert.
+ */
+function museum_project_root(string $candidate): string
+{
+    $candidate = rtrim($candidate, '/\\');
+    return basename($candidate) === 'src' ? dirname($candidate) : $candidate;
 }
 
 function museum_storage_profile(string $projectRoot): string
@@ -86,14 +104,48 @@ function museum_storage(string $projectRoot): MuseumStorage
     return $instances[$key];
 }
 
-function museum_media_storage_path(int $exponatId, string $storedName): string
+function museum_beilage_directory(int $exponatId): string
 {
-    return 'exponate/' . $exponatId . '/' . $storedName;
+    if ($exponatId < 1) {
+        throw new InvalidArgumentException('invalid_exponat_id');
+    }
+    return sprintf('beilagen/%03d/%06d', intdiv($exponatId, 1000), $exponatId);
 }
 
-function museum_media_proxy_url(int $exponatId, int $mediaId): string
+function museum_beilage_storage_path(int $exponatId, string $storedName): string
 {
-    $path = $exponatId . '/media/' . $mediaId . '/file';
-    $query = http_build_query(['_path' => $path]);
-    return museum_api_base_path() . '/exponate/index.php?' . $query;
+    if (!preg_match('/^[0-9a-f-]{36}\.[a-z0-9]+(?:\.tmp)?$/i', $storedName)) {
+        throw new InvalidArgumentException('invalid_beilage_name');
+    }
+    return museum_beilage_directory($exponatId) . '/' . $storedName;
+}
+
+function museum_uuid_v4(): string
+{
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
+
+function museum_beilage_journal(string $projectRoot, string $operation, array $context): void
+{
+    $dir = rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . 'uploads';
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('beilage_journal_unavailable');
+    }
+    $line = json_encode(['at' => date(DATE_ATOM), 'operation' => $operation, 'context' => $context], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $journal = $dir . '/.beilagen-operations.jsonl';
+    if (!is_string($line) || file_put_contents($journal, $line . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
+        throw new RuntimeException('beilage_journal_write_failed');
+    }
+    // CLI-Reparaturjobs laufen oft als root, Uploads als Webbenutzer. Die
+    // Gruppenrechte zu ergaenzen ist ein Reparaturversuch; scheitert er, weil
+    // die Datei einem anderen Benutzer gehoert, ist das kein Fehler - der
+    // Schreibzugriff oben ist ja bereits gelungen.
+    clearstatcache(true, $journal);
+    $permissions = fileperms($journal);
+    if ($permissions !== false && ($permissions & 0060) !== 0060) {
+        @chmod($journal, ($permissions & 0777) | 0060);
+    }
 }

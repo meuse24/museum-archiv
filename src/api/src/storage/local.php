@@ -14,9 +14,7 @@ final class LocalStorage implements MuseumStorage
     {
         $target = $this->absolutePath($relativePath);
         $dir = dirname($target);
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('local_storage_unavailable');
-        }
+        $this->ensureDirectory($dir);
 
         if (@rename($localPath, $target)) {
             return;
@@ -69,6 +67,50 @@ final class LocalStorage implements MuseumStorage
         return is_file($this->absolutePath($relativePath));
     }
 
+    public function move(string $sourcePath, string $targetPath): void
+    {
+        $source = $this->absolutePath($sourcePath);
+        $target = $this->absolutePath($targetPath);
+        $dir = dirname($target);
+        $this->ensureDirectory($dir);
+        if (!is_file($source) || !@rename($source, $target)) {
+            throw new RuntimeException('local_storage_move_failed');
+        }
+    }
+
+    public function checksum(string $relativePath): ?string
+    {
+        $target = $this->absolutePath($relativePath);
+        if (!is_file($target)) {
+            return null;
+        }
+        $checksum = hash_file('sha256', $target);
+        if ($checksum === false) {
+            throw new RuntimeException('local_storage_read_failed');
+        }
+        return $checksum;
+    }
+
+    public function listFiles(string $prefix): array
+    {
+        $base = $this->absolutePath(rtrim($prefix, '/') . '/.scan-root');
+        $base = dirname($base);
+        if (!is_dir($base)) {
+            return [];
+        }
+        $result = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($this->root) + 1));
+            $result[] = ['path' => $relative, 'modified_at' => $file->getMTime()];
+        }
+        usort($result, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+        return $result;
+    }
+
     private function absolutePath(string $relativePath): string
     {
         $trimmed = ltrim(str_replace('\\', '/', $relativePath), '/');
@@ -76,5 +118,39 @@ final class LocalStorage implements MuseumStorage
             throw new RuntimeException('local_storage_invalid_path');
         }
         return $this->root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $trimmed);
+    }
+
+    private function ensureDirectory(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            $parent = dirname($dir);
+            if ($parent !== $dir && str_starts_with($parent, $this->root)) {
+                $this->ensureDirectory($parent);
+            }
+            if (!mkdir($dir, 0775) && !is_dir($dir)) {
+                throw new RuntimeException('local_storage_unavailable');
+            }
+        }
+
+        // Web-Uploads und CLI-Reparaturjobs laufen unter verschiedenen
+        // Unix-Benutzern derselben Gruppe. Deshalb wird das Gruppen-Schreibrecht
+        // ergaenzt - mkdir() allein genuegt nicht, weil die umask es meist
+        // wegmaskiert.
+        //
+        // Der Versuch ist bewusst folgenlos, wenn er scheitert: Beim Provider
+        // gehoert uploads/ dem FTP-Benutzer und PHP laeuft unter einem anderen;
+        // dort schlaegt jedes chmod fehl, obwohl ueber die bestehenden
+        // Gruppenrechte laengst geschrieben werden koennte. Frueher brach die
+        // Storage-Schicht hier ab - jeder Upload waere im 500er geendet.
+        // Entscheidend ist allein, ob geschrieben werden kann.
+        clearstatcache(true, $dir);
+        $permissions = fileperms($dir);
+        if ($permissions !== false && ($permissions & 0020) !== 0020) {
+            @chmod($dir, ($permissions & 0777) | 0020);
+            clearstatcache(true, $dir);
+        }
+        if (!is_writable($dir)) {
+            throw new RuntimeException('local_storage_permissions_failed');
+        }
     }
 }

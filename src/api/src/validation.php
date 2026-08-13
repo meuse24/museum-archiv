@@ -25,3 +25,9 @@ function museum_password_validation_error(string $password, bool $required): ?st
 
     return null;
 }
+
+function museum_utf8_length(string $value): int
+{
+    $result = preg_match_all('/./us', $value, $matches);
+    return $result === false ? strlen($value) : $result;
+}

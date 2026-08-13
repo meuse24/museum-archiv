@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import type { Exponat } from '../api/types';
+import type { ExponatBesucher } from '../api/types';
 import { getExponat, getExponatByCode } from '../api/exponate';
-import { useMedia } from '../api/hooks';
+import { listAttachments } from '../api/attachments';
 import { ApiError } from '../../lib/api';
 import { encodeExponatCode } from '../../lib/exponatCode';
 import { QrDialog } from './exponatVisitor/QrDialog';
@@ -14,14 +14,6 @@ import { useSpeechSettings } from './exponatVisitor/useSpeechSettings';
 import { useSpeechSynthesis } from './exponatVisitor/useSpeechSynthesis';
 import { VisitorContent } from './exponatVisitor/VisitorContent';
 import { VisitorHeader } from './exponatVisitor/VisitorHeader';
-
-function mediaUrl(relativePath: string, absoluteUrl?: string | null): string {
-  if (absoluteUrl) return absoluteUrl;
-  if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) return relativePath;
-  const cleaned = relativePath.replace(/^\/+/, '');
-  const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-  return `${window.location.protocol}//${window.location.host}${basePath}/${cleaned}`;
-}
 
 export function ExponatVisitorPage() {
   const [searchParams] = useSearchParams();
@@ -44,8 +36,12 @@ export function ExponatVisitorPage() {
     enabled: hasValidParam,
   });
 
-  const data: Exponat | undefined = query.data;
-  const mediaQuery = useMedia(data?.id);
+  const data: ExponatBesucher | undefined = query.data;
+  const attachments = useQuery({
+    queryKey: ['exponat', 'public-beilagen', data?.id ?? 'missing'],
+    queryFn: () => listAttachments(data?.id as number),
+    enabled: Boolean(data?.id),
+  });
   const publicCode = codeParam || (data?.id ? encodeExponatCode(data.id) : null);
 
   const publicUrl = useMemo(() => {
@@ -58,11 +54,12 @@ export function ExponatVisitorPage() {
   const logoUrl = `${import.meta.env.BASE_URL}logo.png`;
 
   const titleImageUrl = useMemo(() => {
-    const items = mediaQuery.data ?? [];
-    const titleImage =
-      items.find((item) => item.ist_titelbild && item.mime_typ?.startsWith('image/') && item.dateiname) || null;
-    return titleImage ? mediaUrl(titleImage.dateiname, titleImage.media_url) : null;
-  }, [mediaQuery.data]);
+    const items = attachments.data ?? [];
+    const titleImage = items.find(
+      (item) => item.ist_titelbild && !item.datei_fehlt && (item.mime_typ?.startsWith('image/') ?? false),
+    );
+    return titleImage ? titleImage.preview_url : null;
+  }, [attachments.data]);
 
   const {
     germanVoices,
@@ -77,7 +74,7 @@ export function ExponatVisitorPage() {
     restartSpeaking,
     speak,
     stopSpeaking,
-  } = useSpeechSynthesis(settings, data?.beschreibung);
+  } = useSpeechSynthesis(settings, data?.besonderheit);
 
   const errorMessage = useMemo(() => {
     if (!hasValidParam) {
@@ -86,6 +83,11 @@ export function ExponatVisitorPage() {
     if (!query.isError) return '';
     if (query.error instanceof ApiError && query.error.status === 404) {
       return 'Exponat nicht gefunden.';
+    }
+    // Der Aufruf ueber ?id= liest die vollstaendige Zeile und verlangt deshalb
+    // eine Anmeldung. Oeffentlich ist ausschliesslich der QR-Code-Link.
+    if (query.error instanceof ApiError && query.error.status === 401) {
+      return 'Diese Ansicht ist nur über den QR-Code öffentlich zugänglich (?code=…).';
     }
     if (query.error instanceof Error) return query.error.message;
     return 'Unbekannter Fehler beim Laden.';
@@ -149,6 +151,7 @@ export function ExponatVisitorPage() {
 
         <QrDialog
           exponatId={data?.id}
+          exponatReference={data?.objektnummer}
           exponatTitle={data?.titel}
           onClose={() => setQrDialogOpen(false)}
           open={qrDialogOpen}

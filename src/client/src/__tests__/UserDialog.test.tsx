@@ -9,7 +9,7 @@ import { UserDialog } from '../app/pages/admin/UserDialog';
 type RenderOptions = {
   selectedUser: User | null;
   onCancel?: () => void;
-  onSubmit?: (values: { username: string; password?: string; role: 'user' | 'admin' }) => void;
+  onSubmit?: (values: { username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }) => void;
 };
 
 const renderDialog = ({ selectedUser, onCancel, onSubmit }: RenderOptions) => {
@@ -17,11 +17,13 @@ const renderDialog = ({ selectedUser, onCancel, onSubmit }: RenderOptions) => {
   const handleSubmit = onSubmit ?? vi.fn();
 
   const Wrapper = () => {
-    const form = useForm<{ username: string; password?: string; role: 'user' | 'admin' }>({
+    const form = useForm<{ username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }>({
       defaultValues: {
         username: selectedUser?.username ?? '',
+        display_name: selectedUser?.display_name ?? '',
         password: '',
-        role: 'user',
+        role: 'erfasser',
+        active: selectedUser?.active ?? true,
       },
     });
 
@@ -57,12 +59,12 @@ describe('UserDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
     await waitFor(() => {
-      expect(handleSubmit).toHaveBeenCalledWith({ username: 'alice', password: 'secret', role: 'user' });
+      expect(handleSubmit).toHaveBeenCalledWith({ username: 'alice', display_name: '', password: 'secret', role: 'erfasser', active: true });
     });
   });
 
   it('renders edit mode with disabled username', () => {
-    renderDialog({ selectedUser: { id: 3, username: 'bob', role: 'admin' } });
+    renderDialog({ selectedUser: { id: 3, username: 'bob', display_name: 'Bob', role: 'admin', active: true } });
 
     expect(screen.getByText('Benutzer bearbeiten (#3)')).toBeInTheDocument();
     expect(screen.getByLabelText('Benutzername')).toBeDisabled();

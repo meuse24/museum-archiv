@@ -207,6 +207,13 @@ function museum_send_json_with_etag(mixed $payload, int $statusCode = 200, int $
     header('ETag: ' . $etag);
     if ($maxAgeSeconds > 0) {
         header('Cache-Control: public, max-age=' . $maxAgeSeconds);
+    } else {
+        // Vom Museum pflegbare Listen: zwischenspeichern ja, aber bei jedem
+        // Zugriff gegen den ETag pruefen. Mit einem festen max-age zeigt die
+        // Erfassungsmaske einen umbenannten Katalogwert sonst noch stundenlang
+        // in der alten Fassung - der Browser fragt gar nicht erst nach.
+        // Unveraenderte Listen kosten dank ETag weiterhin nur ein 304.
+        header('Cache-Control: private, no-cache, must-revalidate');
     }
 
     $ifNoneMatch = (string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '');

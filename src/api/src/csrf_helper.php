@@ -35,8 +35,10 @@ return [
         'PATCH' => true,  // User aktualisieren
         'DELETE' => true, // User löschen
     ],
-    'api/v1/kategorien/index.php' => [
-        'POST' => true,   // Kategorie erstellen
+    'api/v1/kataloge/index.php' => [
+        'POST' => true,   // Katalogwert anlegen oder zusammenfuehren
+        'PATCH' => true,  // Katalogwert aendern
+        'DELETE' => true, // Katalogwert stilllegen
     ],
     'api/v1/aktenplan/index.php' => [
         'POST' => true,   // Aktenplan erstellen

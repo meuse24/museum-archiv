@@ -1,4 +1,4 @@
-import { mapValidationMessage } from '../exponatForm';
+import { mapValidationMessage } from '../../api/validationMessages';
 
 export type FormErrors = Record<string, string | undefined>;
 

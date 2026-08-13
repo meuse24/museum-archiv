@@ -1,9 +1,9 @@
 import { Alert, Box, Button, Divider, Paper, Stack, Typography } from '@mui/material';
 
-import type { Exponat } from '../../api/types';
+import type { ExponatBesucher } from '../../api/types';
 
 type VisitorContentProps = {
-  data?: Exponat;
+  data?: ExponatBesucher;
   errorMessage: string;
   isLoading: boolean;
   isPaused: boolean;
@@ -60,7 +60,7 @@ export function VisitorContent({
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
             <Stack direction="row" spacing={1} alignItems="center">
               {!isPaused && !isSpeaking && (
-                <Button variant="contained" disabled={ttsDisabled || !data.beschreibung} onClick={onSpeak}>
+                <Button variant="contained" disabled={ttsDisabled || !data.besonderheit} onClick={onSpeak}>
                   Beschreibung vorlesen
                 </Button>
               )}
@@ -91,7 +91,7 @@ export function VisitorContent({
           )}
 
           <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
-            {data.beschreibung || 'Keine Beschreibung vorhanden.'}
+            {data.besonderheit || 'Keine Beschreibung vorhanden.'}
           </Typography>
 
           {titleImageUrl && (

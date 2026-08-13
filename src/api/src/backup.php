@@ -8,7 +8,59 @@ declare(strict_types=1);
  */
 
 /**
- * Generiert SQL-Export als String
+ * Bringt Views in eine Reihenfolge, in der jede erst nach den Views entsteht,
+ * die sie verwendet. v_exponat_unvollstaendig baut auf v_exponat_detailzeile
+ * auf - in der falschen Reihenfolge scheitert der Import.
+ *
+ * @param array<string, string> $definitions View-Name => CREATE VIEW
+ * @return list<string> View-Namen in Erzeugungsreihenfolge
+ */
+function museum_backup_sort_views(array $definitions): array
+{
+    $names = array_keys($definitions);
+    $sorted = [];
+    $offen = $names;
+
+    // Wiederholte Durchlaeufe, bis keine View mehr platziert werden kann.
+    // Das ist bei einer Handvoll Views guenstiger als ein echter Graph und
+    // bricht bei einem Zyklus nicht endlos ab.
+    while ($offen !== []) {
+        $fortschritt = false;
+        foreach ($offen as $index => $name) {
+            $abhaengig = false;
+            foreach ($offen as $anderer) {
+                if ($anderer !== $name && preg_match('/\b' . preg_quote($anderer, '/') . '\b/', $definitions[$name]) === 1) {
+                    $abhaengig = true;
+                    break;
+                }
+            }
+            if (!$abhaengig) {
+                $sorted[] = $name;
+                unset($offen[$index]);
+                $fortschritt = true;
+            }
+        }
+        $offen = array_values($offen);
+        if (!$fortschritt) {
+            // Zyklus oder unaufloesbarer Fall: Rest unveraendert anhaengen.
+            foreach ($offen as $name) {
+                $sorted[] = $name;
+            }
+            break;
+        }
+    }
+
+    return $sorted;
+}
+
+/**
+ * Generiert SQL-Export als String.
+ *
+ * Tabellen und Views werden getrennt behandelt: eine View hat keine eigenen
+ * Daten, aber eine Definition, die nach den Tabellen entstehen muss. Ein Dump
+ * ohne die vier Pruef-Views laesst sich zwar importieren, ergibt aber eine
+ * funktionsunfaehige Anwendung - der Abschluss-Validator liest
+ * v_exponat_unvollstaendig.
  */
 function museum_backup_generate_sql(PDO $pdo): string
 {
@@ -18,38 +70,51 @@ function museum_backup_generate_sql(PDO $pdo): string
     $output .= "SET FOREIGN_KEY_CHECKS=0;\n";
     $output .= "SET NAMES utf8mb4;\n\n";
 
-    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($tables as $table) {
-        $table = (string) $table;
-        if ($table === '') {
+    $tables = [];
+    $views = [];
+    foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as $row) {
+        $name = (string) ($row[0] ?? '');
+        if ($name === '') {
             continue;
         }
+        if (strtoupper((string) ($row[1] ?? '')) === 'VIEW') {
+            $views[] = $name;
+        } else {
+            $tables[] = $name;
+        }
+    }
 
-        // CREATE TABLE Statement
-        $stmt = $pdo->query('SHOW CREATE TABLE `' . str_replace('`', '``', $table) . '`');
+    // Views zuerst entfernen: sie haengen an den Tabellen, die gleich neu
+    // entstehen.
+    foreach ($views as $view) {
+        $output .= "DROP VIEW IF EXISTS `" . $view . "`;\n";
+    }
+    if ($views !== []) {
+        $output .= "\n";
+    }
+
+    foreach ($tables as $table) {
+        $quoted = '`' . str_replace('`', '``', $table) . '`';
+
+        $stmt = $pdo->query('SHOW CREATE TABLE ' . $quoted);
         $createRow = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
         $createSql = is_array($createRow) ? ($createRow['Create Table'] ?? '') : '';
-        if ($createSql !== '') {
-            $output .= "DROP TABLE IF EXISTS `" . $table . "`;\n";
-            $output .= $createSql . ";\n\n";
+        if ($createSql === '') {
+            continue;
         }
+        $output .= "DROP TABLE IF EXISTS `" . $table . "`;\n";
+        $output .= $createSql . ";\n\n";
 
-        // INSERT Statements
-        $stmt = $pdo->query('SELECT * FROM `' . str_replace('`', '``', $table) . '`');
+        $stmt = $pdo->query('SELECT * FROM ' . $quoted);
         if (!$stmt) {
             continue;
         }
-
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $cols = [];
             $vals = [];
             foreach ($row as $col => $val) {
                 $cols[] = '`' . str_replace('`', '``', (string) $col) . '`';
-                if ($val === null) {
-                    $vals[] = 'NULL';
-                } else {
-                    $vals[] = $pdo->quote((string) $val);
-                }
+                $vals[] = $val === null ? 'NULL' : $pdo->quote((string) $val);
             }
 
             if ($cols === []) {
@@ -58,6 +123,25 @@ function museum_backup_generate_sql(PDO $pdo): string
             $output .= "INSERT INTO `" . $table . "` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
         }
         $output .= "\n";
+    }
+
+    $definitions = [];
+    foreach ($views as $view) {
+        $stmt = $pdo->query('SHOW CREATE VIEW `' . str_replace('`', '``', $view) . '`');
+        $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
+        $definition = is_array($row) ? (string) ($row['Create View'] ?? '') : '';
+        if ($definition !== '') {
+            // DEFINER faellt weg: beim Import existiert das Konto der
+            // Quellinstanz in der Regel nicht.
+            $definitions[$view] = (string) preg_replace(
+                '/DEFINER=`[^`]*`@`[^`]*`\s*/',
+                '',
+                $definition
+            );
+        }
+    }
+    foreach (museum_backup_sort_views($definitions) as $view) {
+        $output .= $definitions[$view] . ";\n\n";
     }
 
     $output .= "SET FOREIGN_KEY_CHECKS=1;\n";
