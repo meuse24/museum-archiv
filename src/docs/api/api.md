@@ -150,16 +150,32 @@ Die v2-Beilagen liegen unter `/api/v1/exponate/{id}/beilagen`. GET listet aktive
 
 Die Oberfläche `/exponate/{id}/beilagen` bietet Dropzone, Bildvorschau/PDF-Kennzeichnung, Metadatenpflege, Sortierung, Titelbild und Löschen. Sie ist nach dem Abschluss des v2-Wizards direkt erreichbar.
 
-Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. `/exponate/neu-v2` ist während der Migration direkt erreichbar; mit `VITE_DATA_MODEL=museum_v2` zeigt auch `/exponate/neu` auf den Wizard. Alle 18 Detailtyp-Codes besitzen eine Fachmaske. Uniformarten, Dienstgrade und Taschen-Unterarten werden abhängig von der vorangehenden Auswahl geladen; die drei tabellenlosen Typen schreiben ihre Beschreibung ausschließlich in die Grundfelder `modell` und/oder `anmerkung`.
+Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und ergänzt ihn im dreistufigen Wizard per PATCH. Dieselbe Maske trägt die Bearbeitung: `/exponate/{id}/bearbeiten` lädt ihren Ausgangszustand aus `GET /api/v1/exponate/{id}/formular`, lässt den Detailtyp unverändert und belegt eine vorhandene Bewertung bewusst nicht vor, damit Speichern die Historie nicht verdoppelt. Alle 18 Detailtyp-Codes besitzen eine Fachmaske. Uniformarten, Dienstgrade und Taschen-Unterarten werden abhängig von der vorangehenden Auswahl geladen; die drei tabellenlosen Typen schreiben ihre Beschreibung ausschließlich in die Grundfelder `modell` und/oder `anmerkung`.
 
+- `GET /api/v1/exponate/code/{code}`
+  - Beschreibung: oeffentliche Besucherroute, einzige Exponatroute ohne Anmeldung
+  - Verwendung: Besucherseite `/exponat?code=…`, im Museum per QR-Code aufgerufen
+  - Der Code kodiert die ID kurz und pruefsummengesichert; Nachbarnummern lassen sich nicht durchprobieren
+- `GET /api/v1/exponate/{id}/ansicht`
+  - Beschreibung: aufgeloeste Lesesicht (Katalogbezeichnungen statt Fremdschluessel) fuer Detailansicht und Druck
+  - Response: Grunddaten, `detailfelder`, `mehrfachfelder`, aktuelle Bewertung, aktive Beilagen
+- `GET /api/v1/exponate/{id}/formular`
+  - Beschreibung: Rohform in genau der Gestalt, die POST/PATCH entgegennehmen; Grundlage der Bearbeitungsmaske
+- `GET|POST /api/v1/exponate/{id}/werte`
+  - Beschreibung: Bewertungshistorie lesen und ergaenzen; kein PATCH und kein DELETE, weil Werte nie ueberschrieben werden
+  - Hinweis: Schaetzwerte verlangen anders als die Beilagenliste schon zum Lesen eine Anmeldung
 - `GET /api/v1/exponate/{id}/print`
-  - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Stammdaten, Detailfelder, Medien)
+  - Beschreibung: HTML-Druckansicht fuer ein einzelnes Exponat (Grunddaten, Detailfelder, Zuordnungen, Bewertung, Beilagen)
   - Response: HTML-Dokument mit Print-Button und print-optimiertem CSS
 - `GET /api/v1/exponate/print`
   - Beschreibung: HTML-Druckliste der Suchergebnisse (kompakte Tabelle)
-  - Query: wie Listen-Filter (`q`, `objekt_typ`, `kategorie_id`, `aktenzahl`, `epoche`, `zustand`, `limit`, `offset`)
-  - Sortierung: `objekt_typ ASC, id ASC`
-  - Response: HTML-Tabelle mit Spalten: ID, Titel, Typ, Kategorie, Aktenzahl, Epoche, Standort, Raum
+  - Query: wie Listen-Filter (`q`, `zuordnung_id`, `detailtyp_id`, `standort_id`, `raum_id`, `ablage_id`, `epoche_id`, `zustand_id`, `erfassungs_status`, `limit`, `offset`)
+  - Sortierung: `objektnummer ASC`
+  - Response: HTML-Tabelle mit Spalten: Objektnummer, Bezeichnung, Gruppe, Detailtyp, Standort, Zustand, Status
+- `GET /api/v1/exponate/export`
+  - Beschreibung: CSV derselben Auswahl, Semikolon-getrennt mit UTF-8-BOM
+- `GET /api/v1/berichte/versicherung|unvollstaendig|konsistenz`
+  - Beschreibung: Versicherungsreport je Standort sowie die beiden Pruef-Views; Login erforderlich, nur gegen `museum_v2`
 
 #### Admin
 

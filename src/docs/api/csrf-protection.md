@@ -20,7 +20,7 @@ Dieser CSRF (Cross-Site Request Forgery) Schutz verhindert, dass Angreifer unaut
 - ✅ `/api/v1/auth/password` (POST)
 - ✅ `/api/v1/exponate` (POST/PUT/PATCH/DELETE)
 - ✅ `/api/v1/users` (POST/PATCH/DELETE)
-- ✅ `/api/v1/kategorien` (POST)
+- ✅ `/api/v1/kataloge` (POST/PATCH/DELETE)
 - ✅ `/api/v1/aktenplan` (POST)
 
 **NICHT geschützt:**
