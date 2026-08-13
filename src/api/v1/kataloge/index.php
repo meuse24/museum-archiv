@@ -106,7 +106,9 @@ try {
     if ($result === null) {
         museum_send_error('not_found', 404);
     }
-    museum_send_json_with_etag($result, 200, 86400);
+    // Kein max-age: Katalogwerte sind jederzeit vom Museum aenderbar und
+    // muessen sofort in Erfassung, Filtern und Berichten ankommen (Kap. 17.2).
+    museum_send_json_with_etag($result);
 } catch (UnbekannterKatalogException) {
     museum_send_error('not_found', 404);
 } catch (KatalogBerechtigungException) {
@@ -117,7 +119,13 @@ try {
     if ($e->getCode() === '23000') {
         museum_send_error('catalog_conflict', 409);
     }
-    throw $e;
+    // Kein throw: Ein throw im catch-Block wird vom nachfolgenden
+    // catch (Throwable) NICHT mehr gefangen. Jeder andere Datenbankfehler
+    // (Deadlock, verlorene Verbindung) haette den Endpunkt ungefangen
+    // verlassen - statt der JSON-Fehlerhuelle antwortet dann PHP selbst und
+    // gibt bei eingeschaltetem display_errors SQL und Dateipfade preis.
+    museum_log_event('error', 'db_error', ['sqlstate' => $e->getCode(), 'message' => $e->getMessage()]);
+    museum_send_error('internal_server_error', 500, museum_debug_enabled() ? ['detail' => $e->getMessage()] : []);
 } catch (Throwable $e) {
     $payload = museum_debug_enabled() ? ['detail' => $e->getMessage()] : [];
     museum_log_event('error', 'internal_server_error', ['exception' => $e::class, 'message' => $e->getMessage()]);

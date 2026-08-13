@@ -29,7 +29,9 @@ if (count($segments) === 1 && ctype_digit($segments[0])) {
 
 try {
     $pdo = museum_pdo();
-    $cacheTtl = 3600;
+    // Der Aktenplan wird nacherfasst und ist damit ebenfalls veraenderlich:
+    // ETag-Revalidierung statt fester Haltbarkeit.
+    $cacheTtl = 0;
 
     if ($method === 'POST') {
         if ($route !== 'collection') {

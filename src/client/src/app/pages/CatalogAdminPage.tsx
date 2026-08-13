@@ -22,7 +22,7 @@ import {
   listCatalogAdmin,
   mergeCatalogItems,
   type CatalogItem,
-  updateCatalogItem,
+  updateCatalogItem, invalidateCatalogQueries,
 } from '../api/catalogs';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../hooks/useToast';
@@ -59,8 +59,10 @@ export function CatalogAdminPage() {
     enabled: isAdmin && Boolean(resource.parentResource),
   });
 
+  // Nicht nur die eigene Liste: ein umbenannter Wert muss auch in Wizard,
+  // Listenfilter und Berichten sofort neu geladen werden.
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['catalog-admin'] });
+    await invalidateCatalogQueries(queryClient);
   };
   const createMutation = useMutation({
     mutationFn: () => createCatalogItem(resourceKey, {

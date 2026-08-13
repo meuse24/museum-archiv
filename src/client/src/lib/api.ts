@@ -136,6 +136,13 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
       body,
       credentials: 'include',
       signal: combinedSignal,
+      // Der Browser darf zwischenspeichern, muss den Stand aber immer gegen
+      // den ETag pruefen. Ohne das liefert er eine noch "frische" Antwort aus
+      // seinem Cache aus, ohne den Server zu fragen - ein umbenannter
+      // Katalogwert bliebe dann bis zum Ablauf der alten Haltbarkeit
+      // unsichtbar, und weder Strg+F5 noch ein Browser-Neustart helfen
+      // dagegen, weil beide diesen Cache nicht fuer fetch() umgehen.
+      cache: 'no-cache',
     });
 
     if (timeoutId) clearTimeout(timeoutId);
