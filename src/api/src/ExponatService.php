@@ -226,6 +226,26 @@ final class ExponatService extends MuseumRepository
         });
     }
 
+    /**
+     * Liest ein Exponat in genau der Form, die anlegen() und aktualisieren()
+     * entgegennehmen - inklusive Detailzeile, Mehrfachfeldern und aktuellem
+     * Wert. Die Bearbeitungsmaske fuellt sich daraus ohne Umrechnung.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lesen(int $id): ?array
+    {
+        if ($id < 1) {
+            return null;
+        }
+        $stmt = $this->connection()->prepare('SELECT 1 FROM exponat WHERE id = :id AND deleted_at IS NULL');
+        $stmt->execute(['id' => $id]);
+        if ($stmt->fetchColumn() === false) {
+            return null;
+        }
+        return $this->finden($this->connection(), $id);
+    }
+
     /** @return array<string, mixed>|null */
     public function duplizieren(int $benutzerId, int $quellId): ?array
     {

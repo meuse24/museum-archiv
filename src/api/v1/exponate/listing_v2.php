@@ -3,7 +3,23 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/ExponatListeRepository.php';
 
-function museum_exponat_list_v2(PDO $pdo, string $route, ?int $routeExponatId): void
+/**
+ * Felder, die die oeffentliche Besucherroute ausliefern darf.
+ *
+ * Die Listenzeile enthaelt die interne Anmerkung, den Namen des Gebers, die
+ * Herkunftsakte, den Versicherungsstatus und den genauen Lagerplatz. Nichts
+ * davon geht Besucher etwas an; die Besucherseite braucht nur Name und
+ * Besonderheit. Was hier nicht steht, verlaesst den Server nicht.
+ */
+const MUSEUM_BESUCHER_FELDER = ['id', 'objektnummer', 'bezeichnung', 'titel', 'besonderheit'];
+
+/** @param array<string, mixed> $row @return array<string, mixed> */
+function museum_exponat_besucher_sicht(array $row): array
+{
+    return array_intersect_key($row, array_flip(MUSEUM_BESUCHER_FELDER));
+}
+
+function museum_exponat_list_v2(PDO $pdo, string $route, ?int $routeExponatId, bool $oeffentlich = false): void
 {
     $repository = new ExponatListeRepository($pdo);
     $id = $route === 'item' ? $routeExponatId : museum_v2_list_optional_id('id');
@@ -12,7 +28,13 @@ function museum_exponat_list_v2(PDO $pdo, string $route, ?int $routeExponatId): 
         if ($row === null) {
             museum_send_error('not_found', 404);
         }
-        museum_send_json($row);
+        museum_send_json($oeffentlich ? museum_exponat_besucher_sicht($row) : $row);
+    }
+
+    // Ohne Anmeldung gibt es nur den Einzelabruf ueber den Besuchercode -
+    // niemals die Liste. Sonst liesse sich der Bestand abgrasen.
+    if ($oeffentlich) {
+        museum_send_error('not_found', 404);
     }
 
     $filter = [];

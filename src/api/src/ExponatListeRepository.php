@@ -39,6 +39,9 @@ final class ExponatListeRepository extends MuseumRepository
             . 'e.raum_id, r.bezeichnung AS raum_bezeichnung, '
             . 'e.ablage_id, a.bezeichnung AS ablage_bezeichnung, e.ablage_fach, '
             . 'e.zustand_id, z.bezeichnung AS zustand_bezeichnung, '
+            . 'e.verfuegbarkeit_id, vf.bezeichnung AS verfuegbarkeit_bezeichnung, '
+            . 'e.herkunftsart_id, ha.bezeichnung AS herkunftsart_bezeichnung, '
+            . 'e.herkunft_name, e.herkunft_jahr, e.herkunft_akte, e.ist_versichert, '
             . 'e.erfassungs_status, e.version, e.modell, e.besonderheit, e.anmerkung, '
             . 'e.created_at, e.updated_at '
             . $from
@@ -48,6 +51,8 @@ final class ExponatListeRepository extends MuseumRepository
             . ' LEFT JOIN katalog_raum r ON r.id = e.raum_id '
             . ' LEFT JOIN katalog_ablage a ON a.id = e.ablage_id '
             . ' LEFT JOIN katalog_zustand z ON z.id = e.zustand_id '
+            . ' LEFT JOIN katalog_verfuegbarkeit vf ON vf.id = e.verfuegbarkeit_id '
+            . ' LEFT JOIN katalog_herkunftsart ha ON ha.id = e.herkunftsart_id '
             . ' WHERE ' . implode(' AND ', $where)
             . ' ORDER BY ' . $sortColumn . ' ' . $sortDirection;
         if ($sortColumn !== 'e.id') {
@@ -223,33 +228,16 @@ final class ExponatListeRepository extends MuseumRepository
         }
     }
 
-    /** @param array<string, mixed> $row @return array<string, mixed> */
+    /**
+     * Ergaenzt nur den Anzeigenamen. Ein Exponat darf im Entwurf noch keine
+     * Bezeichnung haben - dann traegt die Liste seine Objektnummer.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
     private function praesentieren(array $row): array
     {
-        $row['inventarnummer'] = $row['objektnummer'];
-        $row['titel'] = $row['bezeichnung'] ?: $row['objektnummer'];
-        $row['beschreibung'] = $row['besonderheit'];
-        $row['objekt_typ'] = $row['detailtyp_code'];
-        $row['kategorie_id'] = $row['zuordnung_id'];
-        $row['kategorie_name'] = $row['zuordnung_bezeichnung'];
-        $row['aktenzahl'] = null;
-        $row['epoche'] = null;
-        $row['herkunft'] = null;
-        $row['herkunft_jahr'] = null;
-        $row['herkunft_notiz'] = null;
-        $row['standort'] = $row['standort_bezeichnung'];
-        $row['raum'] = $row['raum_bezeichnung'];
-        $row['raum_detail'] = $row['ablage_bezeichnung'] ?? $row['ablage_fach'];
-        $row['zustand'] = $row['zustand_bezeichnung'];
-        $row['zustand_notiz'] = null;
-        $row['wert'] = null;
-        $row['wert_jahr'] = null;
-        $row['wert_schaetzer'] = null;
-        $row['wert_notiz'] = null;
-        $row['wert_versicherung'] = null;
-        $row['erstellt_am'] = $row['created_at'];
-        $row['aktualisiert_am'] = $row['updated_at'];
-        $row['detail'] = null;
+        $row['titel'] = ($row['bezeichnung'] ?? '') !== '' ? $row['bezeichnung'] : $row['objektnummer'];
         return $row;
     }
 }

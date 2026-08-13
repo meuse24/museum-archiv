@@ -85,7 +85,7 @@ export function ExponateResults({
             >
               <Typography variant="subtitle1">{it.titel}</Typography>
               <Typography variant="body2" color="text.secondary">
-                {it.objektnummer ?? `#${it.id}`} • {it.detailtyp_bezeichnung ?? it.objekt_typ} • {it.zuordnung_bezeichnung ?? it.kategorie_name ?? '-'}
+                {it.objektnummer} • {it.detailtyp_bezeichnung} • {it.zuordnung_bezeichnung}
               </Typography>
               {it.erfassungs_status && (
                 <Typography variant="caption" color="text.secondary">

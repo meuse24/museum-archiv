@@ -91,10 +91,11 @@ try {
     $presented = $repository->finden($exhibitIds[0]);
     assertD1(
         is_array($presented)
-        && $presented['inventarnummer'] === $presented['objektnummer']
         && $presented['titel'] === 'D1 Listenfilter 1'
-        && is_string($presented['detailtyp_bezeichnung']),
-        'D1 presentation is incomplete'
+        && is_string($presented['detailtyp_bezeichnung'])
+        && !array_key_exists('inventarnummer', $presented)
+        && !array_key_exists('kategorie_name', $presented),
+        'D1 presentation is incomplete or still carries the v1 aliases'
     );
 } finally {
     if ($exhibitIds !== []) {

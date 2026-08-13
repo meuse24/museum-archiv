@@ -1,17 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { Aktenplan, AuthUser, Kategorie } from './types';
+import type { Aktenplan, AuthUser } from './types';
 import { apiFetch } from '../../lib/api';
-import { createExponat, deleteExponat, getExponat, getExponatByCode, listExponate, updateExponat } from './exponate';
-import { listMedia } from './media';
-import { AktenplanListSchema, AuthUserSchema, KategorienSchema } from './schemas';
+import { getExponat, getExponatAnsicht, getExponatByCode, listExponate } from './exponate';
+import { AktenplanListSchema, AuthUserSchema } from './schemas';
 
 const queryKeys = {
   exponate: (params: string) => ['exponate', params] as const,
-  kategorien: ['kategorien'] as const,
   aktenplan: ['aktenplan'] as const,
   authMe: ['auth', 'me'] as const,
-  media: (id: number | string) => ['media', id] as const,
 };
 
 export function useExponate(params: URLSearchParams, enabled = true) {
@@ -21,14 +18,6 @@ export function useExponate(params: URLSearchParams, enabled = true) {
     queryFn: () => listExponate(qs),
     staleTime: 5 * 60 * 1000,
     enabled,
-  });
-}
-
-export function useKategorien() {
-  return useQuery({
-    queryKey: queryKeys.kategorien,
-    queryFn: () => apiFetch<Kategorie[]>('/kategorien/', { schema: KategorienSchema }),
-    staleTime: 24 * 60 * 60 * 1000,
   });
 }
 
@@ -44,6 +33,14 @@ export function useExponat(id: number | string | undefined) {
   return useQuery({
     queryKey: ['exponat', id],
     queryFn: () => getExponat(id as string),
+    enabled: Boolean(id),
+  });
+}
+
+export function useExponatAnsicht(id: number | string | undefined) {
+  return useQuery({
+    queryKey: ['exponat', 'ansicht', id],
+    queryFn: () => getExponatAnsicht(id as string),
     enabled: Boolean(id),
   });
 }
@@ -65,38 +62,4 @@ export function useAuthMe(enabled = true) {
     enabled,
     retry: false,
   });
-}
-
-export function useMedia(exponatId: number | string | undefined) {
-  return useQuery({
-    queryKey: exponatId ? queryKeys.media(exponatId) : ['media', 'none'],
-    queryFn: () => listMedia(exponatId as string),
-    enabled: Boolean(exponatId),
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
-export const exponatMutationKeys = {
-  create: ['exponat', 'create'] as const,
-  update: (id: number | string) => ['exponat', 'update', id] as const,
-  delete: (id: number | string) => ['exponat', 'delete', id] as const,
-};
-
-export function useCreateExponat() {
-  return {
-    mutationKey: exponatMutationKeys.create,
-    mutateAsync: createExponat,
-  };
-}
-
-export function useUpdateExponat() {
-  return {
-    mutateAsync: (id: number | string, payload: Parameters<typeof updateExponat>[1]) => updateExponat(id, payload),
-  };
-}
-
-export function useDeleteExponat() {
-  return {
-    mutateAsync: (id: number | string) => deleteExponat(id),
-  };
 }

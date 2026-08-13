@@ -5,13 +5,9 @@ import MenuIcon from '@mui/icons-material/Menu';
 
 import { useMenu } from './hooks/useMenu';
 
-import { ExponatePage } from './pages/ExponatePage';
 import { LoginPage } from './pages/LoginPage';
 import { useAuth } from './auth/AuthContext';
-import { ExponatDetailPage } from './pages/ExponatDetailPage';
 import { RequireAuth } from './auth/RequireAuth';
-import { ExponatEditPage } from './pages/ExponatEditPage';
-import { ExponatCreatePage } from './pages/ExponatCreatePage';
 import { MenuCard } from './components/MenuCard';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
@@ -20,12 +16,14 @@ const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default:
 const CatalogAdminPage = lazy(() => import('./pages/CatalogAdminPage').then((m) => ({ default: m.CatalogAdminPage })));
 const V2ExponatWizardPage = lazy(() => import('./pages/V2ExponatWizardPage').then((m) => ({ default: m.V2ExponatWizardPage })));
 const V2ExponateListPage = lazy(() => import('./pages/V2ExponateListPage').then((m) => ({ default: m.V2ExponateListPage })));
+const V2ExponatDetailPage = lazy(() => import('./pages/V2ExponatDetailPage').then((m) => ({ default: m.V2ExponatDetailPage })));
 const V2AttachmentsPage = lazy(() => import('./pages/V2AttachmentsPage').then((m) => ({ default: m.V2AttachmentsPage })));
+const V2ValuationsPage = lazy(() => import('./pages/V2ValuationsPage').then((m) => ({ default: m.V2ValuationsPage })));
+const V2InsuranceReportPage = lazy(() => import('./pages/V2InsuranceReportPage').then((m) => ({ default: m.V2InsuranceReportPage })));
+const V2ChecksPage = lazy(() => import('./pages/V2ChecksPage').then((m) => ({ default: m.V2ChecksPage })));
 const ReferenceDataPage = lazy(() => import('./pages/ReferenceDataPage').then((m) => ({ default: m.ReferenceDataPage })));
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
 const PausengamePage = lazy(() => import('./pages/PausengamePage').then((m) => ({ default: m.PausengamePage })));
-const ExponatPrintPage = lazy(() => import('./pages/ExponatPrintPage').then((m) => ({ default: m.ExponatPrintPage })));
-const ExponatePrintPage = lazy(() => import('./pages/ExponatePrintPage').then((m) => ({ default: m.ExponatePrintPage })));
 const ExponatVisitorPage = lazy(() => import('./pages/ExponatVisitorPage').then((m) => ({ default: m.ExponatVisitorPage })));
 
 const PageFallback = () => (
@@ -114,6 +112,12 @@ const Header = () => {
               <MenuItem key="exhibits" component={Link} to="/exponate" onClick={menu.handleClose} selected={location.pathname.startsWith('/exponate')}>
                 Exponate
               </MenuItem>,
+              <MenuItem key="insurance" component={Link} to="/berichte/versicherung" onClick={menu.handleClose} selected={location.pathname === '/berichte/versicherung'}>
+                Versicherungsreport
+              </MenuItem>,
+              <MenuItem key="checks" component={Link} to="/berichte/pruefungen" onClick={menu.handleClose} selected={location.pathname === '/berichte/pruefungen'}>
+                {'Prüflisten'}
+              </MenuItem>,
               ...(user.role === 'admin' ? [
                   <MenuItem key="catalogs" component={Link} to="/kataloge" onClick={menu.handleClose} selected={location.pathname === '/kataloge'}>
                     Kataloge
@@ -200,26 +204,6 @@ export function AppRoutes() {
           </LazyPage>
         }
       />
-      <Route
-        path="/exponate/print"
-        element={
-          <RequireAuth>
-            <LazyPage>
-              <ExponatePrintPage />
-            </LazyPage>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/exponate/:id/print"
-        element={
-          <RequireAuth>
-            <LazyPage>
-              <ExponatPrintPage />
-            </LazyPage>
-          </RequireAuth>
-        }
-      />
       <Route element={<Layout />}>
         <Route path="/login" element={<LoginPage />} />
         <Route
@@ -250,22 +234,19 @@ export function AppRoutes() {
       >
         <Route path="/" element={<Home />} />
         <Route path="/exponate" element={<Exponate />}>
-          <Route index element={import.meta.env.VITE_DATA_MODEL === 'museum' ? <ExponatePage /> : <LazyPage><V2ExponateListPage /></LazyPage>} />
-          <Route
-            path="neu"
-            element={import.meta.env.VITE_DATA_MODEL === 'museum' ? <ExponatCreatePage /> : <LazyPage><V2ExponatWizardPage /></LazyPage>}
-          />
-          <Route path="neu-v2" element={<LazyPage><V2ExponatWizardPage /></LazyPage>} />
+          <Route index element={<LazyPage><V2ExponateListPage /></LazyPage>} />
+          <Route path="neu" element={<LazyPage><V2ExponatWizardPage /></LazyPage>} />
           <Route path=":id/beilagen" element={<LazyPage><V2AttachmentsPage /></LazyPage>} />
+          <Route path=":id/werte" element={<LazyPage><V2ValuationsPage /></LazyPage>} />
+          <Route path=":id/bearbeiten" element={<LazyPage><V2ExponatWizardPage /></LazyPage>} />
           <Route
             path=":id"
             element={
               <RouteErrorBoundary fallbackPath="/exponate">
-                <ExponatDetailPage />
+                <LazyPage><V2ExponatDetailPage /></LazyPage>
               </RouteErrorBoundary>
             }
           />
-          <Route path=":id/bearbeiten" element={<ExponatEditPage />} />
         </Route>
         <Route
           path="/referenzdaten"
@@ -273,6 +254,26 @@ export function AppRoutes() {
             <LazyPage>
               <ReferenceDataPage />
             </LazyPage>
+          }
+        />
+        <Route
+          path="/berichte/versicherung"
+          element={
+            <RouteErrorBoundary fallbackPath="/">
+              <LazyPage>
+                <V2InsuranceReportPage />
+              </LazyPage>
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/berichte/pruefungen"
+          element={
+            <RouteErrorBoundary fallbackPath="/">
+              <LazyPage>
+                <V2ChecksPage />
+              </LazyPage>
+            </RouteErrorBoundary>
           }
         />
         <Route

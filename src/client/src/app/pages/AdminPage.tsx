@@ -10,7 +10,7 @@ import { createUser, deleteUser, listUsers, updateUser } from '../api/users';
 import type { User } from '../api/types';
 import { buildApiUrl } from '../../lib/api';
 import { ApiError } from '../../lib/api';
-import { mapValidationMessage } from './exponatForm';
+import { mapValidationMessage } from '../api/validationMessages';
 import { useToast } from '../hooks/useToast';
 import { AdminHeader } from './admin/AdminHeader';
 import { UserList } from './admin/UserList';

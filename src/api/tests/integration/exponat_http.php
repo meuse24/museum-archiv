@@ -175,7 +175,7 @@ try {
     assertExponatHttp(
         $listedItem['status'] === 200
         && $listedItem['body']['objektnummer'] === $created['body']['objektnummer']
-        && $listedItem['body']['inventarnummer'] === $created['body']['objektnummer'],
+        && $listedItem['body']['titel'] === $created['body']['bezeichnung'],
         'HTTP v2 list item presentation failed'
     );
     $invalidHierarchy = exponatHttpRequest($baseUrl . '/exponate/index.php?raum_id=1', $cookieJar);
