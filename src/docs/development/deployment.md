@@ -1,77 +1,204 @@
-# Upload-Anleitung zum Provider
+# Deployment auf World4You
 
-Diese Anleitung beschreibt den aktuellen Build- und Upload-Prozess nach der Reorganisation (Quelle in `/src`, Deployment in `/dist`).
+Stand: 13. August 2026 · Datenmodell v2
+
+Die lokale Docker-Umgebung ist **keine** Deployment-Umgebung. Für den Provider
+entsteht mit `npm run build` ein eigenständiges Paket in `dist/`, das per FTP
+hochgeladen wird. Diese Anleitung beschreibt den vollständigen Weg
+einschließlich Datenbank und erstem Admin-Konto.
 
 ---
 
-## 1) Build erstellen (lokal)
+## Voraussetzungen beim Provider
+
+| Punkt | Anforderung |
+|---|---|
+| PHP | mindestens 8.1, empfohlen und getestet **8.2**. Im Kundenpanel einstellen. |
+| PHP-Erweiterungen | `pdo_mysql`, `fileinfo`, `zip` (für das Vollbackup), `curl` |
+| Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
+| Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
+| Zugriff | FTP sowie phpMyAdmin (oder ein anderer SQL-Zugang) |
+
+Der Datenbankname wird vom Provider vorgegeben (etwa `sql123456`). Das ist kein
+Problem: Die SQL-Skripte legen keinen Namen mehr fest, sondern nehmen den beim
+Aufruf gewählten.
+
+---
+
+## 1 · Zugangsdaten hinterlegen (einmalig, lokal)
+
+`src/config/db.remote.php` mit den Werten aus der Providerverwaltung anlegen.
+Vorlage ist `db.remote.example.php`:
+
+```php
+<?php
+declare(strict_types=1);
+
+return [
+    'host' => 'sql.world4you.com',
+    'port' => '3306',
+    'name' => 'sql123456',
+    'user' => 'sql123456',
+    'pass' => '…',
+];
+```
+
+Diese Datei ist von Git ausgeschlossen und gehört ausschließlich auf den
+eigenen Rechner und den Webspace. Ebenso `src/config/webdav.remote.php`, falls
+die Medienablage später über WebDAV laufen soll.
+
+`src/config/debug.php` für den Produktivbetrieb auf `false` setzen — sonst
+liefern Fehlermeldungen interne Details nach außen.
+
+---
+
+## 2 · Datenbank einrichten (einmalig)
+
+In phpMyAdmin die Zieldatenbank auswählen und **in dieser Reihenfolge**
+importieren:
+
+1. `src/database/v2/01_ddl.sql` — 50 Tabellen und 4 Views (58 KB)
+2. `src/database/v2/02_seed.sql` — alle Auswahllisten aus dem Excel-Sheet (20 KB)
+3. `src/database/v2/03_verify.sql` — optional, prüft das Ergebnis (4 KB)
+
+Das Verifikationsskript gibt eine Zeile mit `status = OK` aus und bricht
+andernfalls mit einer Fehlermeldung ab. Erwartet werden 50 Tabellen, 4 Views,
+180 Katalogwerte und 16 Dienstgrad-Zuordnungen.
+
+> **Achtung bei einer Wiederholung.** `01_ddl.sql` beginnt mit `DROP TABLE`.
+> Enthält die Datenbank bereits Exponate, gibt das Skript deren Anzahl als
+> Warnung aus und löscht sie anschließend trotzdem. Ab dem ersten echten
+> Datensatz gilt Data_Migration.md, Kap. 16.5: nur noch Vorwärtsmigrationen.
+
+`04_beilagen.sql` wird nicht gebraucht — es rüstet eine Spalte nach, die im
+DDL bereits enthalten ist.
+
+---
+
+## 3 · Paket bauen (lokal)
+
+```powershell
+docker compose exec -T frontend npm run build
+```
+
+Ohne Docker: `cd src/client && npm run build`.
+
+Das Ergebnis liegt in `dist/`:
+
+```
+dist/
+├── index.html          Anwendung
+├── assets/             JavaScript und CSS
+├── api/                REST-API (PHP)
+├── lib/                gemeinsame PHP-Bibliothek
+├── config/             Zugangsdaten und Profil
+├── uploads/            Beilagen, mit Zugriffssperre
+├── dino/ favicon.png logo.png
+└── .htaccess           SPA-Weiterleitung
+```
+
+Der Build setzt zwei Dinge automatisch, die früher von Hand nötig waren:
+
+- `config/db.profile.php` enthält im Paket **immer** `'remote'`. Die
+  Entwicklungsfassung unter `src/config/` bleibt auf `'local'`.
+- `uploads/.htaccess` sperrt den direkten Zugriff auf die Dateien. Ausgeliefert
+  werden Beilagen ausschließlich über die API, die Rechte prüft und den
+  Downloadnamen aus der Objektnummer bildet.
+
+**Der Basispfad ist fest auf `/archiv/` eingestellt.** Soll die Anwendung in
+einem anders benannten Verzeichnis liegen, vor dem Build `VITE_BASE` setzen:
+
+```powershell
+$env:VITE_BASE = '/museum/'; docker compose exec -T frontend npm run build
+```
+
+---
+
+## 4 · Hochladen (FTP)
+
+Den **Inhalt** von `dist/` nach `/archiv/` auf dem Webspace übertragen.
+
+- Übertragungsmodus **binär** (FileZilla: Übertragung → Übertragungstyp → Binär).
+  Im ASCII-Modus werden Bilder und PDF beschädigt.
+- Versteckte Dateien einblenden, sonst fehlen `.htaccess` und
+  `uploads/.htaccess` (FileZilla: Server → Erzwinge Anzeigen versteckter Dateien).
+- `uploads/` muss für den Webserver **schreibbar** sein: Rechte `755`,
+  bei manchen Paketen `775`.
+
+> **Bei jedem späteren Upload `config/` auslassen.** Dort liegen die
+> Zugangsdaten und das Profil. Ein versehentliches Überschreiben mit einer
+> unausgefüllten Fassung legt die Anwendung still. Ebenso `uploads/` nicht
+> überschreiben — dort liegen die hochgeladenen Beilagen.
+
+---
+
+## 5 · Erstes Admin-Konto anlegen
+
+Das Bootstrap-Skript verlangt eine Kommandozeile. Hat das Paket beim Provider
+keinen SSH-Zugang, erzeugt man die Anweisung lokal und fügt sie in phpMyAdmin
+ein — das Passwort verlässt dabei nie den eigenen Rechner, übertragen wird nur
+der Hash.
+
+```powershell
+$env:MUSEUM_ADMIN_PASSWORD = '<gewaehltes Passwort>'
+docker compose exec -T -e MUSEUM_ADMIN_PASSWORD backend `
+  php /var/www/html/src/api/bin/create-admin.php --sql
+$env:MUSEUM_ADMIN_PASSWORD = ''
+```
+
+Ausgegeben wird ein `INSERT INTO benutzer …`, das in phpMyAdmin gegen die
+Zieldatenbank ausgeführt wird. Passwortregeln: mindestens 8 Zeichen mit
+Buchstaben und Ziffern. Optional lassen sich `MUSEUM_ADMIN_USERNAME` und
+`MUSEUM_ADMIN_DISPLAY_NAME` setzen.
+
+Mit SSH-Zugang geht es direkt:
 
 ```bash
-cd /var/www/museum-archiv/src/client
-npm run build
+MUSEUM_ADMIN_PASSWORD='…' php api/bin/create-admin.php
 ```
 
-**Ergebnis:** `/var/www/museum-archiv/dist` ist das getrennte Provider-Paket (Frontend + API + Lib + Config). Vor einem Upload muss der ignorierte Build-Ordner lokal geprueft werden.
+Das Skript prüft, ob die Datenbank das v2-Schema trägt, und verweigert sonst
+den Dienst.
 
 ---
 
-## 2) Upload (FTP)
+## 6 · Abnahme
 
-**Ziel:** Den kompletten Inhalt von `/dist` nach `/archiv/` auf dem Webspace hochladen.
+| Prüfung | Erwartung |
+|---|---|
+| `https://<domain>/archiv/` | Anmeldemaske erscheint |
+| Anmeldung mit dem Admin-Konto | gelingt |
+| `https://<domain>/archiv/api/v1/kataloge/index.php?_path=zuordnungen` | JSON mit 8 Gruppen |
+| Menü → Kataloge | 24 pflegbare Listen |
+| Ein Exponat anlegen | erhält `EXP-JJJJ-0001` |
+| Eine Beilage hochladen | erscheint und lässt sich herunterladen |
+| Beilagen-URL direkt aufrufen | **403 Forbidden** — die Sperre greift |
+| Druckblatt und CSV-Export | öffnen sich |
 
-**Zielstruktur (Server):**
-```
-public_html/archiv/    (= dist/)
-├── index.html
-├── assets/
-├── api/
-├── lib/
-├── config/
-└── uploads/ (nur local genutzt)
-```
-
-**FTP-Zugangsdaten:** Ausschliesslich im Passwortmanager bzw. in der Provider-Verwaltung; niemals im Repository.
-
----
-
-## 3) Konfiguration auf dem Webspace
-
-**DB-Profil:**
-- `config/db.profile.php` auf `remote` setzen (via Script oder manuell).
-
-**DB-Credentials:**
-- `config/db.remote.php` enthaelt die Provider-Zugangsdaten.
-
-**WebDAV-Credentials:**
-- `config/webdav.remote.php` wird nur lokal aus der bereinigten Vorlage erstellt und darf nicht eingecheckt werden.
-
-**Debug-Flag:**
-- `config/debug.php` steuert API-Debug-Ausgaben (prod: `false`).
+Schlägt der Katalogaufruf fehl, liegt es fast immer an einem der drei Punkte:
+`config/db.remote.php` unvollständig, `config/db.profile.php` nicht auf
+`remote`, oder die Datenbank ist leer.
 
 ---
 
-## 4) Funktionstest (nach Upload)
+## 7 · Laufender Betrieb
 
-1. **App-Start:**  
-   `https://meuse24.info/archiv`
+**Sicherung.** Ohne SSH über die Anwendung: Menü → Admin → SQL-Export
+beziehungsweise Vollbackup. Mit SSH lässt sich der Nachtlauf einrichten, der
+Konsistenzreport, geprüften Dump und Aufräumjob in einem Durchgang erledigt:
 
-2. **API-Check:**  
-   `https://meuse24.info/archiv/api/v1/exponate/200`  
-   → Sollte genau **1 Datensatz** liefern.
-
-3. **Login:**  
-   Test-Login mit Admin-Benutzer (siehe ENVIRONMENT.md).
-
-**Backup-Hinweis (remote):**
-- `GET /api/v1/admin/full-backup` liefert DB-only; Cloud-Backup der Medien erfolgt manuell.
-**WebDAV Health-Check (admin):**
-- `GET /api/v1/admin/webdav-health` liefert Status + Antwortzeit.
-
-**Optionaler Kurztest (Script):**
 ```bash
-./src/scripts/health-check.sh https://meuse24.info/archiv
+php api/bin/nachtlauf.php --ziel=/pfad/ausserhalb/des/webverzeichnisses --apply
 ```
 
----
+Das Zielverzeichnis sollte **nicht** im Webverzeichnis liegen — ein Dump
+enthält alle Daten im Klartext.
 
-Stand: 2025-12-26
+**Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/`, `api/` und
+`lib/` hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das
+Datenbankschema, gehört ab dem ersten echten Datensatz eine Vorwärtsmigration
+dazu — kein erneuter Lauf von `01_ddl.sql`.
+
+**Zugangsdaten.** Alle früher einmal eingecheckten FTP-, Datenbank- und
+WebDAV-Zugangsdaten gelten als kompromittiert und müssen beim Provider
+gewechselt werden.

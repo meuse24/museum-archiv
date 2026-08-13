@@ -6,11 +6,16 @@
 -- Reihenfolge: 01_ddl.sql, danach 02_seed.sql
 -- Das Skript ist idempotent aufgebaut (DROP ... IF EXISTS am Anfang).
 --
--- ACHTUNG: Zieldatenbank ist bewusst museum_v2 und NICHT die bestehende
--- Datenbank museum. Das Skript loescht am Anfang alle eigenen Tabellen;
--- ein Lauf gegen museum wuerde das Prototyp-Schema samt Daten vernichten.
--- Umbenennen erst, wenn der Altbestand gesichert und der Umstieg
--- entschieden ist.
+-- ZIELDATENBANK: Das Skript waehlt KEINE Datenbank aus. Sie wird beim
+-- Aufruf bestimmt - so laesst sich dasselbe Skript lokal gegen museum_v2
+-- und beim Provider gegen eine anders benannte Datenbank fahren.
+--   mariadb -u<user> -p --database=<zieldatenbank> < 01_ddl.sql
+-- Unter Docker uebernimmt das der Entrypoint ueber MARIADB_DATABASE.
+--
+-- ACHTUNG: Das Skript loescht am Anfang alle eigenen Tabellen. Ein Lauf
+-- gegen die falsche Datenbank vernichtet deren Inhalt. Die Zieldatenbank
+-- muss existieren und utf8mb4 / utf8mb4_unicode_ci verwenden:
+--   CREATE DATABASE <name> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 --
 -- ---------------------------------------------------------------------
 -- GRUNDREGEL DIESES SCHEMAS: KEIN "SONSTIGES", KEIN FREITEXT-VENTIL
@@ -32,10 +37,51 @@
 SET NAMES utf8mb4;
 SET sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE';
 
-CREATE DATABASE IF NOT EXISTS museum_v2
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-USE museum_v2;
+-- ---------------------------------------------------------------------
+-- Warnung vor Datenverlust
+-- ---------------------------------------------------------------------
+-- Das Skript loescht gleich alle eigenen Tabellen. Enthaelt die Ziel-
+-- datenbank bereits Exponate, verschwinden sie mit. Bewusst nur eine
+-- Warnung und kein Abbruch: in der Testphase sind Datensaetze Wegwerf-
+-- ware, und ein Skript, das man erst ueberreden muss, hilft niemandem.
+-- Ab dem ersten echten Datensatz gilt Data_Migration.md, Kap. 16.5:
+-- nur noch Vorwaertsmigrationen unter src/database/v2/migrations/.
+DELIMITER //
+CREATE PROCEDURE ddl_bestandswarnung()
+BEGIN
+  DECLARE tabelle_vorhanden INT DEFAULT 0;
+
+  SELECT COUNT(*) INTO tabelle_vorhanden
+    FROM information_schema.tables
+   WHERE table_schema = DATABASE() AND table_name = 'exponat';
+
+  IF tabelle_vorhanden > 0 THEN
+    SET @vorhandene_exponate = 0;
+    SET @zaehlbefehl = 'SELECT COUNT(*) INTO @vorhandene_exponate FROM exponat';
+    PREPARE zaehler FROM @zaehlbefehl;
+    EXECUTE zaehler;
+    DEALLOCATE PREPARE zaehler;
+
+    IF @vorhandene_exponate > 0 THEN
+      SELECT CONCAT('*** ACHTUNG *** Die Datenbank ', DATABASE(), ' enthaelt ',
+                    @vorhandene_exponate, ' Exponate. Dieses Skript loescht sie',
+                    ' samt Beilagen-Eintraegen, Bewertungen und Aenderungshistorie.')
+             AS warnung;
+      SELECT CONCAT('Dateien unter uploads/beilagen bleiben liegen und werden zu',
+                    ' verwaisten Dateien. Aufraeumen mit: php api/bin/beilagen-pruefen.php --apply')
+             AS hinweis;
+      SELECT CONCAT('Sicherung vorher: php api/bin/nachtlauf.php --ziel=<pfad>')
+             AS empfehlung;
+      -- SQLSTATE-Klasse 01 ist eine Warnung, kein Fehler: das Skript laeuft weiter.
+      SIGNAL SQLSTATE '01000'
+        SET MESSAGE_TEXT = 'DDL loescht vorhandene Erfassungsdaten';
+    END IF;
+  END IF;
+END//
+DELIMITER ;
+
+CALL ddl_bestandswarnung();
+DROP PROCEDURE ddl_bestandswarnung;
 
 -- ---------------------------------------------------------------------
 -- Aufraeumen (Reihenfolge: abhaengige zuerst)

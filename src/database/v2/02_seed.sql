@@ -1,7 +1,8 @@
 -- =====================================================================
 -- Exponatverwaltung Polizeimuseum Vorarlberg
 -- Seed aller Katalogtabellen mit den Werten aus dem Excel-Sheet
--- Voraussetzung: 01_ddl.sql wurde ausgefuehrt.
+-- Voraussetzung: 01_ddl.sql wurde gegen dieselbe Datenbank ausgefuehrt.
+-- Die Datenbank wird beim Aufruf bestimmt, nicht im Skript festgelegt.
 --
 -- KEINE "Sonstiges"-Ventile. Das Sheet vermerkt sie an vielen Stellen,
 -- weil der Auftraggeber beim Notieren nicht wusste, dass die Listen in
@@ -17,7 +18,6 @@
 -- =====================================================================
 
 SET NAMES utf8mb4;
-USE museum_v2;
 
 -- ---------------------------------------------------------------------
 -- Nummernkreis
@@ -29,7 +29,7 @@ INSERT INTO nummernkreis (kreis, praefix, letzter_wert, stellen) VALUES
 -- Zuordnung (Sheet A21-B28) - oberste Gliederungsebene
 -- ---------------------------------------------------------------------
 INSERT INTO katalog_zuordnung (code, bezeichnung, sortierung) VALUES
-  ('ehre_abzeichen', 'Ehre/Abzeichen', 10),
+  ('ehre_abzeichen', 'Ehren/Abzeichen', 10),
   ('uniformierung',  'Uniformierung',  20),
   ('ausruestung',    'Ausrüstung',     30),
   ('bewaffnung',     'Bewaffnung',     40),
@@ -45,7 +45,7 @@ INSERT INTO katalog_zuordnung (code, bezeichnung, sortierung) VALUES
 INSERT INTO katalog_detailtyp (zuordnung_id, code, bezeichnung, detail_tabelle, sortierung)
 SELECT z.id, v.code, v.bezeichnung, v.detail_tabelle, v.sortierung
 FROM (
-  SELECT 'ehre_abzeichen' AS zcode, 'dt_abzeichen' AS code, 'Ehre/Abzeichen' AS bezeichnung, 'exponat_abzeichen' AS detail_tabelle, 10 AS sortierung UNION ALL
+  SELECT 'ehre_abzeichen' AS zcode, 'dt_abzeichen' AS code, 'Ehren/Abzeichen' AS bezeichnung, 'exponat_abzeichen' AS detail_tabelle, 10 AS sortierung UNION ALL
   SELECT 'uniformierung', 'dt_uniform',            'Uniform',                 'exponat_uniform',            10 UNION ALL
   SELECT 'uniformierung', 'dt_kopfbedeckung',      'Kopfbedeckung',           'exponat_uniform',            20 UNION ALL
   SELECT 'uniformierung', 'dt_dienstgradabzeichen','Dienstgradabzeichen',     'exponat_dienstgradabzeichen',30 UNION ALL
@@ -218,7 +218,7 @@ JOIN katalog_dienstgrad d        ON d.code = v.dcode
 JOIN katalog_verwendungsgruppe g ON g.code = v.gcode;
 
 -- ---------------------------------------------------------------------
--- Ehre/Abzeichen (Sheet C53-C56, E54)
+-- Ehren/Abzeichen (Sheet C53-C56, E54)
 -- ---------------------------------------------------------------------
 INSERT INTO katalog_abzeichenart (code, bezeichnung, sortierung) VALUES
   ('ab_orden',             'Orden/Ehrenzeichen', 10),

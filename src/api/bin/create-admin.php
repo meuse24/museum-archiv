@@ -5,9 +5,13 @@ require_once __DIR__ . '/../src/pdo.php';
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/validation.php';
 
+// Wartungsskript: ausschliesslich ueber die Kommandozeile. Im Deployment
+// liegt api/bin/ unterhalb des Webverzeichnisses - ohne diese Sperre liesse
+// sich das Skript per URL ausloesen. STDERR gibt es im Webkontext nicht,
+// deshalb hier dieselbe stille 404 wie in den anderen Wartungsskripten.
 if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "Dieser Befehl darf nur ueber die Kommandozeile laufen.\n");
-    exit(1);
+    http_response_code(404);
+    exit;
 }
 
 $username = trim((string) (getenv('MUSEUM_ADMIN_USERNAME') ?: 'admin'));
@@ -27,14 +31,40 @@ if (museum_password_validation_error($password, true) !== null) {
     exit(1);
 }
 
-$config = museum_database_config();
-if ($config['name'] !== 'museum_v2') {
-    fwrite(STDERR, 'Admin-Bootstrap verweigert Datenbank ' . $config['name'] . "; erwartet museum_v2.\n");
-    exit(1);
+$hash = museum_auth_hash_password($password);
+
+// --sql gibt nur die Anweisung aus, ohne Datenbankverbindung. Fuer Webspace
+// ohne SSH-Zugang: lokal ausfuehren und die Ausgabe in phpMyAdmin einfuegen.
+// Das Passwort verlaesst dabei nie den eigenen Rechner - uebertragen wird
+// ausschliesslich der Hash.
+if (in_array('--sql', $argv, true)) {
+    fwrite(STDOUT, sprintf(
+        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle, aktiv, deleted_at)\n"
+        . "VALUES ('%s', '%s', '%s', 'admin', 1, NULL)\n"
+        . "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash),\n"
+        . "  anzeigename = VALUES(anzeigename), rolle = 'admin', aktiv = 1, deleted_at = NULL;\n",
+        addslashes($username),
+        addslashes($hash),
+        addslashes($displayName)
+    ));
+    exit(0);
 }
 
+$config = museum_database_config();
 $pdo = museum_create_pdo($config);
-$hash = museum_auth_hash_password($password);
+
+// Frueher wurde auf den Datenbanknamen museum_v2 geprueft. Das war beim
+// Provider unbrauchbar, wo die Datenbank anders heisst. Geprueft wird jetzt
+// das Schema selbst: nur eine v2-Datenbank hat benutzer UND katalog_detailtyp.
+$vorhandeneTabellen = (int) $pdo->query(
+    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+    . "AND table_name IN ('benutzer', 'katalog_detailtyp')"
+)->fetchColumn();
+if ($vorhandeneTabellen !== 2) {
+    fwrite(STDERR, 'Admin-Bootstrap verweigert die Datenbank ' . $config['name']
+        . ": dort fehlt das v2-Schema (erwartet werden die Tabellen benutzer und katalog_detailtyp).\n");
+    exit(1);
+}
 $stmt = $pdo->prepare(
     'INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle, aktiv, deleted_at) '
     . "VALUES (:username, :password_hash, :display_name, 'admin', 1, NULL) "

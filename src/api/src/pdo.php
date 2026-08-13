@@ -7,10 +7,13 @@ declare(strict_types=1);
 function museum_database_config(): array
 {
     $root = dirname(__DIR__, 2);
+    // Kein Standard-Datenbankname: Der Name kommt aus config/db.*.php oder aus
+    // MUSEUM_DB_NAME. Ein Vorgabewert wuerde bei fehlender Konfiguration eine
+    // beliebige Datenbank ansprechen statt den Fehler zu zeigen.
     $config = [
         'host' => '127.0.0.1',
         'port' => '3306',
-        'name' => 'museum',
+        'name' => '',
         'user' => 'root',
         'pass' => '',
     ];
@@ -61,6 +64,12 @@ function museum_create_pdo(array $config): PDO
         if (!array_key_exists($key, $config)) {
             throw new InvalidArgumentException('Missing database configuration key: ' . $key);
         }
+    }
+    if (trim((string) $config['name']) === '') {
+        throw new InvalidArgumentException(
+            'Kein Datenbankname konfiguriert. Erwartet wird er in config/db.remote.php '
+            . '(Profil "remote" in config/db.profile.php) oder in der Umgebungsvariablen MUSEUM_DB_NAME.'
+        );
     }
 
     $dsn = sprintf(
