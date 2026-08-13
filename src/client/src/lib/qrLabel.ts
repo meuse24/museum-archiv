@@ -3,7 +3,12 @@ import QRCode from 'qrcode';
 type QrLabelOptions = {
   url: string;
   title?: string | null;
-  id?: number | string | null;
+  /**
+   * Zeile unter dem QR-Code. Gehoert die Objektnummer hinein, nicht die
+   * interne Datenbank-ID: Das Etikett klebt am Objekt und muss dieselbe
+   * Nummer tragen wie dieses.
+   */
+  reference?: number | string | null;
   maxTitleChars?: number;
 };
 
@@ -20,7 +25,7 @@ function isIosDevice(): boolean {
 export async function createQrLabelCanvas({
   url,
   title,
-  id,
+  reference,
   maxTitleChars = 25,
 }: QrLabelOptions): Promise<HTMLCanvasElement> {
   const qrCanvas = document.createElement('canvas');
@@ -35,7 +40,8 @@ export async function createQrLabelCanvas({
   const titleLine = cleanTitle ? (cleanTitle.length > maxTitleChars ? `${cleanTitle.slice(0, maxTitleChars)}...` : cleanTitle) : '';
   const fontSize = 12;
   const headerHeight = titleLine ? fontSize + 6 : 0;
-  const footerHeight = id ? fontSize + 6 : 0;
+  const footerLine = reference === null || reference === undefined ? '' : String(reference).trim();
+  const footerHeight = footerLine ? fontSize + 6 : 0;
   const padding = 18;
   const qrSize = qrCanvas.width;
 
@@ -63,12 +69,12 @@ export async function createQrLabelCanvas({
   ctx.drawImage(qrCanvas, padding, y, qrSize, qrSize);
   y += qrSize + 4;
 
-  if (id) {
+  if (footerLine) {
     ctx.fillStyle = '#000000';
     ctx.font = `${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`ID: ${id}`, canvas.width / 2, y);
+    ctx.fillText(footerLine, canvas.width / 2, y);
   }
 
   return canvas;

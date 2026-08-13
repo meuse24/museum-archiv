@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WizardCatalogItem } from '../api/wizard';
 import { V2DetailFields } from './V2DetailFields';
-import { DETAIL_TYPE_CODES, initialV2DetailState } from './v2DetailForm';
+import { DETAIL_TYPE_CODES, initialV2DetailState, MEHRFACHAUSWAHL_HINWEIS } from './v2DetailForm';
 
 vi.mock('../api/wizard', () => ({
   listAktenplan: vi.fn(() => Promise.resolve([{ aktenzahl: 0, titel: 'Nicht zugeordnet', bemerkung: null }])),
@@ -52,6 +52,19 @@ describe('V2DetailFields', () => {
     } else {
       expect(screen.getByLabelText(new RegExp(`^${expectedControl[code]}`))).toBeInTheDocument();
     }
+  });
+
+  it('erklärt bei jeder Mehrfachauswahl, wie sie sich schließen lässt', () => {
+    // Eine Mehrfachauswahl bleibt nach dem Anklicken offen. Ohne Hinweis ist
+    // für Ungeübte nicht erkennbar, wie sie wieder zugeht.
+    renderMask('dt_dienstgradabzeichen');
+    // Verwendungsgruppe und Dienstgrad sind mehrfach, Träger nicht.
+    expect(screen.getAllByText(MEHRFACHAUSWAHL_HINWEIS)).toHaveLength(2);
+  });
+
+  it('setzt den Hinweis nicht unter einfache Auswahlfelder', () => {
+    renderMask('dt_bewaffnung');
+    expect(screen.queryByText(MEHRFACHAUSWAHL_HINWEIS)).not.toBeInTheDocument();
   });
 
   it('zeigt Material nur für Funktionsabzeichen', async () => {

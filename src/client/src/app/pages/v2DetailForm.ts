@@ -1,5 +1,15 @@
 export type BooleanChoice = '' | 'true' | 'false';
 
+/**
+ * Hinweis unter jedem Mehrfachauswahlfeld.
+ *
+ * Eine Mehrfachauswahl bleibt nach dem Anklicken absichtlich offen, damit
+ * mehrere Einträge nacheinander gesetzt werden können. Ohne diesen Hinweis
+ * ist für Ungeübte aber nicht erkennbar, wie sie sich wieder schließen lässt.
+ * Steht hier zentral, damit er in Grunddaten und Detaildaten gleich lautet.
+ */
+export const MEHRFACHAUSWAHL_HINWEIS = 'Mehrfachauswahl – mit Esc, Tab oder Klick daneben schließen';
+
 export type V2DetailState = {
   abzeichenartId: string;
   materialId: string;
@@ -158,6 +168,70 @@ export function buildV2DetailPayload(code: string, state: V2DetailState): Record
     default:
       throw new Error(`Unbekannter Detailtyp: ${code}`);
   }
+}
+
+function idText(value: unknown): string {
+  return value === null || value === undefined || value === '' ? '' : String(value);
+}
+
+function booleanChoice(value: unknown): BooleanChoice {
+  if (value === null || value === undefined || value === '') return '';
+  if (value === true || value === 1 || value === '1') return 'true';
+  return 'false';
+}
+
+/**
+ * Gegenstueck zu buildV2DetailPayload: fuellt die Maske aus einem gespeicherten
+ * Datensatz. Ohne diese Richtung liesse sich ein Exponat nur anlegen, nie
+ * korrigieren.
+ */
+export function v2DetailStateFromRecord(
+  detail: Record<string, unknown> | null,
+  lists: {
+    verwendungsgruppeIds?: number[];
+    dienstgradIds?: number[];
+    ausruestungsartIds?: number[];
+    darstellungIds?: number[];
+  },
+): V2DetailState {
+  const field = (name: string): unknown => (detail === null ? null : detail[name] ?? null);
+  const istPaar = field('ist_paar');
+  return {
+    ...initialV2DetailState,
+    abzeichenartId: idText(field('abzeichenart_id')),
+    materialId: idText(field('material_id')),
+    hatEtui: booleanChoice(field('hat_etui')),
+    hatUrkunde: booleanChoice(field('hat_urkunde')),
+    uniformartId: idText(field('uniformart_id')),
+    traegerId: idText(field('traeger_id')),
+    // Paar ist beim Anlegen vorbelegt; beim Bearbeiten zaehlt der gespeicherte
+    // Wert, und NULL bedeutet "noch nicht entschieden" - siehe Pruefliste.
+    istPaar: istPaar === null || istPaar === undefined ? true : booleanChoice(istPaar) === 'true',
+    seite: field('seite') === 'links' ? 'links' : field('seite') === 'rechts' ? 'rechts' : '',
+    verwendungsgruppeIds: lists.verwendungsgruppeIds ?? [],
+    dienstgradIds: lists.dienstgradIds ?? [],
+    ausruestungsartIds: lists.ausruestungsartIds ?? [],
+    taschenartId: idText(field('taschenart_id')),
+    taschenUnterartAktiv: field('taschenart_id') !== null && field('taschenart_id') !== undefined,
+    waffenartId: idText(field('waffenart_id')),
+    inventarartId: idText(field('inventarart_id')),
+    werktitel: String(field('werktitel') ?? ''),
+    autor: String(field('autor') ?? ''),
+    erscheinungsjahr: idText(field('erscheinungsjahr')),
+    auflage: String(field('auflage') ?? ''),
+    ausgabeNrMonat: String(field('ausgabe_nr_monat') ?? ''),
+    istGebunden: booleanChoice(field('ist_gebunden')),
+    sachzuordnungId: idText(field('sachzuordnung_id')),
+    dienststelleId: idText(field('dienststelle_id')),
+    band: String(field('band') ?? ''),
+    enthalteneBeilagen: String(field('enthaltene_beilagen') ?? ''),
+    istOriginal: booleanChoice(field('ist_original')),
+    aktenzahl: idText(field('aktenzahl')),
+    aktennummer: String(field('aktennummer') ?? ''),
+    istFarbe: booleanChoice(field('ist_farbe')),
+    darstellungIds: lists.darstellungIds ?? [],
+    datentraegerartId: idText(field('datentraegerart_id')),
+  };
 }
 
 export function canContinueV2Detail(code: string, state: V2DetailState): boolean {

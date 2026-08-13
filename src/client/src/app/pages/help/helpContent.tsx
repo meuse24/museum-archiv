@@ -17,15 +17,18 @@ export const tocItems: HelpTocItem[] = [
   { id: 'login', label: '2. Login und Rollen' },
   { id: 'suche', label: '3. Suche und Liste' },
   { id: 'pagination', label: '4. Seiten' },
-  { id: 'exponat', label: '5. Exponat anlegen und bearbeiten' },
-  { id: 'details', label: '6. Detaildaten je Objekt-Typ' },
-  { id: 'medien', label: '7. Fotos und Dateien' },
-  { id: 'druck', label: '8. Drucken' },
-  { id: 'csv', label: '9. CSV-Export' },
-  { id: 'referenzen', label: '10. Referenzdaten' },
-  { id: 'benutzer', label: '11. Benutzerverwaltung (Admin)' },
-  { id: 'besuch', label: '12. Besucherseite (QR-Code/Vorlesen)' },
-  { id: 'legacy', label: '13. Info und Danksagung' },
+  { id: 'exponat', label: '5. Exponat erfassen' },
+  { id: 'details', label: '6. Detaildaten je Detailtyp' },
+  { id: 'bearbeiten', label: '7. Bearbeiten und Löschen' },
+  { id: 'beilagen', label: '8. Beilagen (Fotos und PDF)' },
+  { id: 'bewertungen', label: '9. Bewertungen' },
+  { id: 'druck', label: '10. Drucken' },
+  { id: 'csv', label: '11. CSV-Export' },
+  { id: 'kataloge', label: '12. Kataloge und Aktenplan' },
+  { id: 'berichte', label: '13. Versicherungsreport und Prüflisten' },
+  { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
+  { id: 'besuch', label: '15. Besucherseite (QR-Code/Vorlesen)' },
+  { id: 'legacy', label: '16. Info und Danksagung' },
 ];
 
 export const helpSections: HelpSection[] = [
@@ -35,12 +38,14 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Die Anwendung dient zur Verwaltung von Exponaten inklusive Medien und Besucherseite.
+          Die Anwendung verwaltet die Exponate des Polizeimuseums Vorarlberg: erfassen, suchen, bebildern,
+          bewerten, drucken und über einen QR-Code für Besucher zugänglich machen.
         </Typography>
         <ul>
           <li>Navigation über das Hamburger-Menü oben rechts.</li>
-          <li>Ohne Login sind im Menü nur Login, Hilfe und Break &amp; Play sichtbar.</li>
-          <li>Nach dem Login stehen alle Funktionen zur Verfügung.</li>
+          <li>Ohne Anmeldung sind nur Login, Hilfe und Break &amp; Play sichtbar.</li>
+          <li>Nach der Anmeldung: Exponate, Versicherungsreport, Prüflisten — für Admins zusätzlich Kataloge und Admin.</li>
+          <li>Die Besucherseite ist als einzige Seite auch ohne Anmeldung erreichbar.</li>
         </ul>
       </>
     ),
@@ -49,26 +54,33 @@ export const helpSections: HelpSection[] = [
     id: 'login',
     title: '2. Login und Rollen',
     body: (
-      <>
-        <ul>
-          <li>Der Login erfolgt über den Login-Bildschirm.</li>
-          <li>Rollen: Benutzer und Admin.</li>
-          <li>Admins sehen zusätzlich die Benutzerverwaltung.</li>
-        </ul>
-      </>
+      <ul>
+        <li>Zwei Rollen: <strong>Erfasser</strong> und <strong>Admin</strong>.</li>
+        <li>Erfasser dürfen alles anlegen, ändern und bebildern.</li>
+        <li>Nur Admins dürfen Exponate löschen, Kataloge pflegen und Benutzer verwalten.</li>
+        <li>Passwort ändern über das Menü. Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern.</li>
+        <li>Wird ein Konto stillgelegt, endet auch eine offene Sitzung beim nächsten Zugriff.</li>
+      </ul>
     ),
   },
   {
     id: 'suche',
     title: '3. Suche und Liste',
     body: (
-      <ul>
-        <li>Die Suche findet Titel und Inventarnummer.</li>
-        <li>Filter: Objekt-Typ, Kategorie, Aktenzahl, Epoche, Zustand.</li>
-        <li>Ein Klick auf einen Eintrag öffnet die Detailseite.</li>
-        <li>CSV-Export nutzt die aktuellen Filter und lädt alle Treffer.</li>
-        <li>Listen-Aktionen finden Sie im Drei-Punkte-Menü.</li>
-      </ul>
+      <>
+        <ul>
+          <li>Die Volltextsuche durchsucht <strong>Bezeichnung, Modell, Besonderheit und interne Anmerkung</strong>.</li>
+          <li>Sie findet auch Wortteile: <code>Mantel</code> findet <code>Dienstmantel</code>.</li>
+          <li>Filter: Gruppe, Detailtyp, Standort → Raum → Ablage, Epoche, Zustand, Erfassungsstatus.</li>
+          <li>Die Filter bauen aufeinander auf: ein Raum lässt sich erst nach Wahl des Standorts auswählen.</li>
+          <li>Suche und Filter stehen in der Adresszeile — die Trefferliste lässt sich als Lesezeichen ablegen oder weitergeben.</li>
+          <li>Ein Klick auf einen Eintrag öffnet die Detailansicht.</li>
+          <li>Gelöschte Exponate erscheinen in keiner Liste und in keinem Bericht.</li>
+        </ul>
+        <Typography variant="body2" color="text.secondary">
+          Über der Liste: <code>Druckliste</code> und <code>CSV-Export</code> übernehmen die aktuell gesetzten Filter.
+        </Typography>
+      </>
     ),
   },
   {
@@ -76,119 +88,257 @@ export const helpSections: HelpSection[] = [
     title: '4. Seiten',
     body: (
       <ul>
-        <li>Seitengröße: 10/20/50/100.</li>
-        <li>Navigation: Zurück/Weiter unter der Liste.</li>
-        <li>Aktuelle Seite und Gesamtseiten werden angezeigt.</li>
+        <li>Seitengröße wählbar; Navigation über Zurück/Weiter unter der Liste.</li>
+        <li>Angezeigt werden aktuelle Seite, Gesamtseiten und Trefferzahl.</li>
+        <li>Sortierung nach Objektnummer, Bezeichnung, Detailtyp, Standort, Zustand, Status oder Änderungsdatum.</li>
       </ul>
     ),
   },
   {
     id: 'exponat',
-    title: '5. Exponat anlegen und bearbeiten',
+    title: '5. Exponat erfassen',
     body: (
-      <ol>
-        <li>Neues Exponat über <strong>Neu</strong> in der Liste.</li>
-        <li>Pflichtfelder: Titel und Objekt-Typ.</li>
-        <li>Objekt-Typ-Wechsel: Warnung, Detaildaten werden ersetzt.</li>
-        <li>Speichern legt an oder aktualisiert.</li>
-      </ol>
+      <>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Die Erfassung läuft in drei Schritten. Über <strong>Neues Exponat</strong> in der Liste.
+        </Typography>
+        <ol>
+          <li>
+            <strong>Zuordnung und Detailtyp.</strong> Erst die Gruppe (z. B. Papier/Daten), dann die Objektart
+            (z. B. Foto). Hat eine Gruppe nur eine Objektart, wird sie automatisch gewählt. Mit
+            <code>Entwurf anlegen und weiter</code> entsteht der Datensatz — ab hier hat er seine endgültige
+            Objektnummer.
+          </li>
+          <li>
+            <strong>Detaildaten.</strong> Nur die Felder der gewählten Objektart, siehe Abschnitt 6.
+          </li>
+          <li>
+            <strong>Grunddaten.</strong> Epoche, Standort, Herkunft, Zustand, Wert, die beiden Textfelder und
+            zuletzt die Bezeichnung.
+          </li>
+        </ol>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Objektnummer</Typography>
+        <ul>
+          <li>Wird beim Anlegen des Entwurfs vergeben (<code>EXP-2026-0001</code>) und ist sofort die echte Nummer für das Etikett am Objekt.</li>
+          <li>Eine vergebene Nummer wird nie wiederverwendet — auch nicht, wenn Sie den Datensatz löschen.</li>
+          <li>Vier Erfasser können gleichzeitig anlegen, ohne dieselbe Nummer zu erhalten.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Entwurf oder abgeschlossen</Typography>
+        <ul>
+          <li><strong>Als Entwurf speichern:</strong> jederzeit möglich, auch halb ausgefüllt. Die Erfassung lässt sich unterbrechen.</li>
+          <li><strong>Speichern &amp; abschließen:</strong> prüft auf Vollständigkeit. Fehlt etwas, nennt die Meldung die fehlenden Felder und es wird nichts gespeichert.</li>
+          <li>Für den Abschluss nötig: Bezeichnung, Standort, Zustand, Herkunft, Epoche und die Pflichtfelder der jeweiligen Objektart.</li>
+          <li><strong>Nicht</strong> nötig: Titelbild und Bewertung. Beide erscheinen nur als Hinweis in der Prüfliste.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Bezeichnung und Vorschlag</Typography>
+        <ul>
+          <li>Die Bezeichnung ist der Name des Objekts in Trefferliste, Detailansicht, Druckblatt, CSV und auf der Besucherseite.</li>
+          <li>Sie steht bewusst am Ende der Maske: Der Knopf <code>Vorschlag übernehmen</code> setzt sie aus den zuvor erfassten Fachdaten zusammen — etwa <em>Tellerkappe, Inspektor, 1945–2005</em>.</li>
+          <li>Der Vorschlag steht als Hinweis unter dem Feld, noch bevor Sie klicken. Sie können ihn immer überschreiben.</li>
+          <li>Der Vorschlag ist eine Kopie: Ändern Sie später ein Quellfeld, bleibt die Bezeichnung stehen. In der Bearbeitungsmaske frischt ein Klick sie auf.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Die beiden Textfelder</Typography>
+        <ul>
+          <li><strong>Besonderheit (Text Besucherseite):</strong> Was ist an diesem Stück bemerkenswert. Wird öffentlich angezeigt und vorgelesen.</li>
+          <li><strong>Interne Anmerkung (nicht öffentlich):</strong> Notiz zur Erfassung. Nicht auf der Besucherseite — aber im Druckblatt und im CSV-Export.</li>
+          <li>Beide Felder durchsucht die Volltextsuche.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Serienerfassung</Typography>
+        <ul>
+          <li>Nach dem Speichern: <code>Weiteres gleichartiges Exponat erfassen</code>.</li>
+          <li>Übernommen werden Detailtyp, Standort, Herkunft und Epochen — für zwölf gleiche Tellerkappen aus einem Fund.</li>
+          <li>Bezeichnung, Fachdaten und Bewertung bleiben leer, weil sie je Stück verschieden sind.</li>
+        </ul>
+      </>
     ),
   },
   {
     id: 'details',
-    title: '6. Detaildaten je Objekt-Typ',
-    body: (
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        Je nach Objekt-Typ erscheinen unterschiedliche Detailfelder (z. B. Uniform, Bewaffnung, Ausrüstung).
-      </Typography>
-    ),
-  },
-  {
-    id: 'medien',
-    title: '7. Fotos und Dateien',
+    title: '6. Detaildaten je Detailtyp',
     body: (
       <>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Es gibt 18 Objektarten. Jede zeigt nur ihre eigenen Felder — leere Felder, die niemanden betreffen,
+          gibt es nicht.
+        </Typography>
         <ul>
-          <li>Medienliste zeigt Titel, Typ, Größe und ob es das Titelbild ist.</li>
-          <li>Neues Medium über <strong>Medium hinzufügen</strong>.</li>
-          <li>Upload mit optionalen Metadaten (Titel, Beschreibung).</li>
-          <li>Titelbild kann gesetzt/entfernt werden (nur 1 pro Exponat).</li>
-          <li>Reihenfolge via Drag &amp; Drop am Griff links neben dem Vorschaubild.</li>
-          <li>Thumbnail öffnet das Medium im neuen Tab.</li>
-          <li>Aktionen pro Medium über das Drei-Punkte-Menü.</li>
-          <li>Löschen entfernt Medium und Datei.</li>
+          <li><strong>Ehren/Abzeichen:</strong> Art, Material, Etui, Urkunde.</li>
+          <li><strong>Uniform, Kopfbedeckung, Zubehör:</strong> Art (je Objektart gefiltert), Verwendungsgruppe und Dienstgrad.</li>
+          <li><strong>Dienstgradabzeichen:</strong> Träger, Paar ja/nein, bei Einzelstück die Seite, dazu die Dienstgrade.</li>
+          <li><strong>Ausrüstung:</strong> Arten (Mehrfachauswahl); die Taschenart erscheint nur, wenn eine Art mit Unterart gewählt ist.</li>
+          <li><strong>Bewaffnung, Inventar, Daten/Datenträger:</strong> jeweils die Art.</li>
+          <li><strong>Buch:</strong> Werktitel, Autor, Erscheinungsjahr, Auflage, Sachzuordnung.</li>
+          <li><strong>Zeitung/Zeitschrift:</strong> Jahr, Ausgabe/Monat, gebunden, Sachzuordnung.</li>
+          <li><strong>Chronik:</strong> Dienststelle, Band, enthaltene Beilagen, Original oder Kopie.</li>
+          <li><strong>Akten:</strong> Aktenzahl aus dem Aktenplan und/oder freie Aktennummer.</li>
+          <li><strong>Fotos, Karten/Pläne:</strong> Farbe oder Schwarzweiß; bei Fotos zusätzlich die Darstellung.</li>
+          <li><strong>Fahrzeug, Sonstiges, Sonstiges (Papier/Daten):</strong> keine eigenen Fachfelder — die Beschreibung steht in Modell und interner Anmerkung.</li>
         </ul>
         <Typography variant="body2" color="text.secondary">
-          Hinweis: Bilder werden serverseitig automatisch optimiert.
+          Auswahlfelder mit drei Zuständen (ja / nein / nicht angegeben) unterscheiden bewusst zwischen
+          „nein" und „noch nicht erfasst".
         </Typography>
       </>
     ),
   },
   {
-    id: 'druck',
-    title: '8. Drucken',
+    id: 'bearbeiten',
+    title: '7. Bearbeiten und Löschen',
+    body: (
+      <>
+        <ul>
+          <li>Über die Detailansicht: <code>Bearbeiten</code> öffnet dieselbe Maske, beginnend bei den Detaildaten.</li>
+          <li>Der Detailtyp lässt sich beim Bearbeiten nicht wechseln — daran hängen die Fachfelder.</li>
+          <li>Eine bereits erfasste Bewertung wird nicht vorbelegt. Sonst entstünde bei jedem Speichern ein neuer Eintrag in der Wertehistorie.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Wenn zwei gleichzeitig arbeiten</Typography>
+        <ul>
+          <li>Hat jemand anderes den Datensatz zwischenzeitlich geändert, wird Ihr Speichern abgelehnt statt die fremde Änderung zu überschreiben.</li>
+          <li>In dem Fall die Seite neu laden und die eigene Änderung erneut eintragen.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Löschen</Typography>
+        <ul>
+          <li>Nur Admins, über die Detailansicht, mit Rückfrage.</li>
+          <li>Das Exponat verschwindet aus allen Listen, Suchen und Berichten.</li>
+          <li>Beilagen und Bewertungen bleiben zugeordnet; die Objektnummer wird nicht frei.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'beilagen',
+    title: '8. Beilagen (Fotos und PDF)',
+    body: (
+      <>
+        <ul>
+          <li>Aufruf über <code>Beilagen</code> in der Detailansicht oder direkt nach dem Speichern im Wizard.</li>
+          <li>Dateien per Drag &amp; Drop ablegen oder auswählen. Erlaubt sind JPEG, PNG, WebP, GIF und PDF.</li>
+          <li>Je Beilage: Beschriftung, Urheber, Aufnahmedatum, Reihenfolge.</li>
+          <li><strong>Genau ein Titelbild</strong> je Exponat. Es erscheint auf der Besucherseite.</li>
+          <li>Dieselbe Datei zweimal hochzuladen wird erkannt und abgewiesen.</li>
+          <li>Beim Herunterladen trägt die Datei die aktuelle Objektnummer im Namen.</li>
+          <li>Gelöschte Beilagen sind sofort aus der Ansicht verschwunden; die Datei selbst wird erst nach 30 Tagen entfernt.</li>
+        </ul>
+        <Typography variant="body2" color="text.secondary">
+          Wird eine Objektnummer korrigiert, bleiben alle Dateien unangetastet — sie hängen an der internen
+          Kennung, nicht an der Nummer.
+        </Typography>
+      </>
+    ),
+  },
+  {
+    id: 'bewertungen',
+    title: '9. Bewertungen',
     body: (
       <ul>
-        <li>
-          <strong>Einzel-Exponat:</strong> Aktion <code>Drucken</code> im Drei-Punkte-Menü.
-        </li>
-        <li>
-          <strong>Suchergebnis:</strong> Aktion <code>Druckliste</code> im Drei-Punkte-Menü.
-        </li>
+        <li>Aufruf über <code>Bewertungen</code> in der Detailansicht.</li>
+        <li>Eine Bewertung wird <strong>nie überschrieben</strong>. Jede neue Schätzung kommt als weitere Zeile dazu — so bleibt die Wertentwicklung über die Jahre sichtbar.</li>
+        <li>Je Bewertung: Betrag in Euro, Bewertungsjahr, optional Schätzer und Anmerkung.</li>
+        <li>Genau eine Zeile ist als <em>aktuell</em> gekennzeichnet: die mit dem jüngsten Bewertungsjahr, bei Gleichstand die zuletzt erfasste.</li>
+        <li>Nur diese aktuelle Bewertung zählt im Versicherungsreport.</li>
+        <li>Eine erste Bewertung lässt sich auch schon bei der Erfassung in Schritt 3 eintragen.</li>
+      </ul>
+    ),
+  },
+  {
+    id: 'druck',
+    title: '10. Drucken',
+    body: (
+      <ul>
+        <li><strong>Einzelblatt:</strong> <code>Druckblatt</code> in der Detailansicht. Enthält alle Grunddaten, die Fachfelder der Objektart, Zuordnungen, die aktuelle Bewertung und die Beilagen.</li>
+        <li><strong>Liste:</strong> <code>Druckliste</code> über der Trefferliste, mit den aktuell gesetzten Filtern.</li>
+        <li>Die Liste ist eine Übersicht mit zehn Spalten. Zeigt sie nicht alle Treffer, steht das im Kopf.</li>
+        <li>Beide öffnen sich in einem neuen Tab mit Druckknopf und druckfertigem Layout.</li>
       </ul>
     ),
   },
   {
     id: 'csv',
-    title: '9. CSV-Export',
+    title: '11. CSV-Export',
     body: (
       <ul>
-        <li>Exportiert alle passenden Datensätze (bis zu 10.000) als CSV.</li>
-        <li>Verwendet die aktuellen Filter, exportiert aber alle Seiten.</li>
-        <li>Alle Objekt-Typ-Details sind als Spalten enthalten (Superset).</li>
-        <li>CSV-Export über das Drei-Punkte-Menü in der Liste.</li>
+        <li><code>CSV-Export</code> über der Trefferliste, mit den aktuell gesetzten Filtern.</li>
+        <li>Exportiert <strong>alle</strong> Treffer, nicht nur die angezeigte Seite — und bricht nicht bei einer Obergrenze ab.</li>
+        <li>Enthält alle Grunddaten inklusive Verfügbarkeit, Herkunft und Versicherungsstatus.</li>
+        <li>Semikolon-getrennt und für Excel vorbereitet; Umlaute erscheinen korrekt.</li>
+        <li>Fachfelder je Objektart stehen nicht im Export, sondern auf dem Einzelblatt.</li>
       </ul>
     ),
   },
   {
-    id: 'referenzen',
-    title: '10. Referenzdaten',
+    id: 'kataloge',
+    title: '12. Kataloge und Aktenplan',
     body: (
-      <ul>
-        <li>Zugriff über den Admin-Bereich: <code>Referenzdaten öffnen</code>.</li>
-        <li>Hier werden Kategorien und Aktenplan gepflegt.</li>
-        <li>Eingeloggt können neue Einträge angelegt werden.</li>
-      </ul>
+      <>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Alle Auswahllisten pflegt das Museum selbst — das ist der Grundgedanke des Datenmodells.
+        </Typography>
+        <ul>
+          <li>Menüpunkt <code>Kataloge</code> (nur Admins): anlegen, umbenennen, sortieren, stilllegen, reaktivieren, zusammenführen.</li>
+          <li><strong>Fehlt beim Erfassen ein Wert, legen Sie ihn in der Liste an</strong> — nicht in ein Freitextfeld tippen. Nur was in der Liste steht, findet man später wieder und kann es auszählen.</li>
+          <li>Der Wizard verlinkt dafür direkt in die Katalogverwaltung.</li>
+          <li><strong>Stilllegen statt löschen:</strong> Ein stillgelegter Wert verschwindet aus den Auswahlfeldern, bereits erfasste Exponate behalten ihn.</li>
+          <li><strong>Zusammenführen</strong> räumt Dubletten auf: Alle Verweise wandern auf den Zielwert, der Ausgangswert wird stillgelegt. Für den Fall, dass zwei Erfasser denselben Wert unabhängig angelegt haben.</li>
+          <li>Standort → Raum → Ablage hängen zusammen: Ein neuer Raum wird immer unter einem Standort angelegt.</li>
+          <li>Die 18 Objektarten sind bewusst nicht änderbar — an ihnen hängt die Maskensteuerung.</li>
+          <li>Der <strong>Aktenplan</strong> hat eine eigene Maske (<code>Referenzdaten</code>), weil die Aktenzahl ein fachlicher Schlüssel ist. Der echte Bestand wird nacherfasst.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'berichte',
+    title: '13. Versicherungsreport und Prüflisten',
+    body: (
+      <>
+        <Typography variant="subtitle2" sx={{ mt: 1 }}>Versicherungsreport</Typography>
+        <ul>
+          <li>Summe der Schätzwerte je Standort, dazu die versicherte Teilsumme und der Zeitraum der Bewertungen.</li>
+          <li>Gezählt wird je Exponat nur die <strong>jüngste</strong> Bewertung.</li>
+          <li>Ein Warnhinweis nennt die Zahl der noch unbewerteten Exponate — die Summe ist dann zu niedrig und für die Versicherung noch nicht belastbar.</li>
+          <li>Filter nach Standort und auf ausschließlich versicherte Stücke.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Prüflisten</Typography>
+        <ul>
+          <li><strong>Unvollständig:</strong> abgeschlossene Exponate mit Lücken. <em>Entwürfe erscheinen hier nicht</em> — sie dürfen unvollständig sein.</li>
+          <li>Rot markierte Angaben fehlen fachlich; graue sind Empfehlungen (kein Titelbild, keine Bewertung) und verhindern den Abschluss nicht.</li>
+          <li><strong>Konsistenz:</strong> Widersprüche, die keine Eingabemaske abfangen kann — etwa ein Raum, der zu einem anderen Gebäude gehört.</li>
+          <li>Diese Liste sollte im Normalbetrieb leer sein. Steht etwas darin, führt ein Klick auf die Objektnummer direkt zum Datensatz.</li>
+        </ul>
+      </>
     ),
   },
   {
     id: 'benutzer',
-    title: '11. Benutzerverwaltung (Admin)',
+    title: '14. Benutzerverwaltung (Admin)',
     body: (
       <ul>
-        <li>Admins sehen den Menüpunkt <code>Admin</code>.</li>
-        <li>Benutzer anlegen, Rolle setzen, Passwort neu setzen, löschen.</li>
-        <li>Backups: SQL-Export und Vollbackup starten den Download in neuem Tab.</li>
-        <li>Aktionen je Benutzer und bei Backups über das Drei-Punkte-Menü.</li>
-        <li>Passwort-Regeln: mindestens 8 Zeichen, Buchstaben + Zahlen.</li>
-        <li>Passwortstärke wird direkt unter dem Feld angezeigt (keine Doppel-Eingabe).</li>
+        <li>Menüpunkt <code>Admin</code>, nur für Admins.</li>
+        <li>Benutzer anlegen, Anzeigename und Rolle setzen, Passwort neu setzen, stilllegen.</li>
+        <li>Sie können sich nicht selbst die Adminrolle entziehen, sich nicht selbst stilllegen und sich nicht selbst löschen.</li>
+        <li>Passwort-Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern. Die Stärke wird direkt unter dem Feld angezeigt.</li>
+        <li>Backups: SQL-Export und Vollbackup starten den Download in einem neuen Tab.</li>
       </ul>
     ),
   },
   {
     id: 'besuch',
-    title: '12. Besucherseite (QR-Code/Vorlesen)',
+    title: '15. Besucherseite (QR-Code/Vorlesen)',
     body: (
       <ul>
-        <li>Öffentliche Ansicht per QR-Code oder Direktlink.</li>
-        <li>QR-Code zum Teilen und Direktlink kopieren.</li>
-        <li>Beschreibung kann vorgelesen werden, inkl. Einstellungen.</li>
+        <li>Aufruf über die Detailansicht: <code>Besucherseite</code> öffnet die öffentliche Ansicht, <code>QR-Code PNG</code> erzeugt ein Etikett zum Aufkleben.</li>
+        <li>Die Seite ist ohne Anmeldung erreichbar; sie zeigt Bezeichnung, Besonderheit und das Titelbild aus den Beilagen.</li>
+        <li>Vorgelesen wird die <strong>Besonderheit</strong> — nicht die interne Anmerkung. Was Besucher hören sollen, gehört also in dieses Feld.</li>
+        <li>Ist die Besonderheit leer, bleibt der Vorlese-Knopf grau.</li>
+        <li>Schreiben Sie den Text zum Hören: ganze Sätze, ausgeschriebene Zahlen und Abkürzungen.</li>
+        <li>Stimme und Geschwindigkeit lassen sich einstellen; auf iPhone/iPad muss der Lautlos-Schalter aus sein.</li>
+        <li>Der Link enthält einen kurzen Code statt der Datenbank-ID, damit sich Nachbarnummern nicht durchprobieren lassen.</li>
       </ul>
     ),
   },
   {
     id: 'legacy',
-    title: '13. Info und Danksagung',
+    title: '16. Info und Danksagung',
     body: (
       <>
         <Divider sx={{ my: 2 }} />
@@ -212,9 +362,9 @@ export const helpSections: HelpSection[] = [
         <ul>
           <li>Frontend: React 19 + TypeScript, MUI, React Router, TanStack Query, React Hook Form.</li>
           <li>Build: Vite (Dev-Server und Production-Build).</li>
-          <li>Backend: PHP 8.3+ (REST API, kein Framework).</li>
-          <li>Datenbank: MariaDB/MySQL.</li>
-          <li>Tests: Vitest + React Testing Library (Frontend).</li>
+          <li>Backend: PHP 8.2 (REST-API, kein Framework).</li>
+          <li>Datenbank: MariaDB 12.1, Datenmodell v2 mit 50 Tabellen und 4 Prüf-Views.</li>
+          <li>Tests: Vitest + React Testing Library im Frontend, PHP-Integrationstests im Backend.</li>
         </ul>
         <Typography variant="subtitle2" sx={{ mt: 2 }}>
           Danksagung (Tools)
@@ -224,7 +374,7 @@ export const helpSections: HelpSection[] = [
           <li>Claude Code (Anthropic)</li>
         </ul>
         <Typography variant="body2" color="text.secondary">
-          © 2024-2025 Günther Meusburger
+          © 2024-2026 Günther Meusburger
         </Typography>
       </>
     ),

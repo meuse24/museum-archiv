@@ -8,7 +8,8 @@ import {
   listWizardChildren,
   type WizardCatalogItem,
 } from '../api/wizard';
-import type { BooleanChoice, V2DetailState } from './v2DetailForm';
+import { MEHRFACHAUSWAHL_HINWEIS, type BooleanChoice, type V2DetailState } from './v2DetailForm';
+import { CATALOG_STALE_TIME } from '../api/catalogs';
 
 type Props = {
   detailType: WizardCatalogItem;
@@ -52,6 +53,7 @@ function CatalogSelect({ label, value, items, required = false, multiple = false
       required={required}
       disabled={disabled}
       SelectProps={multiple ? { multiple: true } : undefined}
+      helperText={multiple ? MEHRFACHAUSWAHL_HINWEIS : undefined}
       onChange={(event) => onChange(multiple ? selectedIds(event.target.value) : event.target.value)}
     >
       {!required && !multiple && <MenuItem value="">Nicht angegeben</MenuItem>}
@@ -64,7 +66,7 @@ function useDetailCatalog(resource: string, enabled: boolean) {
   return useQuery({
     queryKey: ['wizard-detail-catalog', resource],
     queryFn: () => listWizardCatalog(resource),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled,
   });
 }
@@ -88,7 +90,7 @@ export function V2DetailFields({ detailType, value, onChange }: Props) {
   const uniformarten = useQuery({
     queryKey: ['wizard-detail-catalog', 'uniformarten', detailType.id],
     queryFn: () => listWizardCatalog(`uniformarten?detailtyp_id=${detailType.id}`),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: ['dt_uniform', 'dt_kopfbedeckung', 'dt_uniformzubehoer'].includes(code),
   });
   const dienstgrade = useQuery({
@@ -99,13 +101,13 @@ export function V2DetailFields({ detailType, value, onChange }: Props) {
       ));
       return [...new Map(groups.flat().map((item) => [item.id, item])).values()];
     },
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: usesRanks && value.verwendungsgruppeIds.length > 0,
   });
   const aktenplan = useQuery({
     queryKey: ['wizard-detail-catalog', 'aktenplan'],
     queryFn: listAktenplan,
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: code === 'dt_akte',
   });
 

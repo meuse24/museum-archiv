@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { buildApiUrl } from '../../lib/api';
 import { getExponat } from '../api/exponate';
 import { useExponate } from '../api/hooks';
 import type { Exponat } from '../api/types';
@@ -11,6 +12,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ExponateResults } from './exponate/ExponateResults';
 import { V2ExponateFilters, type V2ListFilterState } from './exponate/V2ExponateFilters';
 import { flattenEpochs } from './v2WizardUtils';
+import { CATALOG_STALE_TIME } from '../api/catalogs';
 
 const defaults: V2ListFilterState = {
   q: '',
@@ -33,7 +35,7 @@ function catalog(resource: string) {
   return {
     queryKey: ['v2-list-catalog', resource] as const,
     queryFn: () => listWizardCatalog(resource),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
   };
 }
 
@@ -68,19 +70,19 @@ export function V2ExponateListPage() {
   const detailtypen = useQuery({
     queryKey: ['v2-list-catalog', 'detailtypen', filters.zuordnung_id],
     queryFn: () => listWizardChildren('zuordnungen', Number(filters.zuordnung_id), 'detailtypen'),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: filters.zuordnung_id !== '',
   });
   const raeume = useQuery({
     queryKey: ['v2-list-catalog', 'raeume', filters.standort_id],
     queryFn: () => listWizardChildren('standorte', Number(filters.standort_id), 'raeume'),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: filters.standort_id !== '',
   });
   const ablagen = useQuery({
     queryKey: ['v2-list-catalog', 'ablagen', filters.raum_id],
     queryFn: () => listWizardChildren('raeume', Number(filters.raum_id), 'ablagen'),
-    staleTime: Infinity,
+    staleTime: CATALOG_STALE_TIME,
     enabled: filters.raum_id !== '',
   });
 
@@ -96,6 +98,17 @@ export function V2ExponateListPage() {
   } : null;
   const activeQuery = id !== null ? single : list;
 
+  // Druckliste und CSV-Export laufen serverseitig gegen dieselben Filter wie
+  // die Bildschirmliste, damit gedruckt wird, was zu sehen ist.
+  const printParams = useMemo(() => {
+    const result = new URLSearchParams(params);
+    ['page', 'pageSize', 'sort_by', 'sort_dir'].forEach((key) => result.delete(key));
+    result.set('limit', '2000');
+    return result.toString();
+  }, [params]);
+  const printUrl = buildApiUrl(`/exponate/print?${printParams}`);
+  const exportUrl = buildApiUrl(`/exponate/export?${printParams}`);
+
   return (
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
@@ -103,7 +116,11 @@ export function V2ExponateListPage() {
           <Typography variant="h5">Exponate</Typography>
           <Typography variant="body2" color="text.secondary">Volltextsuche und indexgestützte Filter für das Datenmodell v2.</Typography>
         </div>
-        {user && <Button component={Link} to="/exponate/neu" variant="contained">Neues Exponat</Button>}
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Button component="a" href={printUrl} target="_blank" rel="noreferrer">Druckliste</Button>
+          <Button component="a" href={exportUrl}>CSV-Export</Button>
+          {user && <Button component={Link} to="/exponate/neu" variant="contained">Neues Exponat</Button>}
+        </Stack>
       </Stack>
       {!idValid && <Alert severity="warning">Bitte eine gültige Exponat-ID eingeben.</Alert>}
       <V2ExponateFilters

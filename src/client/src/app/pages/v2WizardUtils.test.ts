@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WizardCatalogItem } from '../api/wizard';
-import { effectiveDetailType, flattenEpochs, readWizardDefaults } from './v2WizardUtils';
+import { effectiveDetailType, flattenEpochs } from './v2WizardUtils';
 
 const item = (id: number, name: string, children?: WizardCatalogItem[]): WizardCatalogItem => ({
   id,
@@ -21,8 +21,14 @@ describe('v2WizardUtils', () => {
     expect(effectiveDetailType([item(7, 'Bewaffnung')], '')?.id).toBe(7);
   });
 
-  it('liest nur gültige Session-Vorbelegungen', () => {
-    const storage = { getItem: () => '{"standortId":"3","herkunftsartId":"4","epocheIds":[1,"x",2]}' };
-    expect(readWizardDefaults(storage)).toEqual({ standortId: '3', herkunftsartId: '4', epocheIds: [1, 2] });
+  it('laesst die getroffene Auswahl nicht von einer einelementigen Liste ueberstimmen', () => {
+    // Beim Bearbeiten ist der gespeicherte Detailtyp gesetzt. Enthaelt die
+    // Liste nur einen anderen aktiven Typ, darf nicht dieser gewinnen - sonst
+    // zeigt die Maske fremde Felder und der Server weist sie zurueck.
+    const nurEinAnderer = [{ id: 7, code: 'dt_uniform', bezeichnung: 'Uniform', sortierung: 1 }];
+    expect(effectiveDetailType(nurEinAnderer, '4')).toBeNull();
+    expect(effectiveDetailType(nurEinAnderer, '7')?.id).toBe(7);
+    // Ohne Auswahl bleibt die Abkuerzung erhalten - dafuer ist sie da.
+    expect(effectiveDetailType(nurEinAnderer, '')?.id).toBe(7);
   });
 });

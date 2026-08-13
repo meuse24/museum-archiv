@@ -143,5 +143,94 @@ describe('V2ExponatWizardPage', () => {
     expect(mocks.duplicate).toHaveBeenCalledWith(99);
     expect(await screen.findByText(/EXP-2026-0002 · Dienstgradabzeichen/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
+
+    // Die Serienerfassung uebernimmt Werte - und sagt es. Frueher tat das
+    // still auch jede normale Neuerfassung ueber eine Sitzungs-Vorbelegung.
+    await selectOption(user, 'Träger', 'Kragen');
+    await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
+    await user.keyboard('{Escape}');
+    await selectOption(user, 'Dienstgrad', 'BezInsp');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByText(/Aus dem vorigen Exponat übernommen/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Fach/Schublade' })).toHaveValue('3');
+
+    await user.click(screen.getByRole('button', { name: 'Verwerfen' }));
+    expect(screen.getByRole('textbox', { name: 'Fach/Schublade' })).toHaveValue('');
+    expect(screen.queryByText(/Aus dem vorigen Exponat übernommen/)).not.toBeInTheDocument();
+  }, 25_000);
+
+  it('belegt eine normale Neuerfassung nicht aus der vorigen vor', async () => {
+    const user = userEvent.setup();
+    // Auch wenn eine frühere Sitzung etwas hinterlassen hat: Ein normales
+    // "Neues Exponat" startet leer. Die Epoche ist ein Pflichtfeld -
+    // vorbelegt sähe sie wie bereits erledigt aus.
+    sessionStorage.setItem('v2_wizard_defaults', JSON.stringify({
+      standortId: '20', herkunftsartId: '30', epocheIds: [11],
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <V2ExponatWizardPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await selectOption(user, 'Zuordnung', 'Uniformierung');
+    await user.click(screen.getByRole('button', { name: 'Entwurf anlegen und weiter' }));
+    await selectOption(user, 'Träger', 'Kragen');
+    await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
+    await user.keyboard('{Escape}');
+    await selectOption(user, 'Dienstgrad', 'BezInsp');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+
+    expect(screen.queryByText(/Aus dem vorigen Exponat übernommen/)).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Fach/Schublade' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: /^Epochen/ })).not.toHaveTextContent('1970er Jahre');
+  }, 20_000);
+
+  it('setzt die Bezeichnung auf Knopfdruck aus den Fachdaten zusammen', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <V2ExponatWizardPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await selectOption(user, 'Zuordnung', 'Uniformierung');
+    await user.click(screen.getByRole('button', { name: 'Entwurf anlegen und weiter' }));
+    await selectOption(user, 'Träger', 'Kragen');
+    await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
+    await user.keyboard('{Escape}');
+    await selectOption(user, 'Dienstgrad', 'BezInsp');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+
+    const feld = screen.getByRole('textbox', { name: /^Bezeichnung/ });
+    expect(feld).toHaveValue('');
+
+    // Die Bezeichnung steht bewusst am Ende der Maske: der Vorschlag greift je
+    // nach Detailtyp auf Epoche, Modell und die interne Anmerkung zu, und die
+    // sind weiter oben erst noch auszufuellen.
+    const anmerkung = screen.getByRole('textbox', { name: /^Interne Anmerkung/ });
+    expect(anmerkung.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Vorlage fuer dt_dienstgradabzeichen: Dienstgrad, Traeger
+    expect(await screen.findByText('Vorschlag aus den Fachdaten: BezInsp, Kragen')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Vorschlag übernehmen' }));
+    expect(feld).toHaveValue('BezInsp, Kragen');
+    // Uebernommen: kein zweiter Klick noetig.
+    expect(screen.getByRole('button', { name: 'Vorschlag ersetzen' })).toBeDisabled();
+
+    // Der Erfasser behaelt das letzte Wort.
+    await user.clear(feld);
+    await user.type(feld, 'Kappe von Kommandant Müller');
+    expect(feld).toHaveValue('Kappe von Kommandant Müller');
+    expect(screen.getByRole('button', { name: 'Vorschlag ersetzen' })).toBeEnabled();
   }, 15_000);
 });
