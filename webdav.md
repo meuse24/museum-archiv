@@ -677,7 +677,7 @@ korrekten Einheiten KiB, MiB und GiB.
       zusätzlich eine Stichprobe voller Prüfsummen je Lauf und ein
       expliziter vollständiger Prüflauf. Implementiert sind Stichprobe und
       `--vollpruefung`.
-- [ ] Betrieblichen Zeitplan fuer den vollstaendigen Prüflauf zusammen mit
+- [x] Betrieblichen Zeitplan fuer den vollstaendigen Prüflauf zusammen mit
       der Sicherungsplanung aktivieren. Der erste manuelle Lauf ist
       protokolliert und geprüft.
       **Zeitplan und Runner sind vorbereitet:** Samstag 20:00 Uhr wird ein
@@ -730,8 +730,14 @@ korrekten Einheiten KiB, MiB und GiB.
       Snapshot `museum-snapshot-20260815-014309`, zwei lokal verifizierte
       Dateien (Dump plus PNG), Vollprüfung einer Beilage und null Befunde.
       Damit ist der technische Aufgabenbefehl fertig; die Aufgabe selbst wird
-      erst nach Festlegung des gewünschten Windows-Benutzerkontos und der
-      Benachrichtigung aktiviert.
+      über die Windows-Aufgabenplanung unter dem Benutzer `guent` mit
+      unbeaufsichtigtem Passwort-Logon ausgeführt. Der wöchentliche Trigger
+      ist Samstag 20:00 Uhr, verpasste Starts werden nachgeholt und parallele
+      Instanzen von Windows wie vom Runner verhindert. Der unmittelbare
+      Probestart über die registrierte Aufgabe endete am 15.08.2026 mit
+      Windows-Ergebnis 0 und Betriebsstatus `ok`; der Modus `weekly` führte
+      Snapshot, Download und lokale Manifestprüfung vollständig aus. Der
+      nächste reguläre Termin war damit der 15.08.2026 um 20:00 Uhr.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf
