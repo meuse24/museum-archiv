@@ -21,16 +21,26 @@ $effectiveMode = if ($Mode -eq 'auto') {
     $Mode
 }
 
-$snapshotArgs = @(
-    'compose', 'run', '--rm', '-T',
+# docker-compose.yml setzt fuer den Entwicklungsstack feste lokale
+# Verbindungswerte. Diese MUSEUM_DB_*-Variablen haben in pdo.php Vorrang vor
+# db.remote.php und muessen fuer einen echten Providerlauf ausdruecklich leer
+# sein. Sonst wuerde der Runner trotz Profil "remote" die lokale MariaDB
+# sichern und den falschen Stand als erfolgreichen Snapshot protokollieren.
+$remoteDatabaseArgs = @(
     '-e', 'MUSEUM_DB_PROFILE=remote',
+    '-e', 'MUSEUM_DB_HOST=',
+    '-e', 'MUSEUM_DB_PORT=',
+    '-e', 'MUSEUM_DB_NAME=',
+    '-e', 'MUSEUM_DB_USER=',
+    '-e', 'MUSEUM_DB_PASS='
+)
+
+$snapshotArgs = @('compose', 'run', '--rm', '-T') + $remoteDatabaseArgs + @(
     '-e', 'MUSEUM_STORAGE_PROFILE=remote',
     'backend', 'php', 'api/bin/speicher-snapshot.php',
     "--ziel=$containerBackupRoot", "--aufbewahrung=$RetentionDays"
 )
-$fullCheckArgs = @(
-    'compose', 'run', '--rm', '-T', '-u', 'www-data',
-    '-e', 'MUSEUM_DB_PROFILE=remote',
+$fullCheckArgs = @('compose', 'run', '--rm', '-T', '-u', 'www-data') + $remoteDatabaseArgs + @(
     '-e', 'MUSEUM_STORAGE_PROFILE=remote',
     'backend', 'php', 'api/bin/beilagen-pruefen.php', '--vollpruefung'
 )

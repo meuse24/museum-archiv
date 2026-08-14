@@ -205,8 +205,13 @@ dem Arbeitsplatz unter `backups/` erzeugt. Für die Produktivsysteme werden
 beide Profile nur für diesen einmaligen Containerlauf auf `remote` gesetzt:
 
 ```bash
-docker compose run --rm -T -e MUSEUM_DB_PROFILE=remote -e MUSEUM_STORAGE_PROFILE=remote backend php api/bin/speicher-snapshot.php --ziel=/var/www/html/backups --aufbewahrung=90
+docker compose run --rm -T -e MUSEUM_DB_PROFILE=remote -e MUSEUM_DB_HOST= -e MUSEUM_DB_PORT= -e MUSEUM_DB_NAME= -e MUSEUM_DB_USER= -e MUSEUM_DB_PASS= -e MUSEUM_STORAGE_PROFILE=remote backend php api/bin/speicher-snapshot.php --ziel=/var/www/html/backups --aufbewahrung=90
 ```
+
+Die leeren `MUSEUM_DB_*`-Argumente sind erforderlich: Der lokale
+Compose-Dienst setzt diese Werte fuer MariaDB, und Umgebungsvariablen haben in
+`pdo.php` Vorrang vor `config/db.remote.php`. Ohne die explizite Leerung
+wuerde ein vermeintlicher Remote-Lauf unbemerkt die lokale Datenbank sichern.
 
 Jeder Ordner `museum-snapshot-JJJJMMTT-HHMMSS` ist ein vollständiger,
 eigenständiger Stand. `manifest.json` enthält SHA-256 und Größe von

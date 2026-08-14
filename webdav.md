@@ -681,6 +681,15 @@ korrekten Einheiten KiB, MiB und GiB.
       während des gesamten Ablaufs eine exklusive lokale Lockdatei. Ein
       paralleler geplanter oder manueller Start endet kontrolliert mit Exit 1,
       statt eine zweite Lastspitze auf dem WebDAV zu erzeugen.
+      Nach der ersten Produktivprobe leert der Runner zudem alle von
+      `docker-compose.yml` geerbten `MUSEUM_DB_HOST/PORT/NAME/USER/PASS`
+      explizit. Diese Variablen haben in `pdo.php` Vorrang vor
+      `db.remote.php`; ohne die Leerung hätte der angebliche Remote-Snapshot
+      unbemerkt die lokale Entwicklungsdatenbank gesichert. Der echte externe
+      Zugriff auf die Providerdatenbank wird derzeit mit `Connection refused`
+      abgewiesen und muss vor dem ersten protokollierten Snapshot über einen
+      extern erreichbaren DB-Endpunkt oder eine providerseitige Alternative
+      gelöst werden.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf
