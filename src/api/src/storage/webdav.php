@@ -337,17 +337,60 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         $sourcePath = $this->normalizePath($sourcePath);
         $targetPath = $this->normalizePath($targetPath);
         $this->ensureDirectory(dirname($targetPath));
-        $ch = $this->initCurl($this->buildUrl($sourcePath));
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'MOVE');
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Destination: ' . $this->buildUrl($targetPath), 'Overwrite: F']);
-        curl_setopt($ch, CURLOPT_FAILONERROR, false);
-        $result = curl_exec($ch);
-        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = $result === false ? curl_error($ch) : '';
-        curl_close($ch);
-        if ($result === false || !in_array($status, [201, 204], true)) {
-            throw new RuntimeException($error !== '' ? $error : 'webdav_move_failed_' . $status);
+        $attempts = $this->retries + 1;
+        $lastStatus = 0;
+        $lastError = '';
+
+        for ($attempt = 0; $attempt < $attempts; $attempt++) {
+            if ($attempt > 0) {
+                $this->sleepBeforeRetry();
+            }
+            $ch = $this->initCurl($this->buildUrl($sourcePath));
+            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'MOVE');
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Destination: ' . $this->buildUrl($targetPath), 'Overwrite: F']);
+            curl_setopt($ch, CURLOPT_FAILONERROR, false);
+            $result = curl_exec($ch);
+            $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $error = $result === false ? curl_error($ch) : '';
+            curl_close($ch);
+            $lastStatus = $status;
+            $lastError = $error;
+
+            if ($result !== false && in_array($status, [201, 204], true)) {
+                return;
+            }
+
+            $retryable = $this->shouldRetry($status, $error);
+            // MOVE ist atomar, seine Antwort kann aber verloren gehen. Liegt
+            // danach das Ziel vor und ist die Quelle verschwunden, hat dieser
+            // oder ein paralleler identischer Lauf die Beförderung bereits
+            // erfolgreich abgeschlossen. Overwrite: F verhindert dabei,
+            // dass ein fremdes Ziel ueberschrieben wird.
+            if ($retryable || in_array($status, [404, 409, 412], true)) {
+                try {
+                    $targetExists = $this->exists($targetPath);
+                    $sourceExists = $this->exists($sourcePath);
+                    if ($targetExists && !$sourceExists) {
+                        return;
+                    }
+                    // Ziel und Quelle gleichzeitig bedeuten eine echte
+                    // Kollision. Ein Retry koennte daran nichts aendern.
+                    if ($targetExists) {
+                        break;
+                    }
+                } catch (Throwable) {
+                    // Die Zustandspruefung kann am selben transienten Fehler
+                    // scheitern. Dann bleibt fuer retrybare Antworten der
+                    // normale Wiederholungsweg erhalten.
+                }
+            }
+
+            if (!$retryable || $attempt === $attempts - 1) {
+                break;
+            }
         }
+
+        throw new RuntimeException($lastError !== '' ? $lastError : 'webdav_move_failed_' . $lastStatus);
     }
 
     public function checksum(string $relativePath, ?float $deadline = null): ?string

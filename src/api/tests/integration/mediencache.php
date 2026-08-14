@@ -95,6 +95,10 @@ try {
     assertMediaCache(museum_media_if_none_match('"other", W/' . $etag, $etag), 'Weak/list If-None-Match failed');
     assertMediaCache(!museum_media_if_none_match('W/"other"', $etag), 'Unrelated ETag matched');
 
+    museum_media_cache_invalidate($root, $checksumB);
+    assertMediaCache(!is_file($cachedB['path']), 'Invalidation kept a deleted attachment in the cache');
+    museum_media_cache_invalidate($root, null);
+
     fwrite(STDOUT, "Media cache integration checks passed\n");
 } finally {
     mediaCacheRemoveTree($root);

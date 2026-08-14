@@ -33,16 +33,12 @@ function museum_speicherstatus(PDO $pdo, MuseumStorage $storage, string $mode, s
         return $fallback;
     }
 
-    $uploads = rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . 'uploads';
-    $capacity = @disk_total_space($uploads);
-    $available = @disk_free_space($uploads);
-    if (is_float($capacity) && is_float($available) && $capacity > 0) {
-        return museum_speicherstatus_result($mode, [
-            'used_bytes' => max(0, (int) ($capacity - $available)),
-            'available_bytes' => max(0, (int) $available),
-            'capacity_bytes' => (int) $capacity,
-        ], 'local_filesystem', false);
-    }
+    // Auf Shared Hosting beschreibt disk_total_space() meist die gemeinsame
+    // Hostplatte und nicht das Kontingent dieser Installation. Fuer die
+    // Kachel "Beilagenspeicher" ist das irrefuehrend und die Warnschwelle
+    // praktisch wirkungslos. Im lokalen Modus zeigen wir deshalb wie beim
+    // Remote-Fallback den fachlichen Bestand gegen die konfigurierte
+    // Archivkapazitaet.
     return museum_speicherstatus_db($pdo, $mode);
 }
 

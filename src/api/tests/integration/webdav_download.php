@@ -11,6 +11,8 @@ function assertWebDavDownload(bool $condition, string $message): void
 $directory = sys_get_temp_dir() . '/museum-webdav-download-' . bin2hex(random_bytes(6));
 $router = $directory . '/router.php';
 $counter = $directory . '/flaky-count.txt';
+$moveRetryCounter = $directory . '/move-retry-count.txt';
+$moveLostCounter = $directory . '/move-lost-count.txt';
 $serverLog = $directory . '/server.log';
 $target = $directory . '/target.bin';
 $process = null;
@@ -20,6 +22,44 @@ try {
 $routerCode = <<<'PHP'
 <?php
 $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+if ($method === 'MKCOL') {
+    http_response_code(405);
+    return;
+}
+$moveRetryCounter = (string) getenv('MUSEUM_WEBDAV_MOVE_RETRY_COUNTER');
+$moveLostCounter = (string) getenv('MUSEUM_WEBDAV_MOVE_LOST_COUNTER');
+if ($method === 'HEAD' && str_starts_with($path, '/museum/move-retry/')) {
+    $done = is_file($moveRetryCounter) && (int) file_get_contents($moveRetryCounter) >= 2;
+    $exists = str_ends_with($path, '/target.bin') ? $done : !$done;
+    http_response_code($exists ? 200 : 404);
+    return;
+}
+if ($method === 'MOVE' && $path === '/museum/move-retry/source.bin') {
+    $attempt = is_file($moveRetryCounter) ? (int) file_get_contents($moveRetryCounter) : 0;
+    file_put_contents($moveRetryCounter, (string) ($attempt + 1));
+    http_response_code($attempt === 0 ? 503 : 201);
+    return;
+}
+if ($method === 'HEAD' && str_starts_with($path, '/museum/move-lost/')) {
+    $done = is_file($moveLostCounter);
+    $exists = str_ends_with($path, '/target.bin') ? $done : !$done;
+    http_response_code($exists ? 200 : 404);
+    return;
+}
+if ($method === 'MOVE' && $path === '/museum/move-lost/source.bin') {
+    file_put_contents($moveLostCounter, '1');
+    http_response_code(503);
+    return;
+}
+if ($method === 'HEAD' && str_starts_with($path, '/museum/move-collision/')) {
+    http_response_code(200);
+    return;
+}
+if ($method === 'MOVE' && $path === '/museum/move-collision/source.bin') {
+    http_response_code(412);
+    return;
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum/slow.bin') {
     usleep(1500000);
     http_response_code(207);
@@ -62,7 +102,11 @@ PHP;
     assertWebDavDownload(file_put_contents($router, $routerCode) !== false, 'Could not write WebDAV router');
     $port = random_int(19900, 20799);
     $descriptors = [0 => ['pipe', 'r'], 1 => ['file', $serverLog, 'a'], 2 => ['file', $serverLog, 'a']];
-    $environment = ['MUSEUM_WEBDAV_TEST_COUNTER' => $counter] + getenv();
+    $environment = [
+        'MUSEUM_WEBDAV_TEST_COUNTER' => $counter,
+        'MUSEUM_WEBDAV_MOVE_RETRY_COUNTER' => $moveRetryCounter,
+        'MUSEUM_WEBDAV_MOVE_LOST_COUNTER' => $moveLostCounter,
+    ] + getenv();
     $process = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], $descriptors, $pipes, $directory, $environment);
     assertWebDavDownload(is_resource($process), 'Could not start WebDAV test server');
     fclose($pipes[0]);
@@ -94,6 +138,18 @@ PHP;
     assertWebDavDownload($storage->copyToFile('flaky.bin', $target), 'Retryable WebDAV download failed');
     assertWebDavDownload(file_get_contents($target) === 'webdav-after-retry', 'Retry kept bytes from the failed response');
     assertWebDavDownload((int) file_get_contents($counter) === 2, 'WebDAV download was not retried exactly once');
+
+    $storage->move('move-retry/source.bin', 'move-retry/target.bin');
+    assertWebDavDownload((int) file_get_contents($moveRetryCounter) === 2, 'Retryable MOVE was not retried exactly once');
+    $storage->move('move-lost/source.bin', 'move-lost/target.bin');
+    assertWebDavDownload((int) file_get_contents($moveLostCounter) === 1, 'Successful MOVE with lost response was repeated');
+    $collisionFailed = false;
+    try {
+        $storage->move('move-collision/source.bin', 'move-collision/target.bin');
+    } catch (RuntimeException $e) {
+        $collisionFailed = $e->getMessage() === 'webdav_move_failed_412';
+    }
+    assertWebDavDownload($collisionFailed, 'MOVE collision was accepted as success');
     $quota = $storage->quota();
     assertWebDavDownload($quota === [
         'used_bytes' => 2147483648,
@@ -118,6 +174,6 @@ PHP;
         proc_terminate($process);
         proc_close($process);
     }
-    foreach ([$target, $counter, $router, $serverLog] as $file) { @unlink($file); }
+    foreach ([$target, $counter, $moveRetryCounter, $moveLostCounter, $router, $serverLog] as $file) { @unlink($file); }
     @rmdir($directory);
 }

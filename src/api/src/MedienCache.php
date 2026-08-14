@@ -200,3 +200,18 @@ function museum_media_if_none_match(mixed $header, string $etag): bool
     }
     return false;
 }
+
+/** Entfernt die lokale Kopie eines endgueltig geloeschten Inhalts. */
+function museum_media_cache_invalidate(string $projectRoot, mixed $checksum): void
+{
+    if (!is_string($checksum) || preg_match('/^[0-9a-f]{64}$/i', $checksum) !== 1) {
+        return;
+    }
+    $key = strtolower($checksum);
+    $path = rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . '.cache' . DIRECTORY_SEPARATOR . substr($key, 0, 2)
+        . DIRECTORY_SEPARATOR . $key . '.bin';
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}

@@ -190,16 +190,25 @@ Fortschalten jeder offenen Datei sind lokal getestet.
 gleichzeitige Läufe (zwei Admins, oder Oberfläche und Kommandozeile) dieselbe
 `.tmp` finden. Geprüft: Überschrieben wird dabei **nichts** — WebDAV wehrt den
 zweiten Versuch über `Overwrite: F` mit 412 ab, und lokal findet `rename()` die
-Quelle nicht mehr, weil der erste Lauf sie bereits verschoben hat. Offen ist
-allein die Meldung: Der zweite Lauf bricht mit einem Fehler ab, obwohl die
-Beförderung gelungen ist. Zu tun:
+Quelle nicht mehr, weil der erste Lauf sie bereits verschoben hat. Auch die
+Meldung nach einem solchen unklaren Ergebnis ist jetzt korrekt behandelt:
 
-- [ ] Schlägt der MOVE fehl, prüfen, ob am Zielort inzwischen eine Datei mit
-      der erwarteten Prüfsumme liegt. Dann ist der Vorgang erfolgreich und
-      nicht als Verlust zu melden. Dieselbe Prüfung deckt den Fall ab, dass ein
-      MOVE gelang und nur die Antwort verlorenging (Befund 5).
-- [ ] Race-Test: Ziel zwischen Prüfung und MOVE entstehen lassen; erwartet wird
+- [x] Schlägt der MOVE fehl, Quelle und Ziel erneut prüfen. Ist das Ziel
+      vorhanden und die Quelle verschwunden, ist die atomare Beförderung
+      erfolgreich und nicht als Verlust zu melden. Dieselbe Prüfung deckt den
+      Fall ab, dass ein MOVE gelang und nur die Antwort verlorenging (Befund 5).
+- [x] Race-Test: Ziel zwischen Prüfung und MOVE entstehen lassen; erwartet wird
       weder ein Überschreiben noch ein gemeldeter Verlust.
+
+`WebDavStorage::move()` wiederholt nun transiente cURL-, 408-, 429- und
+5xx-Fehler. Nach einem unklaren Ergebnis wird zuerst der Zustand abgeglichen:
+Ziel vorhanden und Quelle verschwunden gilt als bereits erfolgreich
+abgeschlossene atomare Beförderung; sind Ziel und Quelle gleichzeitig
+vorhanden, bleibt es eine echte Kollision. `Overwrite: F` verhindert weiterhin
+jedes Überschreiben. Der deterministische HTTP-Test deckt Wiederholung nach
+503, verlorene Erfolgsantwort ohne zweiten MOVE und eine 412-Kollision ab. Der
+absichtlich provozierte Fehler gegen World4You bleibt als betriebliche Abnahme
+vor der Umschaltung offen.
 
 Der Nachtlauf bleibt als Werkzeug für die lokale Docker-Umgebung bestehen. Sein
 Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
@@ -214,7 +223,7 @@ Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
 | 2 | **Erledigt in Phase 2:** serverseitige Bildverarbeitung | `bildkompression.php`, `beilagen.php` | Abmessungen, Zielgröße, EXIF, Alpha sowie Pixel- und Speichergrenzen werden vor der Ablage behandelt. |
 | 3 | **Erledigt in Phase 4:** ETag und lokaler Lesecache | `beilagen.php`, `MedienCache.php` | Conditional GET liefert 304; erneute 200-Antworten kommen nach dem ersten Abruf aus dem begrenzten lokalen Cache. |
 | 4 | **Erledigt in Phase 6:** Metadaten-Regellauf mit Prüfsummen-Stichprobe | `BeilagenPruefer.php`, `webdav.php` | Existenz und Größe kommen aus PROPFIND; nur die rotierende Stichprobe beziehungsweise `--vollpruefung` lädt Inhalte. |
-| 5 | **`move()` hat als einzige Operation keine Wiederholung** | `webdav.php:255` | PUT und DELETE wiederholen, MOVE nicht — ausgerechnet der Schritt, der den Upload abschließt. |
+| 5 | **Erledigt vor Phase 5:** `move()` sicher wiederholen | `webdav.php` | Transiente Fehler werden wiederholt; ein bereits ausgeführter MOVE und eine echte Zielkollision werden anhand von Quelle und Ziel unterschieden. |
 | 9 | **Erledigt in Phase 6:** cURL-Timeout folgt der Restfrist | `BeilagenPruefer.php`, `webdav.php` | Metadaten-, Existenz-, Listen- und Prüfsummenzugriffe erhalten die absolute Wartungsfrist; cURL verwendet höchstens die verbleibenden Millisekunden. |
 | 6 | Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php:54`, `backup.php` | Richtig so, aber die Benutzerhilfe verspricht weiterhin „Datenbank, Beilagen und eine Anleitung“ (`helpContent.tsx`). Die Aussage wird mit der Umstellung falsch. |
 | 7 | **Erledigt in Phase 2:** GD kann WebP | `docker/backend/Dockerfile` | Container mit `libwebp-dev` und `--with-webp` gebaut und getestet. |
@@ -492,6 +501,15 @@ absichtlich entfernt: Ein zweiter unbedingter Abruf liefert weiter 200 aus dem
 Cache; `If-None-Match` als Liste mit schwachem Treffer und als `*` liefert 304
 mit leerem Body. Sicherungs- und Wartungstests belegen den Cache-Ausschluss.
 
+**Nachschärfung nach Review:** Endgültig entfernte Beilagen löschen zugleich
+ihre über die Prüfsumme adressierte Cachekopie; fehlt die Storage-Datei
+bereits, wird der Cache trotzdem bereinigt. Vor einer 200-Auslieferung wird die
+lokale Datei geöffnet. Ein danach auftretender Lesefehler beendet den durch
+`Content-Length` prüfbaren Binärtransfer, ohne einen JSON-Fehlerkörper an die
+Bilddaten anzuhängen. Die vollständige SHA-256-Validierung bei jedem
+Cachetreffer bleibt bewusst erhalten: Sie verhindert die Auslieferung einer
+lokal beschädigten Kopie.
+
 ### Phase 5 · Umschalten
 
 **Blocker — vor diesem Schritt zwingend erledigt:**
@@ -531,7 +549,7 @@ nicht ab. Zu klären:
 
 - [ ] Eigener Fehlertest, der gezielt den MOVE scheitern lässt — gegen den
       echten Speicher, nicht nur lokal.
-- [ ] Wiederholung für `move()` ergänzen (Befund 5). Dabei den Fall bedenken,
+- [x] Wiederholung für `move()` ergänzen (Befund 5). Dabei den Fall bedenken,
       dass der erste MOVE gelang und nur die Antwort verlorenging: Ein blinder
       zweiter Versuch mit `Overwrite: F` meldete dann fälschlich einen Fehler.
       Vor der Wiederholung Quelle und Ziel abgleichen.
@@ -582,6 +600,14 @@ Speicherfehler vor Fristablauf bleibt dagegen ein Fehler. Bei der
 Groessenpruefung bedeutet `dateigroesse IS NULL` ausdrücklich „unbekannt“ und
 nicht null Bytes. Der taegliche Stichprobenschluessel wird einmal je Kandidat
 berechnet und danach sortiert.
+
+Die Belegungsanzeige verwendet im lokalen Modus bewusst ebenfalls
+`SUM(exponat_beilage.dateigroesse)` gegen
+`MUSEUM_STORAGE_CAPACITY_BYTES`. `disk_total_space()` beschreibt auf Shared
+Hosting typischerweise die Hostplatte statt des Archiv- oder Webspace-Limits
+und würde die 80-Prozent-Warnung damit wertlos machen. Die Anzeige bleibt als
+Schätzung gekennzeichnet; Bytewerte mit 1024er-Basis tragen durchgängig die
+korrekten Einheiten KiB, MiB und GiB.
 
 - [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist

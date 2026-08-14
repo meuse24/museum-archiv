@@ -20,8 +20,8 @@ describe('formatiereBytes', () => {
   });
 
   it('rechnet in KB und MB um', () => {
-    expect(formatiereBytes(114708)).toBe('112.0 KB');
-    expect(formatiereBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatiereBytes(114708)).toBe('112.0 KiB');
+    expect(formatiereBytes(5 * 1024 * 1024)).toBe('5.0 MiB');
   });
 
   it('weist grosse Speicherwerte in GiB aus', () => {

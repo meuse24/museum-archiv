@@ -85,6 +85,14 @@ try {
     $pdo->prepare('UPDATE exponat_beilage SET dateigroesse = NULL WHERE id = :id')->execute(['id' => $nullSizeId]);
     $nullSizePath = $directory . '/' . $nullSizeName;
     $storage->putFile($nullSizePath, attachmentTemp($nullSizeContents), 'application/pdf'); $paths[] = $nullSizePath;
+    $expiredName = museum_uuid_v4() . '.pdf';
+    $expiredContents = 'expired123';
+    $expiredChecksum = hash('sha256', $expiredContents);
+    $addRow($expiredName, $expiredChecksum, false, date('Y-m-d H:i:s', time() - 31 * 86400));
+    $expiredPath = $directory . '/' . $expiredName;
+    $storage->putFile($expiredPath, attachmentTemp($expiredContents), 'application/pdf'); $paths[] = $expiredPath;
+    $expiredCached = (new MuseumMedienCache($projectRoot, $storage))->fetch($expiredPath, $expiredChecksum);
+    assertAttachment(is_array($expiredCached) && is_file($expiredCached['path']), 'Expired attachment was not cached for invalidation test');
     // Entscheidend ist, dass geschrieben werden kann - nicht ein bestimmter
     // Rechtemodus. Frueher wurde hier "weltweit schreibbar" verlangt und die
     // Storage-Schicht warf eine Ausnahme, wenn ein chmod scheiterte. Beim
@@ -189,6 +197,8 @@ try {
     $restoredPath = $directory . '/' . $restoreName; $paths[] = $restoredPath;
     assertAttachment($storage->exists($restoredPath), 'Checksum match was not moved to expected path');
     assertAttachment(!$storage->exists($oldTemp), 'Old temp file was not deleted');
+    assertAttachment(!$storage->exists($expiredPath), 'Expired soft-deleted attachment was not removed');
+    assertAttachment(!is_file($expiredCached['path']), 'Expired attachment remained in the media cache');
     $orphanFinding = array_values(array_filter($findings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'verwaiste_datei' && ($finding['path'] ?? '') === $orphan))[0] ?? null;
     assertAttachment(is_array($orphanFinding) && $storage->exists((string) $orphanFinding['ziel']), 'Unmatched orphan was not quarantined');
     $orphanTargets[] = (string) $orphanFinding['ziel'];

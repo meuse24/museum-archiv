@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/WartungsCursor.php';
 require_once __DIR__ . '/php_umgebung.php';
+require_once __DIR__ . '/MedienCache.php';
 
 final class BeilagenPruefer
 {
@@ -100,11 +101,16 @@ final class BeilagenPruefer
             $path = (string) $row['relativer_pfad'] . (string) $row['dateiname'];
             if ($row['deleted_at'] !== null) {
                 $deletedAt = strtotime((string) $row['deleted_at']);
-                if ($deletedAt !== false && $deletedAt <= $now - 30 * 86400 && $this->storage->exists($path, $frist)) {
-                    $findings[] = ['typ' => 'aufbewahrung_abgelaufen', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
+                if ($deletedAt !== false && $deletedAt <= $now - 30 * 86400) {
+                    if ($this->storage->exists($path, $frist)) {
+                        $findings[] = ['typ' => 'aufbewahrung_abgelaufen', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
+                        if ($apply) {
+                            museum_beilage_journal($this->projectRoot, 'delete-expired-soft-delete', ['path' => $path, 'beilage_id' => (int) $row['id']]);
+                            $this->storage->delete($path);
+                        }
+                    }
                     if ($apply) {
-                        museum_beilage_journal($this->projectRoot, 'delete-expired-soft-delete', ['path' => $path, 'beilage_id' => (int) $row['id']]);
-                        $this->storage->delete($path);
+                        museum_media_cache_invalidate($this->projectRoot, $row['pruefsumme'] ?? null);
                     }
                 }
                 $cursor['last_id'] = (int) $row['id'];

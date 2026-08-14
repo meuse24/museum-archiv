@@ -49,7 +49,8 @@ try {
     assertSpeicherstatus($fallback['quota_error'] === 'webdav_quota_unavailable', 'Quota fallback reason is missing');
 
     $localStatus = museum_speicherstatus($pdo, $local, 'local', $root);
-    assertSpeicherstatus($localStatus['mode'] === 'local' && $localStatus['source'] === 'local_filesystem', 'Local filesystem status is incorrect');
+    assertSpeicherstatus($localStatus['mode'] === 'local' && $localStatus['source'] === 'database_sum', 'Local database status is incorrect');
+    assertSpeicherstatus($localStatus['estimated'] === true && $localStatus['used_bytes'] === $expected, 'Local archive usage is incorrect');
 
     fwrite(STDOUT, "Storage status integration checks passed\n");
 } finally {

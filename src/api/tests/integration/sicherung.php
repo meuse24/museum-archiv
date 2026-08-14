@@ -411,7 +411,9 @@ try {
     foreach (['mode', 'used_bytes', 'available_bytes', 'capacity_bytes', 'usage_ratio', 'warning', 'source', 'estimated'] as $schluessel) {
         assertSicherung(array_key_exists($schluessel, $speicher), 'storage status lacks ' . $schluessel);
     }
-    assertSicherung($speicher['mode'] === 'local' && $speicher['source'] === 'local_filesystem', 'local storage status has the wrong source');
+    assertSicherung($speicher['mode'] === 'local' && $speicher['source'] === 'database_sum' && $speicher['estimated'] === true, 'local storage status has the wrong source');
+    $erfassteBytes = (int) $pdo->query('SELECT COALESCE(SUM(dateigroesse), 0) FROM exponat_beilage')->fetchColumn();
+    assertSicherung($speicher['used_bytes'] === $erfassteBytes, 'local storage status does not describe the attachment inventory');
     assertSicherung($speicher['capacity_bytes'] > $speicher['used_bytes'], 'local storage capacity is invalid');
 
     // Der Export liest aus einem festgehaltenen Stand. Nachweis: waehrend

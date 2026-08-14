@@ -340,6 +340,14 @@ function museum_exponat_beilage_file(PDO $pdo, int $exponatId, int $beilageId, s
             $etag = museum_media_etag($actualChecksum);
         }
 
+        // Erst die lokale Kopie oeffnen, dann den erfolgreichen Binaerstatus
+        // senden. Schlaegt das Oeffnen fehl, kann die API noch sauber mit
+        // JSON antworten.
+        $handle = @fopen($cached['path'], 'rb');
+        if (!is_resource($handle)) {
+            throw new RuntimeException('media_cache_read_failed');
+        }
+
         museum_apply_security_headers();
         header('Cache-Control: private, no-cache');
         if ($etag !== null) { header('ETag: ' . $etag); }
@@ -347,20 +355,26 @@ function museum_exponat_beilage_file(PDO $pdo, int $exponatId, int $beilageId, s
         header('Content-Length: ' . $size);
         header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes($downloadName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
 
-        $handle = @fopen($cached['path'], 'rb');
-        if (!is_resource($handle)) {
-            throw new RuntimeException('media_cache_read_failed');
-        }
+        $sent = 0;
         try {
             while (!feof($handle)) {
                 $chunk = fread($handle, 8192);
                 if ($chunk === false) {
-                    throw new RuntimeException('media_cache_read_failed');
+                    // Nach den Headern darf kein JSON-Fehlerkoerper an die
+                    // Bilddaten angehaengt werden. Content-Length sorgt
+                    // dafuer, dass der Client den gekuerzten Transfer nicht
+                    // als vollstaendige Datei akzeptiert.
+                    error_log('media_cache_read_failed');
+                    break;
                 }
                 echo $chunk;
+                $sent += strlen($chunk);
             }
         } finally {
             fclose($handle);
+        }
+        if ($sent !== $size) {
+            error_log('media_cache_short_read');
         }
     } finally {
         if ($cached['temporary']) {
