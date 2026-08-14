@@ -117,8 +117,7 @@ try {
     $sql = museum_backup_generate_sql($pdo);
     $pruefung = museum_backup_verify_sql($pdo, $sql);
     if (!$pruefung['vollstaendig']) {
-        museum_log_event('error', 'db_export_incomplete', ['fehlend' => $pruefung['fehlend']]);
-        museum_send_error('backup_incomplete', 500, ['fehlend' => $pruefung['fehlend']]);
+        throw new MuseumBackupUnvollstaendigException($pruefung['fehlend']);
     }
 
     museum_log_event('info', 'db_export', [
@@ -133,6 +132,12 @@ try {
     header('Content-Length: ' . strlen($sql));
     echo $sql;
     exit;
+} catch (MuseumBackupUnvollstaendigException $e) {
+    // Eigener Zweig vor dem allgemeinen Fang: Als internal_server_error waere
+    // nicht mehr erkennbar, was fehlt - und die Oberflaeche koennte es dem
+    // Benutzer nicht sagen.
+    museum_log_event('error', 'backup_incomplete', ['fehlend' => $e->fehlend]);
+    museum_send_error('backup_incomplete', 500, ['fehlend' => $e->fehlend]);
 } catch (Throwable $e) {
     $payload = [];
     if (museum_debug_enabled()) {

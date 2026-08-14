@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { ladeWartungsbericht } from '../../api/wartung';
-import { befundText, bewerteWartung } from './wartungUtils';
+import { befundText, bewerteWartung, pruefungText } from './wartungUtils';
 
 /**
  * Zeigt denselben Befund wie der naechtliche Wartungslauf - aber nur als
@@ -44,7 +44,7 @@ export function WartungsPanel() {
 
           <Box>
             <Typography variant="body2" color="text.secondary">
-              Unvollstaendige Datensaetze
+              Abgeschlossene Datensaetze mit Luecken
             </Typography>
             <Stack direction="row" spacing={1} alignItems="center">
               <Typography variant="body1">{data.unvollstaendig.datensaetze}</Typography>
@@ -55,9 +55,52 @@ export function WartungsPanel() {
               )}
             </Stack>
             <Typography variant="caption" color="text.secondary">
-              Entwuerfe, denen noch Pflichtangaben fehlen. Das ist kein Fehler - nur offene Arbeit.
+              Als abgeschlossen markiert, aber es fehlen Pflichtangaben. Entwuerfe sind hier nicht
+              mitgezaehlt.
             </Typography>
           </Box>
+
+          {data.konsistenz.befunde > 0 && (
+            <>
+              <Divider />
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                  Widersprueche in den Daten
+                </Typography>
+                <Stack spacing={0.5}>
+                  {data.konsistenz.items.map((item) => (
+                    <Stack
+                      key={`${item.exponat_id}-${item.pruefung}`}
+                      direction="row"
+                      spacing={1}
+                      alignItems="baseline"
+                      flexWrap="wrap"
+                      useFlexGap
+                    >
+                      <Button
+                        size="small"
+                        component={Link}
+                        to={`/exponate/${item.exponat_id}`}
+                        sx={{ minWidth: 0, p: 0 }}
+                      >
+                        {item.objektnummer ?? `#${item.exponat_id}`}
+                      </Button>
+                      <Typography variant="body2">{pruefungText(item.pruefung)}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {item.befund}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+                {data.konsistenz.abgeschnitten && (
+                  <Typography variant="caption" color="text.secondary">
+                    Nur die ersten {data.konsistenz.items.length} von {data.konsistenz.befunde} sind
+                    aufgelistet.
+                  </Typography>
+                )}
+              </Box>
+            </>
+          )}
 
           {!data.beilagen.fehler && (data.beilagen.befunde ?? 0) > 0 && (
             <>

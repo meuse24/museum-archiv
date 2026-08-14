@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WartungsBericht } from '../../api/wartung';
-import { befundText, bewerteWartung, formatiereBytes } from './wartungUtils';
+import { befundText, bewerteWartung, formatiereBytes, pruefungText } from './wartungUtils';
 
 function bericht(overrides: Partial<WartungsBericht> = {}): WartungsBericht {
   return {
@@ -59,21 +59,49 @@ describe('bewerteWartung', () => {
     expect(ampel.text).toContain('webdav_config_missing');
   });
 
-  it('bewertet unvollstaendige Datensaetze nicht als Befund', () => {
-    // Ein Entwurf ohne Pflichtfelder ist offene Arbeit, kein Fehler.
+  // v_exponat_unvollstaendig filtert auf erfassungs_status = 'abgeschlossen'.
+  // Was hier gezaehlt wird, ist also fertig gemeldet und trotzdem lueckenhaft
+  // - kein offener Entwurf.
+  it('wertet abgeschlossene Datensaetze mit Luecken als Befund', () => {
     const ampel = bewerteWartung(
       bericht({ unvollstaendig: { datensaetze: 7, abgeschnitten: false } }),
     );
-    expect(ampel.severity).toBe('success');
+    expect(ampel.severity).toBe('warning');
+    expect(ampel.text).toBe('7 abgeschlossene Datensaetze mit Luecken');
+  });
+
+  it('nennt einen einzelnen lueckenhaften Datensatz in der Einzahl', () => {
+    const ampel = bewerteWartung(
+      bericht({ unvollstaendig: { datensaetze: 1, abgeschnitten: false } }),
+    );
+    expect(ampel.text).toBe('1 abgeschlossener Datensatz mit Luecken');
   });
 });
 
 describe('befundText', () => {
-  it('uebersetzt bekannte Befundtypen', () => {
-    expect(befundText('verwaiste_datei')).toBe('Datei ohne Eintrag');
+  // Die Schluessel kommen aus BeilagenPruefer::pruefen(). Stimmen sie nicht,
+  // sieht der Benutzer technische Bezeichner.
+  it.each([
+    ['datei_fehlt', 'Eintrag ohne Datei'],
+    ['verwaiste_datei', 'Datei ohne Eintrag'],
+    ['pruefsummenabweichung', 'Datei stimmt nicht mit dem Eintrag ueberein'],
+    ['aufbewahrung_abgelaufen', 'Aufbewahrungsfrist abgelaufen'],
+    ['alte_tempdatei', 'Uebriggebliebene Zwischendatei'],
+  ])('uebersetzt %s', (typ, erwartet) => {
+    expect(befundText(typ)).toBe(erwartet);
   });
 
   it('gibt unbekannte Typen unveraendert zurueck', () => {
     expect(befundText('etwas_neues')).toBe('etwas_neues');
+  });
+});
+
+describe('pruefungText', () => {
+  it('uebersetzt die Konsistenzpruefungen aus der View', () => {
+    expect(pruefungText('raum_gehoert_nicht_zum_standort')).toBe('Raum gehoert nicht zum Standort');
+  });
+
+  it('gibt unbekannte Pruefungen unveraendert zurueck', () => {
+    expect(pruefungText('neue_pruefung')).toBe('neue_pruefung');
   });
 });

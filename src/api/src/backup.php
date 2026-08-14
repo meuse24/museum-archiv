@@ -64,6 +64,35 @@ function museum_backup_sort_views(array $definitions): array
  */
 function museum_backup_generate_sql(PDO $pdo): string
 {
+    // Alle Tabellen aus einem Stand lesen.
+    //
+    // Der Export liest nacheinander mit SELECT *. Ohne gemeinsamen Lesestand
+    // kann waehrenddessen jemand speichern - dann steht das Exponat aus einer
+    // Sekunde in der Sicherung, seine Bewertung aber aus der naechsten. Der
+    // Import laeuft durch, das Ergebnis waere trotzdem falsch. WITH CONSISTENT
+    // SNAPSHOT friert den Lesestand fuer die Dauer des Exports ein; das
+    // blockiert keinen Schreibzugriff, sondern blendet ihn nur aus.
+    //
+    // Bewusst nicht ueber PDO::beginTransaction(): das kennt den Zusatz nicht.
+    // Deshalb auch das eigene ROLLBACK - gelesen wird ohnehin nur.
+    $eigenerSnapshot = !$pdo->inTransaction();
+    if ($eigenerSnapshot) {
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+    }
+
+    try {
+        return museum_backup_dump_sql($pdo);
+    } finally {
+        if ($eigenerSnapshot) {
+            $pdo->exec('ROLLBACK');
+        }
+    }
+}
+
+/** Der eigentliche Dump. Erwartet einen bereits festgelegten Lesestand. */
+function museum_backup_dump_sql(PDO $pdo): string
+{
     $output = '';
     $output .= "-- Museum-Archiv Datenbankexport\n";
     $output .= "-- Erstellt am: " . date('c') . "\n\n";
@@ -149,6 +178,21 @@ function museum_backup_generate_sql(PDO $pdo): string
 }
 
 /**
+ * Die Sicherung ist unvollstaendig und wurde verworfen.
+ *
+ * Traegt die fehlenden Objekte mit, damit der Endpunkt sie melden kann -
+ * als internal_server_error waere der eigentliche Befund verloren.
+ */
+final class MuseumBackupUnvollstaendigException extends RuntimeException
+{
+    /** @param list<string> $fehlend */
+    public function __construct(public readonly array $fehlend)
+    {
+        parent::__construct('Sicherung ist unvollstaendig, es fehlen: ' . implode(', ', $fehlend));
+    }
+}
+
+/**
  * Prueft einen erzeugten Dump gegen die Quelldatenbank.
  *
  * Ein Backup, das niemand prueft, ist kein Backup - der Fehler faellt sonst
@@ -224,10 +268,16 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
 
         if ($item->isDir()) {
             $zip->addEmptyDir($zipPath . $relativePath);
-        } else {
-            $zip->addFile($itemPath, $zipPath . $relativePath);
-            $count++;
+            continue;
         }
+
+        // Rueckgabewert pruefen: Eine nicht lesbare Datei meldet ZipArchive
+        // mit false. Wer den Zaehler trotzdem erhoeht, meldet am Ende eine
+        // Dateizahl, die im Archiv nicht steht.
+        if ($zip->addFile($itemPath, $zipPath . $relativePath) === false) {
+            throw new RuntimeException('Beilage konnte nicht gesichert werden: ' . $relativePath);
+        }
+        $count++;
     }
 
     return $count;
@@ -262,11 +312,11 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         $sqlContent = museum_backup_generate_sql($pdo);
         $pruefung = museum_backup_verify_sql($pdo, $sqlContent);
         if (!$pruefung['vollstaendig']) {
-            throw new RuntimeException(
-                'Sicherung ist unvollstaendig, es fehlen: ' . implode(', ', $pruefung['fehlend'])
-            );
+            throw new MuseumBackupUnvollstaendigException($pruefung['fehlend']);
         }
-        $zip->addFromString('database.sql', $sqlContent);
+        if ($zip->addFromString('database.sql', $sqlContent) === false) {
+            throw new RuntimeException('database.sql konnte nicht ins Archiv geschrieben werden');
+        }
 
         // 2. README hinzufügen
         $readme = "Museum-Archiv - Sicherung\n";
@@ -304,13 +354,27 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         $readme .= "   nicht Teil dieser Sicherung.\n";
         $zip->addFromString('README.txt', $readme);
 
-        // 3. Uploads-Ordner hinzufügen (falls vorhanden)
+        // 3. Beilagen hinzufuegen
         $fileCount = 0;
-        if ($includeUploads && is_dir($uploadsPath)) {
-            $fileCount = museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/');
+        if ($includeUploads) {
+            $fileCount = is_dir($uploadsPath)
+                ? museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/')
+                : 0;
+
+            // Ein leeres Archiv ist nur dann richtig, wenn es auch keine
+            // Beilagen gibt. Steht etwas in der Datenbank, aber keine einzige
+            // Datei im Archiv, stimmt der Pfad nicht - und die "Vollsicherung"
+            // waere eine Sicherung ohne die Dateien, die sie verspricht.
+            if ($fileCount === 0 && (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn() > 0) {
+                throw new RuntimeException(
+                    'Keine Beilage gesichert, obwohl welche erfasst sind - erwartet unter: ' . $uploadsPath
+                );
+            }
         }
 
-        $zip->close();
+        if ($zip->close() === false) {
+            throw new RuntimeException('Das Archiv konnte nicht geschrieben werden');
+        }
 
         $size = filesize($tmpFile);
         if ($size === false) {

@@ -158,7 +158,12 @@ describe('V2ExponatWizardPage', () => {
     await user.click(screen.getByRole('button', { name: 'Verwerfen' }));
     expect(screen.getByRole('textbox', { name: 'Fach/Schublade' })).toHaveValue('');
     expect(screen.queryByText(/Aus dem vorigen Exponat übernommen/)).not.toBeInTheDocument();
-  }, 25_000);
+    // Grosszuegig bemessen: Der Test klickt durch drei Schritte mit jeweils
+    // nachgeladenen Katalogen und braucht auf einer unbelasteten Maschine rund
+    // 17 Sekunden. Unter Last - etwa waehrend parallel die Integrationstests
+    // laufen - reichten 25 Sekunden nicht, und der Test schlug zufaellig fehl.
+    // Ein Test, der mal rot und mal gruen ist, sagt nichts mehr aus.
+  }, 60_000);
 
   it('belegt eine normale Neuerfassung nicht aus der vorigen vor', async () => {
     const user = userEvent.setup();

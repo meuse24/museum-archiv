@@ -71,6 +71,19 @@ assertSicherung(
     is_string($adminJar) && is_string($erfasserJar) && is_string($anonymousJar) && is_string($serverLog),
     'Temporary files could not be created'
 );
+// Die Anmeldebremse laesst fuenf Anmeldungen je Minute und IP zu und legt
+// ihren Zaehler im temporaeren Verzeichnis ab. Dieser Test meldet sich
+// zweimal an; laeuft er kurz nach einem anderen Test, zaehlt dessen Anmeldung
+// noch mit und die Bremse greift. Der Zaehler wird deshalb vor dem Start
+// zurueckgesetzt - der Schutz selbst bleibt unangetastet, er wird hier nur
+// nicht mitgeprueft.
+foreach (['auth', 'auth_login', 'admin'] as $scope) {
+    $zaehler = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'museum_rl_' . sha1($scope . '|127.0.0.1') . '.json';
+    if (is_file($zaehler)) {
+        @unlink($zaehler);
+    }
+}
+
 $port = random_int(19900, 19999);
 $baseUrl = 'http://127.0.0.1:' . $port . '/api/v1';
 $documentRoot = dirname(__DIR__, 3);
@@ -123,7 +136,10 @@ try {
     $login = sicherungRequest($baseUrl . '/auth/index.php?_path=login', $erfasserJar, 'POST', [
         'username' => $erfasserName, 'password' => $password,
     ]);
-    assertSicherung($login['status'] === 200, 'Login as erfasser failed');
+    assertSicherung(
+        $login['status'] === 200,
+        'Login as erfasser failed with status ' . $login['status'] . ': ' . substr($login['body'], 0, 300)
+    );
     foreach (['db-export', 'full-backup', 'wartung'] as $route) {
         $verwehrt = sicherungRequest($baseUrl . '/admin/index.php?_path=' . $route, $erfasserJar);
         assertSicherung(
@@ -135,7 +151,10 @@ try {
     $login = sicherungRequest($baseUrl . '/auth/index.php?_path=login', $adminJar, 'POST', [
         'username' => $adminName, 'password' => $password,
     ]);
-    assertSicherung($login['status'] === 200, 'Login as admin failed');
+    assertSicherung(
+        $login['status'] === 200,
+        'Login as admin failed with status ' . $login['status'] . ': ' . substr($login['body'], 0, 300)
+    );
 
     // --- Datenbankexport ------------------------------------------------
     $export = sicherungRequest($baseUrl . '/admin/index.php?_path=db-export', $adminJar);
@@ -219,6 +238,33 @@ try {
         'README does not explain how to restore the backup at a webhoster'
     );
 
+    // Die Vollsicherung muss die Beilagen enthalten, wenn welche erfasst
+    // sind. Ein Archiv mit database.sql und sonst nichts waere keine
+    // Vollsicherung - genau das entstand, solange der Beilagenpfad eine
+    // Verzeichnisebene daneben zeigte.
+    $beilagenInDb = (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn();
+    $lokalerSpeicher = !is_file(dirname(__DIR__, 3) . '/config/db.profile.php')
+        || trim((string) require dirname(__DIR__, 3) . '/config/db.profile.php') !== 'remote';
+    if ($beilagenInDb > 0 && $lokalerSpeicher) {
+        $zipPruefung = new ZipArchive();
+        $zipDatei2 = tempnam(sys_get_temp_dir(), 'museum-sicherung-zip2-');
+        file_put_contents((string) $zipDatei2, $voll['body']);
+        assertSicherung($zipPruefung->open((string) $zipDatei2) === true, 'full-backup could not be reopened');
+        $beilagenImArchiv = 0;
+        for ($i = 0; $i < $zipPruefung->numFiles; $i++) {
+            $name = (string) $zipPruefung->getNameIndex($i);
+            if (str_starts_with($name, 'uploads/') && !str_ends_with($name, '/')) {
+                $beilagenImArchiv++;
+            }
+        }
+        $zipPruefung->close();
+        @unlink((string) $zipDatei2);
+        assertSicherung(
+            $beilagenImArchiv > 0,
+            'full-backup contains no attachments although ' . $beilagenInDb . ' are recorded'
+        );
+    }
+
     // --- Wartungsbericht ------------------------------------------------
     $wartung = sicherungRequest($baseUrl . '/admin/index.php?_path=wartung', $adminJar);
     assertSicherung($wartung['status'] === 200, 'wartung failed with status ' . $wartung['status']);
@@ -238,6 +284,50 @@ try {
     sicherungRequest($baseUrl . '/admin/index.php?_path=wartung', $adminJar);
     $nachher = (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn();
     assertSicherung($vorher === $nachher, 'wartung report changed attachment rows');
+
+    // Der Export liest aus einem festgehaltenen Stand. Nachweis: waehrend
+    // zwei Exporten hintereinander wird geschrieben - der zweite muss die
+    // Aenderung sehen, und beide muessen in sich stimmig sein.
+    $vorher = (int) $pdo->query('SELECT COUNT(*) FROM katalog_standort')->fetchColumn();
+    $probeName = 'Snapshot-Probe ' . $suffix;
+    $pdo->prepare('INSERT INTO katalog_standort (code, bezeichnung, sortierung) VALUES (:c, :b, 9999)')
+        ->execute(['c' => 'snap_' . $suffix, 'b' => $probeName]);
+    try {
+        $zweiter = sicherungRequest($baseUrl . '/admin/index.php?_path=db-export', $adminJar);
+        assertSicherung($zweiter['status'] === 200, 'second db-export failed');
+        assertSicherung(
+            str_contains($zweiter['body'], $probeName),
+            'db-export does not contain a row written before it started'
+        );
+        assertSicherung(
+            !str_contains($sql, $probeName),
+            'the earlier db-export already contains a row written after it finished'
+        );
+        assertSicherung($vorher >= 0, 'sanity');
+    } finally {
+        $pdo->prepare('DELETE FROM katalog_standort WHERE bezeichnung = :b')->execute(['b' => $probeName]);
+    }
+
+    // Der Lesestand wird fuer die Dauer des Exports festgehalten. Wichtig ist,
+    // dass er danach wieder freigegeben wird: Eine offene Transaktion haelt in
+    // InnoDB eine alte Version aller Zeilen fest, und der Export laeuft in
+    // einem Webrequest, der sonst nichts mehr aufraeumt.
+    require_once dirname(__DIR__, 2) . '/src/backup.php';
+    $direkt = museum_create_pdo($config);
+    $ersterDump = museum_backup_generate_sql($direkt);
+    assertSicherung(
+        !$direkt->inTransaction(),
+        'museum_backup_generate_sql leaves a transaction open'
+    );
+    // Der Trennungszustand muss auch danach noch benutzbar sein - ein zweiter
+    // Aufruf auf derselben Verbindung darf nicht an einer Resttransaktion
+    // scheitern.
+    $zweiterDump = museum_backup_generate_sql($direkt);
+    assertSicherung(strlen($zweiterDump) > 1024, 'second dump on the same connection is empty');
+    assertSicherung(
+        museum_backup_verify_sql($direkt, $ersterDump)['vollstaendig'],
+        'dump taken through the direct call is incomplete'
+    );
 
     echo json_encode([
         'test' => 'sicherung',

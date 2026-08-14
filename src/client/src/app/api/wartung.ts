@@ -1,15 +1,24 @@
 import { ApiError, buildApiUrl } from '../../lib/api';
 
+/** Felder wie von BeilagenPruefer::pruefen() geliefert. */
 export type WartungsBefund = {
   typ: string;
-  exponat_id?: number | null;
-  pfad?: string | null;
+  path?: string | null;
   beilage_id?: number | null;
+  aktion?: string | null;
+};
+
+/** Eine Zeile aus v_exponat_konsistenz. */
+export type KonsistenzBefund = {
+  exponat_id: number;
+  objektnummer: string | null;
+  pruefung: string;
+  befund: string;
 };
 
 export type WartungsBericht = {
   geprueft_am: string;
-  konsistenz: { befunde: number; items: unknown[]; abgeschnitten: boolean };
+  konsistenz: { befunde: number; items: KonsistenzBefund[]; abgeschnitten: boolean };
   unvollstaendig: { datensaetze: number; abgeschnitten: boolean };
   beilagen: { befunde?: number; nach_typ?: Record<string, number>; items?: WartungsBefund[]; fehler?: string };
 };
