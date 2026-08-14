@@ -16,7 +16,13 @@ RUN apt-get update \
 COPY docker/backend/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/backend/php-development.ini /usr/local/etc/php/conf.d/museum-development.ini
 COPY docker/backend/diagnostic.php /var/www/html/docker-diagnostic.php
+COPY docker/backend/entrypoint.sh /usr/local/bin/museum-entrypoint
+
+RUN chmod +x /usr/local/bin/museum-entrypoint
 
 WORKDIR /var/www/html/src
 
 EXPOSE 80
+
+ENTRYPOINT ["museum-entrypoint"]
+CMD ["apache2-foreground"]

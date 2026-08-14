@@ -159,7 +159,7 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_http.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_liste.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_suche.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wert_bericht.php
@@ -177,18 +177,18 @@ Vor C-Tests auf einer bereits bestehenden v2-Datenbank einmalig die idempotente 
 Get-Content -Raw src/database/v2/04_beilagen.sql | docker compose exec -T mariadb sh -lc 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" museum_v2'
 ```
 
-Der Reparaturjob läuft standardmäßig als Dry-run. Erst `--apply` führt die protokollierten Reparatur- und Aufräumoperationen aus:
+Der Reparaturjob läuft standardmäßig als Dry-run. Erst `--apply` führt die protokollierten Reparatur- und Aufräumoperationen aus. `-u www-data` sorgt dafür, dass wiederhergestellte Beilagenverzeichnisse dem Webbenutzer gehören und spätere Uploads nicht aussperren:
 
 ```powershell
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --apply
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --apply
 ```
 
 Der Nachtlauf fasst Konsistenzreport, Backup-Dump und Aufräumjob zusammen. Das Ziel muss auf einen gemounteten Pfad zeigen, sonst verschwindet der Dump mit dem Container:
 
 ```powershell
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/nachtlauf.php --ziel=/var/www/html/uploads/.nachtlauf
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/nachtlauf.php --ziel=/var/www/html/uploads/.nachtlauf --apply
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/nachtlauf.php --ziel=/var/www/html/uploads/.nachtlauf
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/nachtlauf.php --ziel=/var/www/html/uploads/.nachtlauf --apply
 ```
 
 Der Lauf schreibt `nachtlauf-<Zeitstempel>.json`, den Dump und dessen SHA-256-Datei. Die Rotation (`--aufbewahrung`) fasst ausschliesslich diese drei eigenen Namensmuster an; fremde Dateien im Zielverzeichnis bleiben erhalten. Er bricht mit Exit-Code 1 ab, wenn der Dump nicht jede Tabelle **und** jede View enthält. Stichprobe der Wiederherstellung in eine Wegwerf-Datenbank:
@@ -200,7 +200,13 @@ docker compose exec -T backend sh -lc "cat $dump" | docker compose exec -T -e "M
 
 Erwartet werden danach 50 Tabellen und 4 Views; `museum_v2_probe` anschliessend wieder loeschen.
 
-Reparaturjob und Integrationstests laufen im Container üblicherweise als CLI-Benutzer, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält deshalb neu angelegte Beilagenverzeichnisse und `uploads/.beilagen-operations.jsonl` für beide Kontexte schreibbar. Der Beilagen-Integrationstest prüft diese Rechte; bei einem vor dieser Korrektur angelegten lokalen Verzeichnis kann einmalig `docker compose exec -T backend chmod -R a+rwX /var/www/html/uploads` erforderlich sein.
+Reparaturjob und Integrationstests laufen im Container als `root`, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält neu angelegte Beilagenverzeichnisse und `uploads/.beilagen-operations.jsonl` gruppenschreibbar - beim Provider genügt das, weil FTP- und PHP-Benutzer dieselbe Gruppe teilen. Im Container tun sie das nicht: Ein Verzeichnis aus einem root-Lauf gehört `root:root`, und der nächste Upload scheitert mit `local_storage_permissions_failed` an einem 500er.
+
+Dagegen wirken zwei Dinge. Erstens zieht der Backend-Entrypoint (`docker/backend/entrypoint.sh`) `uploads/` bei jedem Containerstart wieder auf `www-data`. Zweitens laufen alle Kommandos, die selbst in `uploads/` schreiben - der Beilagen-Integrationstest, `beilagen-pruefen.php` und `nachtlauf.php` - mit `-u www-data`, damit das Problem gar nicht erst entsteht. Wurde das doch einmal vergessen, genügt:
+
+```powershell
+docker compose exec -T backend sh -lc 'chown -R www-data:www-data /var/www/html/uploads && find /var/www/html/uploads -exec chmod g+w {} +'
+```
 
 Stand nach D7 und Review: Die lokale `.env` steht auf `museum_v2`, der regulaere Stack antwortet ohne Override. 18 Frontend-Testdateien mit 74 Tests und 20 v2-Integrationstests sind grün, ebenso der PHP-Syntaxcheck über alle Dateien und der Produktionsbuild. Der D1-Test prüft die EXPLAIN-Pläne aller Filtergruppen und weist für jede beteiligte Tabelle einen Indexzugriff ohne `type=ALL` nach. Der D2-Test belegt den FULLTEXT-Zugriffsplan und den escaped `LIKE`-Fallback für Komposita. Der D3-Test rechnet den Versicherungsreport gegen eine von Hand gebildete Kontrollsumme, der D4-Test prüft Einzelblatt, gefilterte Liste und CSV, der D5-Test erzeugt einen Konsistenzbefund und lässt ihn wieder verschwinden, der D6-Test verifiziert Report und Dump einschließlich aller 50 Tabellen und 4 Views, und der D7-Test schreibt ein gelesenes Formular verlustfrei zurück. Der repo-weite ESLint-Lauf ist ohne Befund; die frühere Meldung `react-hooks/set-state-in-effect` ist mit `UploadMediaDialog.tsx` entfallen.
 
