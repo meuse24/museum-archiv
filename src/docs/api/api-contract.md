@@ -150,8 +150,22 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 
 
 ## Admin
-- `GET /api/v1/admin/full-backup` → ZIP (SQL + Medien) Download. In Remote-Umgebungen mit WebDAV wird nur die DB gesichert (Cloud-Backup der Medien manuell).
-- `GET /api/v1/admin/db-export` → SQL Dump Download.
+
+Alle Routen erfordern die Rolle `admin`; ohne Sitzung `401`, als Erfasser `403`. Eine
+Sicherung enthält jeden Datensatz und jeden Passwort-Hash.
+
+- `GET /api/v1/admin/db-export` → SQL-Dump als Download (`Content-Disposition: attachment`).
+  Enthält Tabellen **und** Views; Views werden nach den Tabellen erzeugt, die `DEFINER`-Klausel
+  wird entfernt. Vor der Auslieferung geprüft: fehlt eine Tabelle oder View, antwortet die Route
+  mit `backup_incomplete` (500) und `fehlend: [...]`, statt eine unbrauchbare Datei auszuliefern.
+- `GET /api/v1/admin/full-backup` → ZIP mit `database.sql`, `README.txt` und den Beilagen unter
+  `uploads/`. Dieselbe Prüfung wie oben. Liegt der Dateispeicher fern (Profil `remote`, WebDAV),
+  enthält das Archiv die Beilagen nicht — die `README.txt` sagt das ausdrücklich.
+- `GET /api/v1/admin/wartung` → JSON-Bericht ohne Seiteneffekte:
+  `{ geprueft_am, konsistenz: { befunde, items, abgeschnitten }, unvollstaendig: { datensaetze,
+  abgeschnitten }, beilagen: { befunde, nach_typ, items } }`. Ist der Dateispeicher nicht
+  erreichbar, steht unter `beilagen` stattdessen `{ fehler }` — die übrigen Zahlen bleiben gültig.
+  Bereinigt wird nichts; das bleibt `api/bin/nachtlauf.php --apply` vorbehalten.
 - `GET /api/v1/admin/webdav-health` → JSON Health-Check fuer WebDAV (nur Admin).
 
 ## Referenzdaten

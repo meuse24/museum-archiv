@@ -149,6 +149,55 @@ function museum_backup_generate_sql(PDO $pdo): string
 }
 
 /**
+ * Prueft einen erzeugten Dump gegen die Quelldatenbank.
+ *
+ * Ein Backup, das niemand prueft, ist kein Backup - der Fehler faellt sonst
+ * erst auf, wenn man es braucht. Geprueft wird gegen den Ist-Zustand der
+ * Datenbank, nicht gegen eine fest verdrahtete Liste: eine neue Tabelle soll
+ * die Pruefung mitnehmen, ohne dass hier jemand nachtraegt.
+ *
+ * @return array{vollstaendig: bool, fehlend: list<string>, tabellen: int, views: int, bytes: int}
+ */
+function museum_backup_verify_sql(PDO $pdo, string $sql): array
+{
+    $tabellen = [];
+    $views = [];
+    foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as $zeile) {
+        $name = (string) ($zeile[0] ?? '');
+        if ($name === '') {
+            continue;
+        }
+        if (strtoupper((string) ($zeile[1] ?? '')) === 'VIEW') {
+            $views[] = $name;
+        } else {
+            $tabellen[] = $name;
+        }
+    }
+
+    $fehlend = [];
+    foreach ($tabellen as $tabelle) {
+        if (!str_contains($sql, 'CREATE TABLE `' . $tabelle . '`')) {
+            $fehlend[] = $tabelle;
+        }
+    }
+    // Views muessen mit: ein Dump ohne die Pruef-Views importiert zwar, laesst
+    // aber Prueflisten und Wertbericht danach ins Leere laufen.
+    foreach ($views as $view) {
+        if (!str_contains($sql, 'VIEW `' . $view . '`')) {
+            $fehlend[] = $view . ' (View)';
+        }
+    }
+
+    return [
+        'vollstaendig' => $fehlend === [],
+        'fehlend' => $fehlend,
+        'tabellen' => count($tabellen),
+        'views' => count($views),
+        'bytes' => strlen($sql),
+    ];
+}
+
+/**
  * Fügt Verzeichnis rekursiv zu ZIP hinzu
  *
  * @param ZipArchive $zip ZIP-Archive
@@ -211,27 +260,48 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
     try {
         // 1. SQL-Export hinzufügen
         $sqlContent = museum_backup_generate_sql($pdo);
+        $pruefung = museum_backup_verify_sql($pdo, $sqlContent);
+        if (!$pruefung['vollstaendig']) {
+            throw new RuntimeException(
+                'Sicherung ist unvollstaendig, es fehlen: ' . implode(', ', $pruefung['fehlend'])
+            );
+        }
         $zip->addFromString('database.sql', $sqlContent);
 
         // 2. README hinzufügen
-        $readme = "Museum-Archiv Vollbackup\n";
-        $readme .= "========================\n\n";
-        $readme .= "Erstellt: " . date('c') . "\n";
-        $readme .= "Inhalt:\n";
-        $readme .= "  - database.sql: Kompletter Datenbankexport\n";
+        $readme = "Museum-Archiv - Sicherung\n";
+        $readme .= "=========================\n\n";
+        $readme .= "Erstellt: " . date('c') . "\n\n";
+        $readme .= "Inhalt\n";
+        $readme .= "------\n";
+        $readme .= "  database.sql  Datenbank: " . $pruefung['tabellen'] . " Tabellen, "
+            . $pruefung['views'] . " Views.\n";
+        $readme .= "                Beim Erstellen geprueft: jede Tabelle und jede View\n";
+        $readme .= "                der Quelldatenbank ist enthalten.\n";
         if ($includeUploads) {
-            $readme .= "  - uploads/: Alle hochgeladenen Medien-Dateien\n\n";
+            $readme .= "  uploads/      Die hochgeladenen Beilagen.\n\n";
         } else {
-            $readme .= "  - uploads/: NICHT enthalten (Cloud-Backup manuell)\n\n";
+            $readme .= "  uploads/      NICHT enthalten. Die Beilagen liegen nicht auf diesem\n";
+            $readme .= "                Server, sondern im eingerichteten Fernspeicher (WebDAV).\n";
+            $readme .= "                Diese Sicherung deckt sie nicht ab - sie muessen dort\n";
+            $readme .= "                getrennt gesichert werden.\n\n";
         }
-        $readme .= "Wiederherstellung:\n";
-        $readme .= "1. ZIP entpacken\n";
-        $readme .= "2. SQL importieren: mysql -u USER -p museum < database.sql\n";
+        $readme .= "Wiederherstellung\n";
+        $readme .= "-----------------\n";
+        $readme .= "1. ZIP entpacken.\n";
+        $readme .= "2. database.sql in eine leere Datenbank einspielen. Beim Webhoster ueber\n";
+        $readme .= "   phpMyAdmin (Reiter Importieren), lokal mit:\n";
+        $readme .= "     mariadb -u BENUTZER -p DATENBANKNAME < database.sql\n";
+        $readme .= "   Das Skript loescht die enthaltenen Tabellen vorab - ein Einspielen in\n";
+        $readme .= "   eine Datenbank mit anderen Daten ueberschreibt diese.\n";
         if ($includeUploads) {
-            $readme .= "3. uploads/ Ordner kopieren nach: /path/to/museum/uploads/\n";
+            $readme .= "3. Den Ordner uploads/ in das Verzeichnis der Anwendung kopieren,\n";
+            $readme .= "   neben api/ und index.html.\n";
         } else {
-            $readme .= "3. Medien aus der Cloud manuell wiederherstellen\n";
+            $readme .= "3. Die Beilagen aus dem Fernspeicher zurueckholen.\n";
         }
+        $readme .= "4. In config/ die Zugangsdaten eintragen - sie sind aus gutem Grund\n";
+        $readme .= "   nicht Teil dieser Sicherung.\n";
         $zip->addFromString('README.txt', $readme);
 
         // 3. Uploads-Ordner hinzufügen (falls vorhanden)

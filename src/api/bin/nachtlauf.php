@@ -110,32 +110,12 @@ if ($ohneBackup) {
             throw new RuntimeException('Dump konnte nicht geschrieben werden: ' . $dumpPfad);
         }
 
-        // Verifikation: Der Dump muss jede Tabelle UND jede View der
-        // Quelldatenbank enthalten. Ein Dump ohne die Pruef-Views importiert
-        // zwar, laesst aber den Abschluss-Validator ins Leere laufen.
-        $tabellen = [];
-        $views = [];
-        foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as $zeile) {
-            if (strtoupper((string) ($zeile[1] ?? '')) === 'VIEW') {
-                $views[] = (string) $zeile[0];
-            } else {
-                $tabellen[] = (string) $zeile[0];
-            }
-        }
-        $fehlend = [];
-        foreach ($tabellen as $tabelle) {
-            if (!str_contains($sql, 'CREATE TABLE `' . $tabelle . '`')) {
-                $fehlend[] = $tabelle;
-            }
-        }
-        foreach ($views as $view) {
-            if (!str_contains($sql, 'VIEW `' . $view . '`')) {
-                $fehlend[] = $view . ' (View)';
-            }
-        }
+        // Verifikation gegen die Quelldatenbank - dieselbe Pruefung, die auch
+        // die Sicherung aus der Oberflaeche durchlaeuft.
+        $pruefung = museum_backup_verify_sql($pdo, $sql);
         $groesse = filesize($dumpPfad);
-        if ($fehlend !== []) {
-            throw new RuntimeException('Dump ist unvollstaendig, es fehlen: ' . implode(', ', $fehlend));
+        if (!$pruefung['vollstaendig']) {
+            throw new RuntimeException('Dump ist unvollstaendig, es fehlen: ' . implode(', ', $pruefung['fehlend']));
         }
         if ($groesse === false || $groesse < 1024) {
             throw new RuntimeException('Dump ist verdaechtig klein');
@@ -144,8 +124,8 @@ if ($ohneBackup) {
         $bericht['backup'] = [
             'datei' => $dumpPfad,
             'bytes' => $groesse,
-            'tabellen' => count($tabellen),
-            'views' => count($views),
+            'tabellen' => $pruefung['tabellen'],
+            'views' => $pruefung['views'],
             'sha256' => hash_file('sha256', $dumpPfad),
             'wiederherstellbar' => true,
         ];

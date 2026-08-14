@@ -27,8 +27,9 @@ export const tocItems: HelpTocItem[] = [
   { id: 'kataloge', label: '12. Kataloge und Aktenplan' },
   { id: 'berichte', label: '13. Versicherungsreport und Prüflisten' },
   { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
-  { id: 'besuch', label: '15. Besucherseite (QR-Code/Vorlesen)' },
-  { id: 'legacy', label: '16. Info und Danksagung' },
+  { id: 'sicherung', label: '15. Sicherung und Wartung (Admin)' },
+  { id: 'besuch', label: '16. Besucherseite (QR-Code/Vorlesen)' },
+  { id: 'legacy', label: '17. Info und Danksagung' },
 ];
 
 export const helpSections: HelpSection[] = [
@@ -317,13 +318,41 @@ export const helpSections: HelpSection[] = [
         <li>Benutzer anlegen, Anzeigename und Rolle setzen, Passwort neu setzen, stilllegen.</li>
         <li>Sie können sich nicht selbst die Adminrolle entziehen, sich nicht selbst stilllegen und sich nicht selbst löschen.</li>
         <li>Passwort-Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern. Die Stärke wird direkt unter dem Feld angezeigt.</li>
-        <li>Backups: SQL-Export und Vollbackup starten den Download in einem neuen Tab.</li>
       </ul>
     ),
   },
   {
+    id: 'sicherung',
+    title: '15. Sicherung und Wartung (Admin)',
+    body: (
+      <>
+        <p>
+          Im Menüpunkt <code>Admin</code> stehen zwei Sicherungen bereit. Beide werden vor der
+          Auslieferung geprüft: Fehlt etwas, bricht der Vorgang mit einer Meldung ab, statt eine
+          unbrauchbare Datei zu erzeugen.
+        </p>
+        <ul>
+          <li><strong>Vollsicherung</strong> (ZIP): Datenbank, Beilagen und eine Anleitung zum Zurückspielen. Das ist die Sicherung, die Sie regelmäßig ziehen sollten.</li>
+          <li><strong>Datenbanksicherung</strong> (SQL): nur die Datenbank, ohne die hochgeladenen Dateien.</li>
+        </ul>
+        <p>
+          Die Datei landet in Ihrem Download-Ordner. <strong>Bewahren Sie sie ausserhalb des
+          Servers auf</strong> — eine Sicherung, die neben den Daten liegt, ist im Ernstfall mit
+          ihnen verloren. Ohne Cronjob beim Webhoster gibt es keine automatische Sicherung; machen
+          Sie es zur Gewohnheit, etwa nach jeder Erfassungssitzung.
+        </p>
+        <p>
+          Der Abschnitt <code>Wartung</code> zeigt denselben Befund wie der nächtliche Lauf:
+          Widersprüche in den Daten, offene Entwürfe und Auffälligkeiten bei den Beilagen — etwa
+          eine Datei ohne Eintrag oder einen Eintrag ohne Datei. Die Anzeige ändert nichts;
+          bereinigt wird nur über das Wartungsskript auf dem Server.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'besuch',
-    title: '15. Besucherseite (QR-Code/Vorlesen)',
+    title: '16. Besucherseite (QR-Code/Vorlesen)',
     body: (
       <ul>
         <li>Aufruf über die Detailansicht: <code>Besucherseite</code> öffnet die öffentliche Ansicht, <code>QR-Code PNG</code> erzeugt ein Etikett zum Aufkleben.</li>
@@ -338,7 +367,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'legacy',
-    title: '16. Info und Danksagung',
+    title: '17. Info und Danksagung',
     body: (
       <>
         <Divider sx={{ my: 2 }} />

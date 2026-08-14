@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+
+import type { WartungsBericht } from '../../api/wartung';
+import { befundText, bewerteWartung, formatiereBytes } from './wartungUtils';
+
+function bericht(overrides: Partial<WartungsBericht> = {}): WartungsBericht {
+  return {
+    geprueft_am: '2026-08-14T10:00:00+02:00',
+    konsistenz: { befunde: 0, items: [], abgeschnitten: false },
+    unvollstaendig: { datensaetze: 0, abgeschnitten: false },
+    beilagen: { befunde: 0, nach_typ: {}, items: [] },
+    ...overrides,
+  };
+}
+
+describe('formatiereBytes', () => {
+  it('bleibt bei kleinen Dateien bei Bytes', () => {
+    expect(formatiereBytes(512)).toBe('512 B');
+  });
+
+  it('rechnet in KB und MB um', () => {
+    expect(formatiereBytes(114708)).toBe('112.0 KB');
+    expect(formatiereBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+  });
+});
+
+describe('bewerteWartung', () => {
+  it('meldet einen sauberen Stand', () => {
+    const ampel = bewerteWartung(bericht());
+    expect(ampel.severity).toBe('success');
+    expect(ampel.text).toContain('Keine Befunde');
+  });
+
+  it('zaehlt Widersprueche und Beilagenbefunde zusammen', () => {
+    const ampel = bewerteWartung(
+      bericht({
+        konsistenz: { befunde: 2, items: [], abgeschnitten: false },
+        beilagen: { befunde: 1, nach_typ: { fehlende_datei: 1 }, items: [] },
+      }),
+    );
+    expect(ampel.severity).toBe('warning');
+    expect(ampel.text).toBe('2 Widersprueche in den Daten, 1 Befund bei den Beilagen');
+  });
+
+  it('nennt einen einzelnen Widerspruch in der Einzahl', () => {
+    const ampel = bewerteWartung(
+      bericht({ konsistenz: { befunde: 1, items: [], abgeschnitten: false } }),
+    );
+    expect(ampel.text).toBe('1 Widerspruch in den Daten');
+  });
+
+  // Der wichtigste Fall: Wenn der Speicher nicht antwortet, sind die Beilagen
+  // ungeprueft. Das darf nicht als "keine Befunde" erscheinen - sonst haelt
+  // man einen blinden Fleck fuer ein gutes Ergebnis.
+  it('meldet einen nicht erreichbaren Speicher als Fehler statt als Erfolg', () => {
+    const ampel = bewerteWartung(bericht({ beilagen: { fehler: 'webdav_config_missing' } }));
+    expect(ampel.severity).toBe('error');
+    expect(ampel.text).toContain('nicht pruefbar');
+    expect(ampel.text).toContain('webdav_config_missing');
+  });
+
+  it('bewertet unvollstaendige Datensaetze nicht als Befund', () => {
+    // Ein Entwurf ohne Pflichtfelder ist offene Arbeit, kein Fehler.
+    const ampel = bewerteWartung(
+      bericht({ unvollstaendig: { datensaetze: 7, abgeschnitten: false } }),
+    );
+    expect(ampel.severity).toBe('success');
+  });
+});
+
+describe('befundText', () => {
+  it('uebersetzt bekannte Befundtypen', () => {
+    expect(befundText('verwaiste_datei')).toBe('Datei ohne Eintrag');
+  });
+
+  it('gibt unbekannte Typen unveraendert zurueck', () => {
+    expect(befundText('etwas_neues')).toBe('etwas_neues');
+  });
+});

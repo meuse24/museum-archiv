@@ -7,6 +7,8 @@ require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/backup.php';
 require __DIR__ . '/../../src/storage.php';
+require __DIR__ . '/../../src/BeilagenPruefer.php';
+require __DIR__ . '/../../src/PruefRepository.php';
 
 museum_apply_cors([], ['GET', 'OPTIONS']);
 museum_apply_rate_limit('admin');
@@ -17,13 +19,12 @@ $pathInfo = museum_request_path();
 try {
     $actor = museum_require_role(['admin']);
     $pdo = museum_pdo();
+    // Nicht von Hand ausrechnen: im Repository liegt der Code unter src/, im
+    // Deployment eine Ebene hoeher direkt im Webverzeichnis. Wer die Ebenen
+    // abzaehlt, trifft nur eines von beiden.
+    $projectRoot = museum_project_root(dirname(__DIR__, 3));
 
     if ($pathInfo === 'webdav-health') {
-        $projectRoot = dirname(__DIR__, 3);
-        if (basename($projectRoot) === 'src') {
-            $projectRoot = dirname($projectRoot);
-        }
-
         if (museum_storage_profile($projectRoot) !== 'remote') {
             museum_send_json([
                 'ok' => true,
@@ -42,16 +43,8 @@ try {
     }
 
     if ($pathInfo === 'full-backup') {
-        // Vollbackup: SQL + Medien als ZIP
-        $projectRoot = dirname(__DIR__, 3);
-        if (basename($projectRoot) === 'src') {
-            $projectRoot = dirname($projectRoot);
-        }
-
-        $uploadsPath = realpath(__DIR__ . '/../../../../uploads');
-        if ($uploadsPath === false) {
-            $uploadsPath = __DIR__ . '/../../../../uploads';
-        }
+        // Vollsicherung: Datenbank + Beilagen als ZIP
+        $uploadsPath = $projectRoot . '/uploads';
 
         museum_log_event('info', 'full_backup_started', [
             'actor_id' => $actor['id'],
@@ -75,66 +68,70 @@ try {
         exit;
     }
 
+    if ($pathInfo === 'wartung') {
+        // Der Nachtlauf als Anzeige: dieselben Befunde, aber ohne
+        // Dateioperationen. Was hier steht, ist ein Bericht - geaendert wird
+        // nichts, das bleibt dem Wartungsskript vorbehalten.
+        $pruefer = new PruefRepository($pdo);
+        $konsistenz = $pruefer->konsistenz();
+        $unvollstaendig = $pruefer->unvollstaendig();
+
+        $beilagen = ['befunde' => 0, 'nach_typ' => [], 'items' => []];
+        try {
+            $befunde = (new BeilagenPruefer($pdo, museum_storage($projectRoot), $projectRoot))->pruefen(false);
+            $nachTyp = [];
+            foreach ($befunde as $befund) {
+                $typ = (string) $befund['typ'];
+                $nachTyp[$typ] = ($nachTyp[$typ] ?? 0) + 1;
+            }
+            $beilagen = ['befunde' => count($befunde), 'nach_typ' => $nachTyp, 'items' => $befunde];
+        } catch (Throwable $e) {
+            // Ein nicht erreichbarer Fernspeicher darf die uebrigen Zahlen
+            // nicht verschlucken - er wird als Befund gemeldet.
+            $beilagen = ['fehler' => $e->getMessage()];
+        }
+
+        museum_send_json([
+            'geprueft_am' => date('c'),
+            'konsistenz' => [
+                'befunde' => $konsistenz['totalItems'],
+                'items' => $konsistenz['items'],
+                'abgeschnitten' => $konsistenz['abgeschnitten'],
+            ],
+            'unvollstaendig' => [
+                'datensaetze' => $unvollstaendig['totalItems'],
+                'abgeschnitten' => $unvollstaendig['abgeschnitten'],
+            ],
+            'beilagen' => $beilagen,
+        ]);
+    }
+
     if ($pathInfo !== 'db-export') {
         museum_send_error('not_found', 404);
     }
 
-    // Nur SQL-Export (Legacy)
-
-    $timestamp = date('Ymd_His');
-    header('Content-Type: application/sql; charset=utf-8');
-    header('Content-Disposition: attachment; filename="museum_export_' . $timestamp . '.sql"');
-
-    echo "-- Museum-Archiv Datenbankexport\n";
-    echo "-- Erstellt am: " . date('c') . "\n\n";
-    echo "SET FOREIGN_KEY_CHECKS=0;\n\n";
-
-    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($tables as $table) {
-        $table = (string) $table;
-        if ($table === '') {
-            continue;
-        }
-
-        $stmt = $pdo->query('SHOW CREATE TABLE `' . str_replace('`', '``', $table) . '`');
-        $createRow = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
-        $createSql = is_array($createRow) ? ($createRow['Create Table'] ?? '') : '';
-        if ($createSql !== '') {
-            echo "DROP TABLE IF EXISTS `" . $table . "`;\n";
-            echo $createSql . ";\n\n";
-        }
-
-        $stmt = $pdo->query('SELECT * FROM `' . str_replace('`', '``', $table) . '`');
-        if (!$stmt) {
-            continue;
-        }
-
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $cols = [];
-            $vals = [];
-            foreach ($row as $col => $val) {
-                $cols[] = '`' . str_replace('`', '``', (string) $col) . '`';
-                if ($val === null) {
-                    $vals[] = 'NULL';
-                } else {
-                    $vals[] = $pdo->quote((string) $val);
-                }
-            }
-
-            if ($cols === []) {
-                continue;
-            }
-            echo "INSERT INTO `" . $table . "` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
-        }
-        echo "\n";
+    // Nur die Datenbank, ohne Beilagen. Erzeugt wird derselbe gepruefte Dump
+    // wie fuer die Vollsicherung: die frueher hier stehende zweite Fassung
+    // kannte keine Views, schrieb aber INSERTs fuer sie - der Export liess
+    // sich nicht einspielen.
+    $sql = museum_backup_generate_sql($pdo);
+    $pruefung = museum_backup_verify_sql($pdo, $sql);
+    if (!$pruefung['vollstaendig']) {
+        museum_log_event('error', 'db_export_incomplete', ['fehlend' => $pruefung['fehlend']]);
+        museum_send_error('backup_incomplete', 500, ['fehlend' => $pruefung['fehlend']]);
     }
-
-    echo "SET FOREIGN_KEY_CHECKS=1;\n";
 
     museum_log_event('info', 'db_export', [
         'actor_id' => $actor['id'],
         'role' => $actor['role'],
+        'tabellen' => $pruefung['tabellen'],
+        'views' => $pruefung['views'],
     ]);
+
+    header('Content-Type: application/sql; charset=utf-8');
+    header('Content-Disposition: attachment; filename="museum_export_' . date('Ymd_His') . '.sql"');
+    header('Content-Length: ' . strlen($sql));
+    echo $sql;
     exit;
 } catch (Throwable $e) {
     $payload = [];

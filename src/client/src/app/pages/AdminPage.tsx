@@ -8,8 +8,10 @@ import { z } from 'zod';
 import { useAuth } from '../auth/AuthContext';
 import { createUser, deleteUser, listUsers, updateUser } from '../api/users';
 import type { User } from '../api/types';
-import { buildApiUrl } from '../../lib/api';
+import { ladeSicherung } from '../api/wartung';
 import { ApiError } from '../../lib/api';
+import { WartungsPanel } from './admin/WartungsPanel';
+import { formatiereBytes } from './admin/wartungUtils';
 import { mapValidationMessage } from '../api/validationMessages';
 import { useToast } from '../hooks/useToast';
 import { AdminHeader } from './admin/AdminHeader';
@@ -139,22 +141,21 @@ export function AdminPage() {
     }
   };
 
-  const triggerBackup = (path: string, startMessage: string, doneMessage: string, delay = 0) => {
+  const triggerBackup = async (path: string, startMessage: string, rueckfallName: string) => {
     setBackupHint({ message: startMessage, severity: 'info' });
     setBackupBusy(true);
-    const popup = window.open(buildApiUrl(path), '_blank', 'noopener');
-    if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-      setBackupHint({ message: 'Popup blockiert', severity: 'error' });
-      setBackupBusy(false);
-      return;
-    }
-    if (delay > 0) {
-      window.setTimeout(() => {
-        setBackupHint({ message: doneMessage, severity: 'success' });
-        setBackupBusy(false);
-      }, delay);
-    } else {
-      setBackupHint({ message: doneMessage, severity: 'success' });
+    try {
+      const { name, bytes } = await ladeSicherung(path, rueckfallName);
+      setBackupHint({
+        message: `Gespeichert: ${name} (${formatiereBytes(bytes)}). Bewahren Sie die Datei ausserhalb dieses Servers auf.`,
+        severity: 'success',
+      });
+    } catch (err) {
+      setBackupHint({
+        message: err instanceof Error ? err.message : 'Sicherung fehlgeschlagen',
+        severity: 'error',
+      });
+    } finally {
       setBackupBusy(false);
     }
   };
@@ -172,16 +173,22 @@ export function AdminPage() {
           form.reset({ username: '', display_name: '', password: '', role: 'erfasser', active: true });
         }}
         onSqlBackup={() => {
-          triggerBackup('/admin/db-export', 'SQL-Export wird erstellt...', 'Download gestartet');
+          void triggerBackup('/admin/db-export', 'Datenbanksicherung wird erstellt...', 'museum_export.sql');
         }}
         onFullBackup={() => {
-          triggerBackup('/admin/full-backup', 'Vollbackup wird erstellt...', 'Download gestartet (kann mehrere Sekunden dauern)', 500);
+          void triggerBackup(
+            '/admin/full-backup',
+            'Vollsicherung wird erstellt - das kann einen Moment dauern...',
+            'museum_sicherung.zip',
+          );
         }}
       />
       {backupHint && <Alert severity={backupHint.severity}>{backupHint.message}</Alert>}
       <Typography variant="body2" color="text.secondary">
         Hier verwalten Sie Benutzerkonten und Rollen. Aenderungen werden sofort wirksam.
       </Typography>
+
+      <WartungsPanel />
 
       {isLoading && (
         <Stack direction="row" spacing={1} alignItems="center">
