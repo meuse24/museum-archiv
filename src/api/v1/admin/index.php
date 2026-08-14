@@ -173,7 +173,10 @@ try {
 
     if ($pathInfo === $schreibenderPfad) {
         museum_csrf_verify();
-        $wartungsDaten = museum_read_json_body();
+        // Der Endpunkt bestand bereits ohne Request-Body. Das optionale
+        // Quarantaene-Token darf alte Clients und curl-Abnahmen nicht
+        // ausschliessen; ein vorhandener, aber ungueltiger Body bleibt 400.
+        $wartungsDaten = museum_read_json_body(true);
         $quarantaeneToken = is_string($wartungsDaten['quarantaene_token'] ?? null)
             ? $wartungsDaten['quarantaene_token']
             : null;

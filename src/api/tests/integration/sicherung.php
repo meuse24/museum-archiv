@@ -24,13 +24,16 @@ function assertSicherung(bool $condition, string $message): void
 }
 
 /** @return array{status: int, body: string, headers: string} */
-function sicherungRequest(string $url, string $cookieJar, string $method = 'GET', ?array $body = null): array
+function sicherungRequest(string $url, string $cookieJar, string $method = 'GET', ?array $body = null, array $headers = []): array
 {
     $handle = curl_init($url);
     if ($handle === false) {
         throw new RuntimeException('curl could not be initialized');
     }
     $requestHeaders = ['Accept: */*'];
+    foreach ($headers as $name => $value) {
+        $requestHeaders[] = $name . ': ' . $value;
+    }
     if ($body !== null) {
         $requestHeaders[] = 'Content-Type: application/json';
     }
@@ -146,6 +149,27 @@ try {
         $login['status'] === 200,
         'Login as admin failed with status ' . $login['status'] . ': ' . substr($login['body'], 0, 300)
     );
+
+    // Das Bestaetigungstoken fuer die Quarantaene ist optional. Der schon
+    // zuvor vorhandene POST ohne Body muss fuer alte Browser und Skripte
+    // weiterhin funktionieren; CSRF bleibt dabei zwingend.
+    $csrf = sicherungRequest($baseUrl . '/auth/index.php?_path=csrf-token', $adminJar);
+    $csrfData = json_decode($csrf['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSicherung($csrf['status'] === 200 && is_string($csrfData['csrf_token'] ?? null), 'CSRF token could not be loaded');
+    $wartungOhneBody = sicherungRequest(
+        $baseUrl . '/admin/index.php?_path=wartung-ausfuehren',
+        $adminJar,
+        'POST',
+        null,
+        ['X-CSRF-Token' => $csrfData['csrf_token']]
+    );
+    assertSicherung(
+        $wartungOhneBody['status'] === 200,
+        'maintenance POST without body failed with status ' . $wartungOhneBody['status'] . ': '
+        . substr($wartungOhneBody['body'], 0, 300)
+    );
+    $wartungOhneBodyData = json_decode($wartungOhneBody['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSicherung(isset($wartungOhneBodyData['ausgefuehrt_am']), 'maintenance POST without body returned no report');
 
     // --- Datenbankexport ------------------------------------------------
     $export = sicherungRequest($baseUrl . '/admin/index.php?_path=db-export', $adminJar);

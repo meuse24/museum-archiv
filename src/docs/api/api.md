@@ -219,6 +219,10 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
     oder in die Quarantaene verschieben, Eintraege ohne Datei markieren.
     Ersetzt den Nachtlauf dort, wo kein Cronjob und kein SSH zur Verfuegung
     steht.
+  - Optionaler JSON-Body: `{ "quarantaene_token": "<Token aus GET /admin/wartung>" }`.
+    Ohne Body bleibt der Endpunkt kompatibel und fuehrt alle anderen
+    Aufraeumarbeiten aus; abgelaufene Quarantaenedateien werden dann nur
+    gemeldet, nicht geloescht. Ein vorhandener Body muss gueltiges JSON sein.
   - Response: JSON mit `ausgefuehrt_am`, `befunde`, `nach_typ`, `items`,
     `abgebrochen`
   - `abgebrochen: true` heisst, dass das Zeitbudget nicht gereicht hat und

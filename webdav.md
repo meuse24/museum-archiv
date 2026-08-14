@@ -689,6 +689,9 @@ korrekten Einheiten KiB, MiB und GiB.
   Bytes erscheinen im Wartungspanel, jede Löschung im Beilagenjournal.
   CLI und Nachtlauf erhalten bewusst kein Bestätigungstoken: Sie melden
   abgelaufene Quarantänedateien, löschen sie aber nicht unbeaufsichtigt.
+  Auch der bestehende Wartungs-POST bleibt ohne Body gültig. Nur zum
+  bestätigten Löschen darf er optional `quarantaene_token` als JSON erhalten;
+  vorhandenes ungültiges JSON wird weiterhin mit 400 abgewiesen.
 
 ---
 

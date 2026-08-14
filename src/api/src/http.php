@@ -235,7 +235,7 @@ function museum_send_error(string $error, int $statusCode, array $extra = []): v
     museum_send_json(['error' => $error] + $extra, $statusCode);
 }
 
-function museum_read_json_body(): array
+function museum_read_json_body(bool $allowEmpty = false): array
 {
     $maxBytes = getenv('MUSEUM_MAX_JSON_BYTES');
     $maxBytes = $maxBytes === false ? 0 : (int) $maxBytes;
@@ -263,6 +263,10 @@ function museum_read_json_body(): array
         }
     } else {
         $rawBody = file_get_contents('php://input') ?: '';
+    }
+
+    if ($allowEmpty && $rawBody === '') {
+        return [];
     }
 
     $data = json_decode($rawBody, true);
