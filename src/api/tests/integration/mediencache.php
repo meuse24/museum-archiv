@@ -65,6 +65,10 @@ try {
     assertMediaCache(file_get_contents($first['path']) === $contentsA && $storage->copies === 1, 'Cached bytes are incorrect');
     $second = $cache->fetch($pathA, $checksumA);
     assertMediaCache(is_array($second) && $second['cache_hit'] && $storage->copies === 1, 'Second read did not hit the cache');
+    $cacheRoot = $root . '/uploads/.cache';
+    clearstatcache(true, $cacheRoot);
+    $cacheMode = fileperms($cacheRoot);
+    assertMediaCache($cacheMode !== false && ($cacheMode & 0020) === 0020, 'Cache root is not group-writable');
 
     // Beschaedigte Cachekopien werden nicht ausgeliefert.
     file_put_contents($second['path'], 'xxxx');
@@ -98,6 +102,20 @@ try {
     museum_media_cache_invalidate($root, $checksumB);
     assertMediaCache(!is_file($cachedB['path']), 'Invalidation kept a deleted attachment in the cache');
     museum_media_cache_invalidate($root, null);
+
+    // Ein strukturell blockierter Cache bildet denselben Kernfall wie ein
+    // root:root/0755-Verzeichnis fuer den Webbenutzer deterministisch ab.
+    $blockedRoot = $root . '-blocked';
+    assertMediaCache(mkdir($blockedRoot . '/uploads', 0775, true), 'Could not create blocked cache fixture');
+    file_put_contents($blockedRoot . '/uploads/.cache', 'not-a-directory');
+    $blockedLocal = new LocalStorage($blockedRoot);
+    $blockedLocal->putFile($pathA, mediaCacheFixture($contentsA));
+    $blockedStorage = new CountingMediaStorage($blockedLocal);
+    $fallback = (new MuseumMedienCache($blockedRoot, $blockedStorage, 8))->fetch($pathA, $checksumA);
+    assertMediaCache(is_array($fallback) && $fallback['temporary'] && !$fallback['cache_hit'], 'Unavailable cache did not fall back to a temporary file');
+    assertMediaCache(file_get_contents($fallback['path']) === $contentsA, 'Cache fallback returned incorrect bytes');
+    @unlink($fallback['path']);
+    mediaCacheRemoveTree($blockedRoot);
 
     fwrite(STDOUT, "Media cache integration checks passed\n");
 } finally {

@@ -208,7 +208,7 @@ docker compose exec -T backend sh -lc "cat $dump" | docker compose exec -T -e "M
 
 Erwartet werden danach 50 Tabellen und 4 Views; `museum_v2_probe` anschliessend wieder loeschen.
 
-Reparaturjob und Integrationstests laufen im Container als `root`, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält neu angelegte Beilagenverzeichnisse und `uploads/.beilagen-operations.jsonl` gruppenschreibbar - beim Provider genügt das, weil FTP- und PHP-Benutzer dieselbe Gruppe teilen. Im Container tun sie das nicht: Ein Verzeichnis aus einem root-Lauf gehört `root:root`, und der nächste Upload scheitert mit `local_storage_permissions_failed` an einem 500er.
+Reparaturjob und Integrationstests laufen im Container als `root`, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält neu angelegte Beilagenverzeichnisse, `uploads/.beilagen-operations.jsonl` und neue Cacheverzeichnisse gruppenschreibbar - beim Provider genügt das, weil FTP- und PHP-Benutzer dieselbe Gruppe teilen. Im Container tun sie das nicht: Ein Verzeichnis aus einem root-Lauf gehört `root:root`, und der nächste Upload scheitert mit `local_storage_permissions_failed` an einem 500er. Ist nur `uploads/.cache/` betroffen, fällt die Bildauslieferung sicher auf eine Tempdatei zurück; der Cache darf den Kernpfad nicht blockieren.
 
 Dagegen wirken zwei Dinge. Erstens zieht der Backend-Entrypoint (`docker/backend/entrypoint.sh`) `uploads/` bei jedem Containerstart wieder auf `www-data`. Zweitens laufen alle Kommandos, die selbst in `uploads/` schreiben - der Beilagen-Integrationstest, `beilagen-pruefen.php` und `nachtlauf.php` - mit `-u www-data`, damit das Problem gar nicht erst entsteht. Wurde das doch einmal vergessen, genügt:
 

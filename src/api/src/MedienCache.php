@@ -31,7 +31,17 @@ final class MuseumMedienCache
 
         $key = $checksum ?? hash('sha256', str_replace('\\', '/', $relativePath));
         $directory = $this->root . DIRECTORY_SEPARATOR . substr($key, 0, 2);
-        $this->ensureDirectory($directory);
+        try {
+            $this->ensureDirectory($directory);
+        } catch (RuntimeException $e) {
+            if ($e->getMessage() !== 'media_cache_unavailable') {
+                throw $e;
+            }
+            // Der Cache ist nur eine Optimierung. Ein fremder Besitzer oder
+            // zu enge Rechte unter uploads/.cache duerfen einen vorhandenen
+            // Anhang nicht unerreichbar machen.
+            return $this->downloadTemporary($relativePath, $checksum, sys_get_temp_dir());
+        }
         $target = $directory . DIRECTORY_SEPARATOR . $key . '.bin';
         if ($this->isValid($target, $checksum)) {
             @touch($target);
@@ -167,8 +177,18 @@ final class MuseumMedienCache
 
     private function ensureDirectory(string $directory): void
     {
-        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        if ($directory !== $this->root && str_starts_with($directory, $this->root . DIRECTORY_SEPARATOR)) {
+            // mkdir(..., recursive: true) wendet den Modus unter einer umask
+            // nicht verlaesslich auf jede Zwischenebene an. Die Cachewurzel
+            // daher separat anlegen und fuer Web- und CLI-Benutzer oeffnen.
+            $this->ensureDirectory($this->root);
+        }
+        if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
             throw new RuntimeException('media_cache_unavailable');
+        }
+        if ($directory === $this->root || str_starts_with($directory, $this->root . DIRECTORY_SEPARATOR)) {
+            @chmod($directory, 0775);
+            clearstatcache(true, $directory);
         }
         if (!is_writable($directory)) {
             throw new RuntimeException('media_cache_unavailable');

@@ -510,6 +510,14 @@ Bilddaten anzuhängen. Die vollständige SHA-256-Validierung bei jedem
 Cachetreffer bleibt bewusst erhalten: Sie verhindert die Auslieferung einer
 lokal beschädigten Kopie.
 
+**Rechte-Fallback:** Der Cache bleibt eine reine Optimierung. Kann PHP
+`uploads/.cache/` wegen Besitzer oder Rechten nicht verwenden, lädt die
+Auslieferung vollständig in eine System-Tempdatei und bleibt verfügbar. Neu
+angelegte Cachewurzel- und Präfixverzeichnisse werden trotz umask zusätzlich
+auf `0775` gesetzt, damit Web- und CLI-Prozesse derselben Gruppe sie gemeinsam
+verwenden können. Der Integrationstest erzwingt einen strukturell
+unbenutzbaren Cache und läuft zusätzlich als `www-data`.
+
 ### Phase 5 · Umschalten
 
 **Blocker — vor diesem Schritt zwingend erledigt:**

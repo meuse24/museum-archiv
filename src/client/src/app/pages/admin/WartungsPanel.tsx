@@ -118,9 +118,7 @@ export function WartungsPanel() {
                 <Typography variant="caption" color="text.secondary">
                   {speicher.data.source === 'webdav_quota'
                     ? 'Direkte Quota-Angabe des WebDAV-Speichers.'
-                    : speicher.data.source === 'database_sum'
-                      ? 'Geschaetzt aus den in der Datenbank erfassten Dateigroessen.'
-                      : 'Geschaetzt aus den in der Datenbank erfassten Dateigroessen.'}
+                    : 'Geschaetzt aus den in der Datenbank erfassten Dateigroessen.'}
                 </Typography>
                 {speicher.data.warning && <Alert severity="warning">Der Beilagenspeicher ist zu mindestens 80 % belegt.</Alert>}
               </Stack>
