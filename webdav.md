@@ -26,6 +26,12 @@ Der komplette Upload-Ablauf der Anwendung (PUT auf `.tmp` → MOVE auf den
 Endnamen) läuft damit gegen World4You. Alle Statuscodes decken sich mit dem,
 was `src/api/src/storage/webdav.php` erwartet.
 
+**Aktueller Gegencheck am 14.08.2026 nach dem Phase-3-Deployment:** Der
+produktive `webdav-health` erreicht die Cloud, erhaelt aber HTTP 401. Die
+Zugangsdaten beziehungsweise deren Gueltigkeit sind deshalb vor Phase 5 neu zu
+pruefen. Die unten gemessenen PHP-Grenzen und Bildfunktionen stammen aus
+derselben Live-Antwort und sind davon unabhaengig gueltig.
+
 Die letzte Zeile ist die wichtigste Zahl im ganzen Dokument: **rund 0,5 s je
 Verzeichnis.** Ein Bestand mit 200 Exponaten braucht über 200 Anfragen allein
 zum Auflisten — deshalb hat jede Auflistung eine Frist, und deshalb ist der
@@ -372,14 +378,14 @@ Bytes, und die Duplikaterkennung (`beilagen.php:125`) greift nicht mehr.
 
 ### Phase 3 · PHP-Grenzen des Providers klären
 
-**Begonnen am 14.08.2026.** Der geschuetzte Endpunkt `admin/webdav-health`
+**Abgeschlossen am 14.08.2026.** Der geschuetzte Endpunkt `admin/webdav-health`
 liefert jetzt die Roh- und Bytewerte von `upload_max_filesize`,
 `post_max_size` und `memory_limit`, die Laufzeitgrenze sowie die effektive
 Uploadgrenze aus PHP- und Anwendungskonfiguration. Damit lassen sich die
 Providerwerte ohne SSH und ohne oeffentliches `phpinfo()` feststellen.
 
-- [ ] Die ausgegebenen Werte nach dem naechsten World4You-Deployment abrufen
-      und hier festhalten.
+- [x] Die ausgegebenen Werte nach dem World4You-Deployment abrufen und hier
+      festhalten.
 - [x] `UPLOAD_ERR_INI_SIZE` und `UPLOAD_ERR_FORM_SIZE` als
       `request_too_large` (413) mit wirksamer Grenze melden.
 - [x] Den Sonderfall behandeln, dass PHP bei ueberschrittenem `post_max_size`
@@ -396,7 +402,24 @@ PHP-Server mit `post_max_size=1M` und `upload_max_filesize=512K` weist zudem
 beide 413-Zweige mit echten Multipart-Uploads von 2 MiB beziehungsweise
 700 KiB end-to-end nach. Diagnose und Durchsetzung lesen den
 `MUSEUM_MAX_UPLOAD_BYTES`-Default aus derselben zentralen Funktion. Offen
-bleibt nur die Messung der konkreten Providerwerte.
+blieb danach nur die Messung der konkreten Providerwerte.
+
+**Produktive Messung:** Die authentifizierte Live-Abfrage gegen
+`meuse24.info/archiv` ergab:
+
+| Grenze | Providerwert | Bytes |
+|---|---:|---:|
+| `upload_max_filesize` | 60M | 62.914.560 |
+| `post_max_size` | 128M | 134.217.728 |
+| `memory_limit` | 256M | 268.435.456 |
+| `max_execution_time` | 120 s | — |
+| `MUSEUM_MAX_UPLOAD_BYTES` | 25 MiB | 26.214.400 |
+| effektive Uploadgrenze | 25 MiB | 26.214.400 |
+
+Damit liegt keine PHP-Grenze unter dem Anwendungslimit; ein Upload bis 25 MiB
+kommt bei PHP an und wird von der Anwendung kontrolliert behandelt. GD, EXIF
+und WebP sind beim Provider vorhanden, die Bildverarbeitung meldet `ready`.
+Der Gesamt-Healthstatus war wegen des separaten WebDAV-401 dennoch 503.
 
 ### Phase 4 · Auslieferung entlasten
 
