@@ -346,6 +346,10 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
             || preg_match('/^\.wartung-cursor\.json\.[0-9a-f]+\.tmp$/', $relativePath)
             || $relativePath === '.wartung-cursor.progress.json'
             || preg_match('/^\.wartung-cursor\.progress\.json\.[0-9a-f]+\.tmp$/', $relativePath)
+            || $relativePath === '.quarantaene-inventar.json'
+            || $relativePath === '.quarantaene-inventar.lock'
+            || $relativePath === '.quarantaene-inventar.generation'
+            || preg_match('/^\.quarantaene-inventar\.(?:json|generation)\.[0-9a-f]+\.tmp$/', $relativePath)
         ) {
             continue;
         }

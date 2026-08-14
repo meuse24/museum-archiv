@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/WartungsCursor.php';
+require_once __DIR__ . '/QuarantaenenInventar.php';
 require_once __DIR__ . '/php_umgebung.php';
 require_once __DIR__ . '/MedienCache.php';
 
@@ -11,8 +12,8 @@ final class BeilagenPruefer
     private int $metadatenGeprueft = 0;
     private int $pruefsummenGeprueft = 0;
     private bool $vollpruefung = false;
-    /** @var array{dateien: int, bytes: int, abgelaufen: int, abgelaufene_bytes: int, aufbewahrung_tage: int, loesch_token: string|null} */
-    private array $quarantaene = ['dateien' => 0, 'bytes' => 0, 'abgelaufen' => 0, 'abgelaufene_bytes' => 0, 'aufbewahrung_tage' => 90, 'loesch_token' => null];
+    /** @var array{dateien: int, bytes: int, abgelaufen: int, abgelaufene_bytes: int, aufbewahrung_tage: int, loesch_token: string|null, vollstaendig: bool, inventar_erstellt_am: string|null} */
+    private array $quarantaene = ['dateien' => 0, 'bytes' => 0, 'abgelaufen' => 0, 'abgelaufene_bytes' => 0, 'aufbewahrung_tage' => 90, 'loesch_token' => null, 'vollstaendig' => false, 'inventar_erstellt_am' => null];
 
     public function __construct(
         private PDO $pdo,
@@ -30,7 +31,7 @@ final class BeilagenPruefer
         return $this->abgebrochen;
     }
 
-    /** @return array{metadaten_geprueft: int, pruefsummen_geprueft: int, vollpruefung: bool, quarantaene: array<string, int|string|null>} */
+    /** @return array{metadaten_geprueft: int, pruefsummen_geprueft: int, vollpruefung: bool, quarantaene: array<string, int|string|bool|null>} */
     public function statistik(): array
     {
         return [
@@ -55,7 +56,7 @@ final class BeilagenPruefer
         $this->metadatenGeprueft = 0;
         $this->pruefsummenGeprueft = 0;
         $this->vollpruefung = $vollpruefung;
-        $this->quarantaene = ['dateien' => 0, 'bytes' => 0, 'abgelaufen' => 0, 'abgelaufene_bytes' => 0, 'aufbewahrung_tage' => museum_php_env_int('MUSEUM_QUARANTINE_RETENTION_DAYS', 90, 1), 'loesch_token' => null];
+        $this->quarantaene = ['dateien' => 0, 'bytes' => 0, 'abgelaufen' => 0, 'abgelaufene_bytes' => 0, 'aufbewahrung_tage' => museum_php_env_int('MUSEUM_QUARANTINE_RETENTION_DAYS', 90, 1), 'loesch_token' => null, 'vollstaendig' => false, 'inventar_erstellt_am' => null];
         $frist = $zeitbudgetSekunden !== null && $zeitbudgetSekunden > 0
             ? microtime(true) + $zeitbudgetSekunden
             : null;
@@ -74,6 +75,15 @@ final class BeilagenPruefer
             'pending_files' => [], 'pending_index' => 0, 'batch_id' => null,
             'storage_complete' => false,
         ];
+
+        // Die Hauptpruefung ist bereits vollstaendig abgeschlossen. Nur der
+        // rekursive Quarantaene-Abstieg braucht noch weitere Webbudgets.
+        if ($cursorStore !== null && $cursor['phase'] === 'quarantine') {
+            $findings = [];
+            $this->pruefeQuarantaene($findings, $apply, $now, $frist, $quarantaeneToken);
+            if (!$this->abgebrochen) { $cursorStore->clear(); }
+            return $findings;
+        }
 
         $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, dateigroesse, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
         $rows = $stmt->fetchAll();
@@ -255,11 +265,19 @@ final class BeilagenPruefer
             $cursorStore?->advancePending($cursor);
         }
 
+        $hauptlaufVollstaendig = $cursor['storage_complete'] && (int) $cursor['pending_index'] === count($cursor['pending_files']);
+        if (!$this->abgebrochen && $cursorStore !== null && $hauptlaufVollstaendig) {
+            $cursor['phase'] = 'quarantine';
+            $cursor['storage_cursor'] = null;
+            $cursor['pending_files'] = [];
+            $cursor['pending_index'] = 0;
+            $cursor['batch_id'] = null;
+            $cursorStore->save($cursor);
+        }
         if (!$this->abgebrochen) {
             $this->pruefeQuarantaene($findings, $apply, $now, $frist, $quarantaeneToken);
         }
-
-        if ($cursorStore !== null && $cursor['storage_complete'] && (int) $cursor['pending_index'] === count($cursor['pending_files']) && !$this->abgebrochen) {
+        if ($cursorStore !== null && !$this->abgebrochen) {
             $cursorStore->clear();
         }
 
@@ -269,17 +287,21 @@ final class BeilagenPruefer
     /** @param list<array<string, mixed>> $findings */
     private function pruefeQuarantaene(array &$findings, bool $apply, int $now, ?float $deadline, ?string $bestaetigungsToken): void
     {
+        $inventar = new QuarantaenenInventar($this->projectRoot);
         try {
-            $auflistung = $this->storage->listFiles('.verwaist', $deadline);
+            $auflistung = $inventar->scan(
+                $this->storage,
+                $deadline,
+                $now,
+                museum_php_env_int('MUSEUM_QUARANTINE_SCAN_TTL_SECONDS', 86400, 60),
+            );
         } catch (Throwable $e) {
             if (!$this->istFristablauf($e, $deadline)) { throw $e; }
             $this->abgebrochen = true;
             return;
         }
-        if (!$auflistung['complete']) {
-            $this->abgebrochen = true;
-            return;
-        }
+        $this->quarantaene['vollstaendig'] = $auflistung['complete'];
+        $this->quarantaene['inventar_erstellt_am'] = is_int($auflistung['completed_at']) ? date(DATE_ATOM, $auflistung['completed_at']) : null;
         $abgelaufen = [];
         $grenze = date('Ymd', $now - $this->quarantaene['aufbewahrung_tage'] * 86400);
         foreach ($auflistung['files'] as $file) {
@@ -289,14 +311,39 @@ final class BeilagenPruefer
             if (preg_match('#^\.verwaist/(\d{8})/[^/]+$#', (string) $file['path'], $match) !== 1) { continue; }
             $datum = DateTimeImmutable::createFromFormat('!Ymd', $match[1]);
             if (!$datum || $datum->format('Ymd') !== $match[1] || $match[1] > $grenze) { continue; }
-            $abgelaufen[] = ['path' => (string) $file['path'], 'bytes' => $bytes, 'modified_at' => (int) ($file['modified_at'] ?? 0)];
+            $abgelaufen[] = ['path' => (string) $file['path'], 'bytes' => $bytes, 'size' => is_int($file['size'] ?? null) ? $file['size'] : null, 'modified_at' => (int) ($file['modified_at'] ?? 0)];
             $this->quarantaene['abgelaufen']++;
             $this->quarantaene['abgelaufene_bytes'] += $bytes;
+        }
+        if (!$auflistung['complete']) {
+            $this->abgebrochen = true;
+            return;
         }
         usort($abgelaufen, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
         $token = hash('sha256', (string) json_encode($abgelaufen, JSON_UNESCAPED_SLASHES));
         $this->quarantaene['loesch_token'] = $abgelaufen === [] ? null : $token;
         $darfLoeschen = $apply && $abgelaufen !== [] && is_string($bestaetigungsToken) && hash_equals($token, $bestaetigungsToken);
+        if ($darfLoeschen) {
+            try {
+                foreach ($abgelaufen as $datei) {
+                    $metadata = $this->storage->metadata($datei['path'], $deadline);
+                    if (
+                        $metadata === null
+                        || ($datei['size'] !== null && $metadata['size'] !== null && $metadata['size'] !== $datei['size'])
+                        || ($datei['modified_at'] > 0 && $metadata['modified_at'] > 0 && $metadata['modified_at'] !== $datei['modified_at'])
+                    ) {
+                        $darfLoeschen = false;
+                        $inventar->invalidate();
+                        break;
+                    }
+                }
+            } catch (Throwable $e) {
+                if (!$this->istFristablauf($e, $deadline)) { throw $e; }
+                $this->abgebrochen = true;
+                return;
+            }
+        }
+        if ($darfLoeschen) { $inventar->invalidate(); }
         foreach ($abgelaufen as $datei) {
             if ($deadline !== null && microtime(true) >= $deadline) { $this->abgebrochen = true; break; }
             $findings[] = ['typ' => 'quarantaene_abgelaufen', 'path' => $datei['path'], 'bytes' => $datei['bytes'], 'aktion' => $darfLoeschen ? 'geloescht' : 'bestaetigen'];
@@ -392,6 +439,7 @@ final class BeilagenPruefer
         if ($apply) {
             museum_beilage_journal($this->projectRoot, 'quarantine-orphan', ['from' => $path, 'to' => $target]);
             $this->storage->move($path, $target);
+            (new QuarantaenenInventar($this->projectRoot))->invalidate();
         }
     }
 

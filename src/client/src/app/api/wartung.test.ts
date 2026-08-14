@@ -156,12 +156,23 @@ describe('fuehreWartungAus', () => {
         { typ: 'alte_tempdatei', path: 'beilagen/000/000001/b.jpg.tmp', aktion: 'geloescht' },
       ],
       abgebrochen: false,
+      pruefung: {
+        metadaten_geprueft: 4,
+        pruefsummen_geprueft: 1,
+        vollpruefung: false,
+        quarantaene: {
+          dateien: 2, bytes: 30, abgelaufen: 1, abgelaufene_bytes: 12,
+          aufbewahrung_tage: 90, loesch_token: 'next-token', vollstaendig: true,
+          inventar_erstellt_am: '2026-08-14T10:00:00+02:00',
+        },
+      },
     });
 
     const lauf = await fuehreWartungAus('quarantine-token');
 
     expect(lauf.befunde).toBe(2);
     expect(lauf.abgebrochen).toBe(false);
+    expect(lauf.pruefung?.quarantaene).toMatchObject({ vollstaendig: true, loesch_token: 'next-token' });
     const aufrufe = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
     const lauffAufruf = aufrufe.find(([url]) => String(url).includes('wartung-ausfuehren'));
     expect(lauffAufruf?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ quarantaene_token: 'quarantine-token' }) });

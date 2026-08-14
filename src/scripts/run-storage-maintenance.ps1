@@ -29,7 +29,7 @@ $snapshotArgs = @(
     "--ziel=$containerBackupRoot", "--aufbewahrung=$RetentionDays"
 )
 $fullCheckArgs = @(
-    'compose', 'run', '--rm', '-T',
+    'compose', 'run', '--rm', '-T', '-u', 'www-data',
     '-e', 'MUSEUM_DB_PROFILE=remote',
     '-e', 'MUSEUM_STORAGE_PROFILE=remote',
     'backend', 'php', 'api/bin/beilagen-pruefen.php', '--vollpruefung'

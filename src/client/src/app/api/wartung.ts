@@ -45,11 +45,14 @@ export type QuarantaeneStatus = {
   abgelaufene_bytes: number;
   aufbewahrung_tage: number;
   loesch_token: string | null;
+  vollstaendig: boolean;
+  inventar_erstellt_am: string | null;
 };
 
 const QuarantaeneSchema = z.object({
   dateien: z.number(), bytes: z.number(), abgelaufen: z.number(), abgelaufene_bytes: z.number(),
   aufbewahrung_tage: z.number(), loesch_token: z.string().nullable(),
+  vollstaendig: z.boolean(), inventar_erstellt_am: z.string().nullable(),
 });
 
 const SpeicherstatusSchema = z.object({

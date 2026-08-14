@@ -138,7 +138,7 @@ final class WartungsCursor
     {
         if (
             ($state['version'] ?? null) !== 1
-            || !in_array($state['phase'] ?? null, ['database', 'storage'], true)
+            || !in_array($state['phase'] ?? null, ['database', 'storage', 'quarantine'], true)
             || !is_int($state['last_id'] ?? null)
             || $state['last_id'] < 0
             || !(is_array($state['storage_cursor'] ?? null) || ($state['storage_cursor'] ?? null) === null)

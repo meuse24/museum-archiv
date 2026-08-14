@@ -237,6 +237,7 @@ try {
     $freshQuarantine = '.verwaist/20260814/' . museum_uuid_v4() . '.bin';
     $storage->putFile($oldQuarantine, attachmentTemp('old-quarantine'));
     $storage->putFile($freshQuarantine, attachmentTemp('fresh-quarantine'));
+    (new QuarantaenenInventar($projectRoot))->invalidate();
     $paths[] = $oldQuarantine; $paths[] = $freshQuarantine;
     $quarantineReport = new BeilagenPruefer($pdo, $storage, $projectRoot);
     $quarantineFindings = $quarantineReport->pruefen(false, $quarantineNow);
@@ -246,7 +247,13 @@ try {
     assertAttachment(count(array_filter($quarantineFindings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'quarantaene_abgelaufen')) === 1, 'Expired quarantine finding is missing');
     (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true, $quarantineNow, null, false, 'stale-token');
     assertAttachment($storage->exists($oldQuarantine), 'Stale confirmation deleted a quarantine file');
+    $storage->putFile($oldQuarantine, attachmentTemp('changed-after-report'));
     (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true, $quarantineNow, null, false, $quarantineStats['loesch_token']);
+    assertAttachment($storage->exists($oldQuarantine), 'Changed quarantine file was deleted from a stale inventory');
+    $refreshedReport = new BeilagenPruefer($pdo, $storage, $projectRoot);
+    $refreshedReport->pruefen(false, $quarantineNow);
+    $refreshedToken = $refreshedReport->statistik()['quarantaene']['loesch_token'];
+    (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true, $quarantineNow, null, false, $refreshedToken);
     assertAttachment(!$storage->exists($oldQuarantine), 'Confirmed expired quarantine file was not deleted');
     assertAttachment($storage->exists($freshQuarantine), 'Fresh quarantine file was deleted before retention elapsed');
 } finally {

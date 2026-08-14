@@ -166,13 +166,14 @@ export function WartungsPanel() {
             </Box>
           )}
 
-          {quarantaene && quarantaene.dateien > 0 && (
+          {quarantaene && (quarantaene.dateien > 0 || !quarantaene.vollstaendig) && (
             <Box>
               <Typography variant="body2" color="text.secondary">Quarantaene</Typography>
               <Typography variant="caption" color="text.secondary">
                 {quarantaene.dateien} Dateien ({formatiereBytes(quarantaene.bytes)}), davon {quarantaene.abgelaufen}{' '}
                 nach {quarantaene.aufbewahrung_tage} Tagen zur Loeschung freigegeben
                 {quarantaene.abgelaufen > 0 ? ` (${formatiereBytes(quarantaene.abgelaufene_bytes)})` : ''}.
+                {!quarantaene.vollstaendig && ' Die Bestandsaufnahme wird beim naechsten Lauf fortgesetzt.'}
               </Typography>
             </Box>
           )}

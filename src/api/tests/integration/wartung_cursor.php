@@ -72,6 +72,30 @@ final class ChunkedCursorStorage implements MuseumStorage
     }
 }
 
+final class ChunkedQuarantineStorage implements MuseumStorage
+{
+    public int $quarantineListCalls = 0;
+    /** @param list<array{path: string, modified_at: int, size: int}> $files */
+    public function __construct(private MuseumStorage $inner, private array $files) {}
+    public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
+    public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
+    public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
+    public function metadata(string $relativePath, ?float $deadline = null): ?array { return $this->inner->metadata($relativePath, $deadline); }
+    public function exists(string $relativePath, ?float $deadline = null): bool { return $this->inner->exists($relativePath, $deadline); }
+    public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
+    public function checksum(string $relativePath, ?float $deadline = null): ?string { return $this->inner->checksum($relativePath, $deadline); }
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
+    {
+        if ($prefix !== '.verwaist') { return $this->inner->listFiles($prefix, $deadline, $cursor); }
+        $this->quarantineListCalls++;
+        if (($cursor['step'] ?? null) === 1) {
+            return ['files' => [$this->files[1]], 'complete' => true, 'cursor' => null];
+        }
+        return ['files' => [$this->files[0]], 'complete' => false, 'cursor' => ['step' => 1]];
+    }
+}
+
 final class DeadlineCursorStorage implements MuseumStorage
 {
     public function __construct(private MuseumStorage $inner, private int $delayMicroseconds) {}
@@ -246,6 +270,53 @@ try {
         assertCursor(($chunked->checksumCalls[$file['path']] ?? 0) === 1, 'Pending storage file was processed more than once');
     }
 
+    // Auch die rekursive Quarantaene-Auflistung setzt ueber mehrere
+    // Webbudgets fort. Der Hauptlauf ist bereits fertig und wird dabei nicht
+    // erneut von der Datenbankphase an gestartet.
+    $quarantineNow = strtotime('2026-08-14 12:00:00 UTC');
+    $quarantineFiles = [
+        ['path' => '.verwaist/20260101/first.bin', 'modified_at' => $quarantineNow - 1000, 'size' => 5],
+        ['path' => '.verwaist/20260102/second.bin', 'modified_at' => $quarantineNow - 900, 'size' => 6],
+    ];
+    (new QuarantaenenInventar($root))->invalidate();
+    $quarantineSeed = new WartungsCursor($root);
+    $quarantineSeed->save(['phase' => 'quarantine']);
+    unset($quarantineSeed);
+    $chunkedQuarantine = new ChunkedQuarantineStorage($storage, $quarantineFiles);
+    $quarantineFirst = new BeilagenPruefer($pdo, $chunkedQuarantine, $root);
+    $quarantineFirst->pruefen(true, $quarantineNow, 1);
+    assertCursor($quarantineFirst->warAbgebrochen(), 'Incomplete quarantine inventory was reported as complete');
+    assertCursor($quarantineFirst->statistik()['quarantaene']['dateien'] === 1, 'Partial quarantine inventory lost its first batch');
+    $quarantineStateReader = new WartungsCursor($root);
+    $quarantineState = $quarantineStateReader->load();
+    unset($quarantineStateReader);
+    assertCursor($quarantineState['phase'] === 'quarantine', 'Main cursor did not remain in quarantine phase');
+    $quarantineSecond = new BeilagenPruefer($pdo, $chunkedQuarantine, $root);
+    $quarantineFindings = $quarantineSecond->pruefen(true, $quarantineNow, 1);
+    $quarantineStats = $quarantineSecond->statistik()['quarantaene'];
+    assertCursor(!$quarantineSecond->warAbgebrochen(), 'Quarantine inventory did not resume');
+    assertCursor($quarantineStats['vollstaendig'] === true && $quarantineStats['dateien'] === 2, 'Resumed quarantine inventory is incomplete');
+    assertCursor(count($quarantineFindings) === 2 && is_string($quarantineStats['loesch_token']), 'Complete quarantine inventory produced no confirmation set');
+    assertCursor($chunkedQuarantine->quarantineListCalls === 2, 'Quarantine traversal restarted instead of resuming');
+    assertCursor(!is_file($root . '/uploads/.wartung-cursor.json'), 'Completed quarantine phase kept the main cursor');
+
+    // Der lesende GET-Bericht hat absichtlich keinen Hauptcursor, nutzt aber
+    // dasselbe technische Inventar. Zwei Berichte setzen den Remote-Abstieg
+    // fort; ein dritter liest den frischen Komplettstand ohne neuen Zugriff.
+    (new QuarantaenenInventar($root))->invalidate();
+    $reportStorage = new ChunkedQuarantineStorage($storage, $quarantineFiles);
+    $quarantineReportFirst = new BeilagenPruefer($pdo, $reportStorage, $root);
+    $quarantineReportFirst->pruefen(false, $quarantineNow, 1);
+    assertCursor($quarantineReportFirst->warAbgebrochen(), 'Read-only quarantine report hid its partial inventory');
+    $quarantineReportSecond = new BeilagenPruefer($pdo, $reportStorage, $root);
+    $quarantineReportSecond->pruefen(false, $quarantineNow, 1);
+    assertCursor(!$quarantineReportSecond->warAbgebrochen(), 'Read-only quarantine report did not resume');
+    assertCursor($quarantineReportSecond->statistik()['quarantaene']['dateien'] === 2, 'Read-only resumed inventory lost files');
+    $quarantineCachedReport = new BeilagenPruefer($pdo, $reportStorage, $root);
+    $quarantineCachedReport->pruefen(false, $quarantineNow, 1);
+    assertCursor(!$quarantineCachedReport->warAbgebrochen(), 'Fresh quarantine inventory was not reusable');
+    assertCursor($reportStorage->quarantineListCalls === 2, 'Fresh quarantine inventory triggered another WebDAV traversal');
+
     // Ein expliziter CLI-Vollauf darf einen alten Storage-Cursor nicht als
     // Vorwand nehmen, die Datenbankphase aus seinem Bericht auszulassen.
     $absoluteMismatch = $root . '/uploads/' . $paths[0];
@@ -276,6 +347,8 @@ try {
     file_put_contents($root . '/uploads/.wartung-cursor.json.aabbcc.tmp', '{}');
     file_put_contents($root . '/uploads/.wartung-cursor.progress.json', '{}');
     file_put_contents($root . '/uploads/.wartung-cursor.progress.json.aabbcc.tmp', '{}');
+    file_put_contents($root . '/uploads/.quarantaene-inventar.json.aabbcc.tmp', '{}');
+    file_put_contents($root . '/uploads/.quarantaene-inventar.generation.aabbcc.tmp', '{}');
     mkdir($root . '/uploads/.cache/aa', 0775, true);
     file_put_contents($root . '/uploads/.cache/aa/cache.bin', 'cache');
     $zipPath = $root . '/cursor-backup.zip';
@@ -290,6 +363,11 @@ try {
     assertCursor($zip->locateName('uploads/.wartung-cursor.json.aabbcc.tmp') === false, 'Backup contains cursor temp file');
     assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json') === false, 'Backup contains cursor progress file');
     assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json.aabbcc.tmp') === false, 'Backup contains progress temp file');
+    assertCursor($zip->locateName('uploads/.quarantaene-inventar.json') === false, 'Backup contains quarantine inventory');
+    assertCursor($zip->locateName('uploads/.quarantaene-inventar.lock') === false, 'Backup contains quarantine inventory lock');
+    assertCursor($zip->locateName('uploads/.quarantaene-inventar.generation') === false, 'Backup contains quarantine generation');
+    assertCursor($zip->locateName('uploads/.quarantaene-inventar.json.aabbcc.tmp') === false, 'Backup contains quarantine inventory temp file');
+    assertCursor($zip->locateName('uploads/.quarantaene-inventar.generation.aabbcc.tmp') === false, 'Backup contains quarantine generation temp file');
     assertCursor($zip->locateName('uploads/.cache/aa/cache.bin') === false, 'Backup contains media cache');
     $zip->close();
 

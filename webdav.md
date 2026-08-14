@@ -708,14 +708,28 @@ korrekten Einheiten KiB, MiB und GiB.
   bestätigten Löschen darf er optional `quarantaene_token` als JSON erhalten;
   vorhandenes ungültiges JSON wird weiterhin mit 400 abgewiesen.
 
-- [ ] **Quarantäne-Auflistung fortsetzbar machen.** Der aktuelle Bericht
+- [x] **Quarantäne-Auflistung fortsetzbar machen.** Der aktuelle Bericht
       steigt für die Bestands- und Byteanzeige rekursiv durch `.verwaist/`.
       Bei WebDAV kostet jedes Datumsverzeichnis einen eigenen `PROPFIND`; ein
       über 90 Tage gewachsener Bestand kann damit den Rest des Web-Zeitbudgets
       verbrauchen. Vor einem größeren Bestand braucht dieser Teil einen
-      eigenen Fortsetzungspunkt oder einen verlässlich gepflegten Index. Bis
-      dahin löscht ein unvollständiger Lauf nichts, beginnt die Auflistung beim
-      nächsten Aufruf aber wieder von vorn.
+      eigenen Fortsetzungspunkt oder einen verlässlich gepflegten Index.
+
+  **Umgesetzt:** Ein atomar geschriebenes technisches Inventar sammelt die
+  von `listFiles()` gelieferten Batches und setzt mit dessen WebDAV-Cursor im
+  nächsten GET oder POST fort. Der schreibende Hauptcursor wechselt nach
+  Datenbank- und Beilagenphase ausdrücklich auf `quarantine`, sodass diese
+  teuren Schritte nicht wiederholt werden. Erst ein vollständiges Inventar
+  erzeugt ein Lösch-Token; bis dahin zeigt das Panel den Teilstand und der
+  Lauf meldet `abgebrochen: true`. Vollständige Inventare werden
+  standardmäßig einen Tag wiederverwendet
+  (`MUSEUM_QUARANTINE_SCAN_TTL_SECONDS`), jede anwendungsseitige Mutation
+  invalidiert sie sofort über eine atomare Generation. Vor dem ersten
+  Löschen wird die gesamte bestätigte Zielmenge noch einmal per Metadaten
+  abgeglichen. Bei Änderung, fehlender Datei oder Fristablauf wird nichts
+  gelöscht und die Inventarisierung beginnt sicher neu. Inventar, Generation,
+  Lock und Tempdateien sind technische Dateien und vom Vollbackup
+  ausgeschlossen.
 
 ---
 
