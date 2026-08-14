@@ -240,6 +240,28 @@ pwsh -File src/scripts/run-storage-maintenance.ps1 -Mode auto
 pwsh -File src/scripts/run-storage-maintenance.ps1 -Mode monthly
 ```
 
+World4You blockiert den direkten externen MySQL-Zugriff standardmäßig. Der
+Docker-Runner kann den produktiven Snapshot deshalb nicht vom Arbeitsplatz
+aus erzeugen. Nach Freischaltung des SSH-Public-Keys verwendet die
+Produktionsumgebung stattdessen den providerseitigen Runner: PHP läuft auf dem
+Webserver und erreicht dort die Datenbank, anschließend werden Snapshot und
+Laufprotokoll per SCP nach `backups/world4you/` geladen. Der Download wird
+vollständig gegen Größe und SHA-256 aus `manifest.json` geprüft.
+
+```powershell
+pwsh -File src/scripts/run-world4you-maintenance.ps1 -Mode weekly -PlanOnly
+pwsh -File src/scripts/run-world4you-maintenance.ps1 -Mode monthly
+```
+
+Die für diese Installation geprüften Vorgaben (Host, Benutzer, Port,
+Anwendungs- und Sicherungspfad sowie `php82`) sind sichere Standardparameter
+des Skripts. Der private Schlüssel bleibt ausschließlich unter
+`%USERPROFILE%\.ssh\museum_world4you_rsa`; er wird weder hochgeladen noch
+versioniert. Abweichende Werte lassen sich als Parameter übergeben. Für die
+Windows-Aufgabenplanung ist `run-world4you-maintenance.ps1 -Mode auto` zu
+verwenden. Der Docker-Runner bleibt für lokale und für Providerumgebungen mit
+extern erreichbarer Datenbank erhalten.
+
 Exit-Code 0 bedeutet einen fehlerfreien Lauf ohne Befund. Exit-Code 1 steht
 für einen fehlgeschlagenen Snapshot oder Prüfschritt; Exit-Code 2 bedeutet,
 dass die Vollprüfung korrekt beendet wurde, aber mindestens einen Befund

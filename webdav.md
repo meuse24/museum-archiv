@@ -546,7 +546,7 @@ Dann:
 - [x] `config/storage.profile.php` auf `'remote'`.
 - [x] Hilfetext korrigieren: Die Vollsicherung enthält im Cloud-Betrieb **nur**
       die Datenbank (`helpContent.tsx`).
-- [ ] Durchstich: hochladen, anzeigen, herunterladen, löschen, Titelbild,
+- [x] Durchstich: hochladen, anzeigen, herunterladen, löschen, Titelbild,
       Duplikat.
 
 **Der MOVE-Fehlerfall braucht eigene Behandlung.** Scheitert schon das PUT,
@@ -579,6 +579,19 @@ echten Fehlerfall beim Provider: MOVE auf ein vorhandenes Ziel mit
 `Overwrite: F` lieferte HTTP 412, Quelle und Ziel blieben erhalten. Sämtliche
 Testdateien wurden im `finally` entfernt und die abschließende Auflistung war
 leer.
+
+Der Anwendungs-Durchstich ist ebenfalls abgeschlossen: Das Testexponat
+`EXP-2026-0003` erhielt ein PNG mit 30.528 Bytes. Upload, Vorschau,
+Titelbildauswahl und Download funktionierten im Remote-Profil; die Datei lag
+unter dem erwarteten Beilagenpfad und stimmte in Größe und SHA-256 mit dem
+Upload überein. Ein zweiter Upload derselben Datei wurde als Duplikat
+abgewiesen. Dabei gefundene Frontend-Kosmetik ist behoben: Nach der Auswahl
+wird der Dateieingang zurückgesetzt, sodass dieselbe lokale Datei ohne
+Seiten-Neuladen erneut gewählt und anschließend fachlich als Duplikat erkannt
+werden kann. Die aktualisierte Anwendung wurde am 15.08.2026 per SSH
+eingespielt; `config/` und `uploads/` blieben dabei unangetastet. Auf dem
+Provider waren danach 48 PHP-Dateien lint-sauber, das Profil weiterhin
+`remote` und die Vollprüfung ohne Befund.
 
 ### Phase 6 · Sicherung, Überwachung, Betrieb
 
@@ -665,7 +678,8 @@ korrekten Einheiten KiB, MiB und GiB.
       expliziter vollständiger Prüflauf. Implementiert sind Stichprobe und
       `--vollpruefung`.
 - [ ] Betrieblichen Zeitplan fuer den vollstaendigen Prüflauf zusammen mit
-      der Sicherungsplanung festlegen und den ersten Lauf protokollieren.
+      der Sicherungsplanung aktivieren. Der erste manuelle Lauf ist
+      protokolliert und geprüft.
       **Zeitplan und Runner sind vorbereitet:** Samstag 20:00 Uhr wird ein
       versionierter Snapshot erzeugt; am ersten Samstag des Monats folgt
       zusätzlich `--vollpruefung`. Der wöchentlich geplante `-Mode auto`
@@ -674,9 +688,9 @@ korrekten Einheiten KiB, MiB und GiB.
       atomar `backups/betrieb/speicherbetrieb-*.json`
       und liefert bei einem fehlgeschlagenen Schritt Exit-Code 1 sowie bei
       vollständig geprüften, aber auffälligen Beilagen Exit-Code 2. `-PlanOnly`
-      zeigt die exakten Docker-Kommandos ohne externen Zugriff. Offen bleibt
-      bewusst der erste echte, protokollierte Remote-Lauf nach Rotation der
-      Zugangsdaten und Freigabe des Bestands.
+      zeigt die exakten Docker-Kommandos ohne externen Zugriff. Der erste
+      echte Remote-Lauf erfolgte am 15.08.2026 direkt auf dem Provider über
+      SSH, weil World4You externe MySQL-Verbindungen standardmäßig abweist.
       Der Runner verlangt PowerShell 7 (`#requires -Version 7.0`) und hält
       während des gesamten Ablaufs eine exklusive lokale Lockdatei. Ein
       paralleler geplanter oder manueller Start endet kontrolliert mit Exit 1,
@@ -685,11 +699,39 @@ korrekten Einheiten KiB, MiB und GiB.
       `docker-compose.yml` geerbten `MUSEUM_DB_HOST/PORT/NAME/USER/PASS`
       explizit. Diese Variablen haben in `pdo.php` Vorrang vor
       `db.remote.php`; ohne die Leerung hätte der angebliche Remote-Snapshot
-      unbemerkt die lokale Entwicklungsdatenbank gesichert. Der echte externe
-      Zugriff auf die Providerdatenbank wird derzeit mit `Connection refused`
-      abgewiesen und muss vor dem ersten protokollierten Snapshot über einen
-      extern erreichbaren DB-Endpunkt oder eine providerseitige Alternative
-      gelöst werden.
+      unbemerkt die lokale Entwicklungsdatenbank gesichert. Der externe
+      Zugriff auf die Providerdatenbank wird mit `Connection refused`
+      abgewiesen. Die funktionsfähige providerseitige Alternative ist SSH:
+      `php82` greift dort mit derselben Serverkonfiguration auf die Datenbank
+      zu, ohne sie nach außen zu öffnen.
+
+      **Erster echter Sicherungslauf:** Der erste Versuch brach sicher mit
+      `snapshot_beilage_fehlt_2` ab, weil ein alter Test-Datensatz noch auf
+      eine zuvor entfernte Testdatei zeigte. Nach dem fachlichen Löschen genau
+      dieses Testanhangs wurde
+      `museum-snapshot-20260815-013632` erfolgreich außerhalb des Document
+      Roots unter `backups/museum-archiv/` veröffentlicht. Er enthält den
+      konsistenten Dump (50 Tabellen, 4 Views) und eine PNG-Beilage. Der
+      Snapshot wurde per SCP nach
+      `backups/world4you/museum-snapshot-20260815-013632/` geladen; Manifest,
+      Dump und Beilage wurden lokal vollständig gegen Größe und SHA-256
+      geprüft. Die anschließende serverseitige `--vollpruefung` prüfte eine
+      Datei per Metadaten und SHA-256 und meldete null Befunde. Offen ist nur
+      noch die Aktivierung des wöchentlichen beziehungsweise monatlichen
+      Zeitplans und seiner Benachrichtigung.
+
+      **Automatisierbarer Providerweg:**
+      `run-world4you-maintenance.ps1` führt denselben Ablauf über den
+      freigeschalteten SSH-Key direkt auf World4You aus. Er teilt sich Lock,
+      Exit-Code-Semantik und atomare Betriebsprotokolle mit dem Docker-Runner,
+      lädt Snapshot und Providerprotokoll per SCP nach `backups/world4you/`
+      und prüft jede heruntergeladene Datei gegen Größe und SHA-256 aus dem
+      Manifest. Der echte Monatslauf vom 15.08.2026 endete mit `status: ok`:
+      Snapshot `museum-snapshot-20260815-014309`, zwei lokal verifizierte
+      Dateien (Dump plus PNG), Vollprüfung einer Beilage und null Befunde.
+      Damit ist der technische Aufgabenbefehl fertig; die Aufgabe selbst wird
+      erst nach Festlegung des gewünschten Windows-Benutzerkontos und der
+      Benachrichtigung aktiviert.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf
