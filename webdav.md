@@ -617,7 +617,7 @@ und würde die 80-Prozent-Warnung damit wertlos machen. Die Anzeige bleibt als
 Schätzung gekennzeichnet; Bytewerte mit 1024er-Basis tragen durchgängig die
 korrekten Einheiten KiB, MiB und GiB.
 
-- [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
+- [x] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist
       damit keine Sicherung. Verlangt sind:
       - versionierte Sicherung oder Snapshots (etwa `rclone --backup-dir` mit
@@ -628,7 +628,19 @@ korrekten Einheiten KiB, MiB und GiB.
         Dateistand, bevor echte Daten entstehen. Ein Restore mit null Beilagen
         beweist nichts: Für die Probe gehören mindestens ein Bild und ein PDF
         mit zugehörigen Datenbankzeilen angelegt, gesichert, in ein **leeres**
-        Ziel zurückgespielt und anschließend über die Prüfsumme verglichen.
+      Ziel zurückgespielt und anschließend über die Prüfsumme verglichen.
+
+  **Umgesetzt:** `speicher-snapshot.php` erzeugt vollständige, voneinander
+  unabhängige Stände unter `museum-snapshot-<zeitstempel>`. Datenbankdump und
+  Liste der aktiven Beilagen stammen aus demselben konsistenten DB-Lesestand;
+  jede referenzierte Datei wird vollständig kopiert und gegen Datenbankgröße
+  sowie SHA-256 geprüft. Erst danach wird der Snapshot atomar veröffentlicht.
+  Das Manifest protokolliert Tabellen, Views, Größen und Prüfsummen. Standard
+  sind 90 Tage Aufbewahrung; entfernt werden ausschließlich eigene, korrekt
+  benannte Snapshotordner mit Manifest. `snapshot-bereitstellen.php` akzeptiert
+  nur ein leeres Ziel und prüft alle Dateien erneut. Der Integrationstest hat
+  `database.sql` tatsächlich in eine leere MariaDB importiert und ein PNG sowie
+  ein PDF anhand der wiederhergestellten Datenbankprüfsummen verifiziert.
 - [x] Konsistenzlauf für den Fernspeicher: im Regellauf Vorhandensein und
       Größe über `PROPFIND` vergleichen. Das erkennt fehlende Dateien, aber
       **keine stillen Inhaltsänderungen bei gleicher Länge** — deshalb

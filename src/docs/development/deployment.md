@@ -207,6 +207,14 @@ php api/bin/nachtlauf.php --ziel=/pfad/ausserhalb/des/webverzeichnisses --apply
 Das Zielverzeichnis sollte **nicht** im Webverzeichnis liegen — ein Dump
 enthält alle Daten im Klartext.
 
+Im WebDAV-Betrieb reicht das Vollbackup aus der Oberfläche nicht: Es enthält
+dann absichtlich nur die Datenbank. Der vollständige Dateistand wird deshalb
+vom Arbeitsplatz aus als unabhängiger Snapshot gesichert. Der genaue Docker-
+Aufruf, die 90-Tage-Aufbewahrung und der Restore-Test mit leerer MariaDB, PNG
+und PDF stehen in `docker.md`. Ein Snapshot gilt nur dann als erfolgreich,
+wenn `manifest.json` vorhanden ist und der Lauf mit `status: ok` endet. Das
+Backupziel muss außerhalb des Webservers liegen und selbst gesichert werden.
+
 **Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/` und `api/`
 hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das
 Datenbankschema, gehört ab dem ersten echten Datensatz eine Vorwärtsmigration

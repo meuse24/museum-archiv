@@ -199,6 +199,41 @@ docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/nachtlauf.php --ziel=/var/www/html/uploads/.nachtlauf --apply
 ```
 
+Ein unabhaengiger, versionierter Snapshot aus Datenbank und Beilagen wird auf
+dem Arbeitsplatz unter `backups/` erzeugt. Für die Produktivsysteme werden
+beide Profile nur für diesen einmaligen Containerlauf auf `remote` gesetzt:
+
+```bash
+docker compose run --rm -T -e MUSEUM_DB_PROFILE=remote -e MUSEUM_STORAGE_PROFILE=remote backend php api/bin/speicher-snapshot.php --ziel=/var/www/html/backups --aufbewahrung=90
+```
+
+Jeder Ordner `museum-snapshot-JJJJMMTT-HHMMSS` ist ein vollständiger,
+eigenständiger Stand. `manifest.json` enthält SHA-256 und Größe von
+`database.sql` sowie jeder Beilage. Erst nach vollständiger Prüfung wird der
+Ordner atomar sichtbar; fehlende oder veränderte Dateien verwerfen den Lauf.
+Die Rotation entfernt ausschließlich entsprechend benannte Snapshots mit
+gültigem Manifest. Das Ziel muss auf einem gesicherten Datenträger außerhalb
+des Webservers liegen.
+
+Vor einer Wiederherstellung wird ein Snapshot in ein neues, leeres Ziel
+bereitgestellt und dabei erneut vollständig geprüft:
+
+```bash
+docker compose run --rm -T backend php api/bin/snapshot-bereitstellen.php --quelle=/var/www/html/backups/museum-snapshot-JJJJMMTT-HHMMSS --ziel=/var/www/html/backups/restore-test
+```
+
+Danach `restore-test/database.sql` in eine **leere** Datenbank importieren und
+`restore-test/beilagen/` in den konfigurierten Speicher zurückspielen. Niemals
+in eine laufende Installation hineinmischen. Der Integrationstest dafür legt
+ein PNG und ein PDF samt Datenbankzeilen an, importiert den Dump in eine leere
+MariaDB und vergleicht anschließend Datenbank- und Dateiprüfsummen:
+
+```powershell
+$rootLine = Get-Content .env | Where-Object { $_ -match '^MUSEUM_DB_ROOT_PASSWORD=' } | Select-Object -First 1
+$rootPass = ($rootLine -split '=', 2)[1]
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/integration/snapshot_restore.php
+```
+
 Der Lauf schreibt `nachtlauf-<Zeitstempel>.json`, den Dump und dessen SHA-256-Datei. Die Rotation (`--aufbewahrung`) fasst ausschliesslich diese drei eigenen Namensmuster an; fremde Dateien im Zielverzeichnis bleiben erhalten. Er bricht mit Exit-Code 1 ab, wenn der Dump nicht jede Tabelle **und** jede View enthält. Stichprobe der Wiederherstellung in eine Wegwerf-Datenbank:
 
 ```powershell

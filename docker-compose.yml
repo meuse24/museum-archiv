@@ -42,7 +42,9 @@ services:
       - "8000:80"
     volumes:
       - ./src:/var/www/html/src
+      - ./src/config:/var/www/html/config:ro
       - ./uploads:/var/www/html/uploads
+      - ./backups:/var/www/html/backups
     depends_on:
       mariadb:
         condition: service_healthy
