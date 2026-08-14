@@ -26,6 +26,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum') {
     echo '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:quota-used-bytes>2147483648</d:quota-used-bytes><d:quota-available-bytes>8589934592</d:quota-available-bytes></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
     return;
 }
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum/good.bin') {
+    http_response_code(207);
+    header('Content-Type: application/xml');
+    echo '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:getcontentlength>11</d:getcontentlength><d:getlastmodified>Fri, 14 Aug 2026 12:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+    return;
+}
 if ($path === '/museum/good.bin') {
     header('Content-Type: application/octet-stream');
     echo 'webdav-good';
@@ -73,6 +79,9 @@ PHP;
     ]);
     assertWebDavDownload($storage->copyToFile('good.bin', $target), 'WebDAV download returned false');
     assertWebDavDownload(file_get_contents($target) === 'webdav-good', 'WebDAV download bytes are incorrect');
+    $metadata = $storage->metadata('good.bin');
+    assertWebDavDownload(is_array($metadata) && $metadata['size'] === 11 && $metadata['modified_at'] > 0, 'WebDAV metadata is incorrect');
+    assertWebDavDownload($storage->metadata('missing.bin') === null, 'WebDAV metadata did not map 404 to null');
     assertWebDavDownload(!$storage->copyToFile('missing.bin', $target), 'WebDAV 404 was not returned as false');
     assertWebDavDownload(!is_file($target), 'WebDAV 404 left a target file');
     assertWebDavDownload($storage->copyToFile('flaky.bin', $target), 'Retryable WebDAV download failed');

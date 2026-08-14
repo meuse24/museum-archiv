@@ -11,6 +11,8 @@ interface MuseumStorage
     public function stream(string $relativePath): bool;
     /** Kopiert eine Datei vollstaendig in einen lokalen Pfad. false = 404. */
     public function copyToFile(string $relativePath, string $localPath): bool;
+    /** @return array{size: int|null, modified_at: int}|null null = 404 */
+    public function metadata(string $relativePath): ?array;
     public function exists(string $relativePath): bool;
     public function move(string $sourcePath, string $targetPath): void;
     public function checksum(string $relativePath): ?string;

@@ -14,14 +14,16 @@ require_once __DIR__ . '/../src/storage.php';
 require_once __DIR__ . '/../src/BeilagenPruefer.php';
 
 $apply = in_array('--apply', $argv, true);
+$vollpruefung = in_array('--vollpruefung', $argv, true);
 $projectRoot = museum_project_root(dirname(__DIR__, 2));
 try {
     $pruefer = new BeilagenPruefer(museum_pdo(), museum_storage($projectRoot), $projectRoot);
-    $findings = $pruefer->pruefen($apply);
+    $findings = $pruefer->pruefen($apply, null, null, $vollpruefung);
     echo json_encode([
         'command' => 'beilagen:pruefen',
         'mode' => $apply ? 'apply' : 'dry-run',
         'count' => count($findings),
+        'pruefung' => $pruefer->statistik(),
         'findings' => $findings,
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
 } catch (Throwable $e) {

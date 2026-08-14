@@ -391,6 +391,11 @@ try {
         is_int($bericht['unvollstaendig']['datensaetze']),
         'wartung report lacks a count of incomplete records'
     );
+    assertSicherung(
+        is_int($bericht['beilagen']['pruefung']['metadaten_geprueft'] ?? null)
+        && is_int($bericht['beilagen']['pruefung']['pruefsummen_geprueft'] ?? null),
+        'wartung report lacks attachment verification statistics'
+    );
 
     // Der Bericht meldet, er aendert nichts - also darf er auch nichts
     // aendern. Die Zahl der Beilagen bleibt vor und nach dem Aufruf gleich.

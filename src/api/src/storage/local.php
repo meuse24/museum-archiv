@@ -79,6 +79,20 @@ final class LocalStorage implements MuseumStorage
         return is_file($this->absolutePath($relativePath));
     }
 
+    public function metadata(string $relativePath): ?array
+    {
+        $target = $this->absolutePath($relativePath);
+        if (!is_file($target)) {
+            return null;
+        }
+        $size = filesize($target);
+        $modified = filemtime($target);
+        if ($size === false || $modified === false) {
+            throw new RuntimeException('local_storage_read_failed');
+        }
+        return ['size' => $size, 'modified_at' => $modified];
+    }
+
     public function move(string $sourcePath, string $targetPath): void
     {
         $source = $this->absolutePath($sourcePath);
@@ -117,7 +131,7 @@ final class LocalStorage implements MuseumStorage
                 continue;
             }
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($this->root) + 1));
-            $all[] = ['path' => $relative, 'modified_at' => $file->getMTime()];
+            $all[] = ['path' => $relative, 'modified_at' => $file->getMTime(), 'size' => $file->getSize()];
         }
         usort($all, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
 

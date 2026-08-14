@@ -557,6 +557,17 @@ Schaetzung gekennzeichnet, weil er verwaiste Dateien, temporaere Uploads und
 Quarantaene nicht kennen kann. Die Warnschwelle liegt in beiden Faellen bei
 80 Prozent.
 
+Der zweite Betriebsschnitt entkoppelt die Konsistenzkontrolle vom
+Dateivolumen: Der Regellauf liest je aktiver Beilage per `PROPFIND Depth: 0`
+Existenz, Bytegrösse und Änderungszeit und vergleicht die Bytegrösse mit der
+Datenbank. Nur eine taeglich rotierende Stichprobe von standardmaessig bis zu
+zehn vorhandenen Beilagen wird vollstaendig fuer SHA-256 uebertragen. Die Groesse
+laesst sich mit `MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE` anpassen. Der
+CLI-Schalter `beilagen-pruefen.php --vollpruefung` prueft dagegen jede
+vorhandene aktive Beilage vollstaendig. Bericht, Nachtlauf und Wartungspanel
+weisen aus, wie viele Metadaten- und Inhaltspruefungen der jeweilige Aufruf
+tatsaechlich geschafft hat.
+
 - [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist
       damit keine Sicherung. Verlangt sind:
@@ -569,11 +580,14 @@ Quarantaene nicht kennen kann. Die Warnschwelle liegt in beiden Faellen bei
         beweist nichts: Für die Probe gehören mindestens ein Bild und ein PDF
         mit zugehörigen Datenbankzeilen angelegt, gesichert, in ein **leeres**
         Ziel zurückgespielt und anschließend über die Prüfsumme verglichen.
-- [ ] Konsistenzlauf für den Fernspeicher: im Regellauf Vorhandensein und
+- [x] Konsistenzlauf für den Fernspeicher: im Regellauf Vorhandensein und
       Größe über `PROPFIND` vergleichen. Das erkennt fehlende Dateien, aber
       **keine stillen Inhaltsänderungen bei gleicher Länge** — deshalb
       zusätzlich eine Stichprobe voller Prüfsummen je Lauf und ein
-      vollständiger Prüflauf in größerem Abstand.
+      expliziter vollständiger Prüflauf. Implementiert sind Stichprobe und
+      `--vollpruefung`.
+- [ ] Betrieblichen Zeitplan fuer den vollstaendigen Prüflauf zusammen mit
+      der Sicherungsplanung festlegen und den ersten Lauf protokollieren.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf

@@ -189,6 +189,7 @@ Der Reparaturjob läuft standardmäßig als Dry-run. Erst `--apply` führt die p
 ```powershell
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --apply
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/bin/beilagen-pruefen.php --vollpruefung
 ```
 
 Der Nachtlauf fasst Konsistenzreport, Backup-Dump und Aufräumjob zusammen. Das Ziel muss auf einen gemounteten Pfad zeigen, sonst verschwindet der Dump mit dem Container:

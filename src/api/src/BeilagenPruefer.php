@@ -2,10 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/WartungsCursor.php';
+require_once __DIR__ . '/php_umgebung.php';
 
 final class BeilagenPruefer
 {
     private bool $abgebrochen = false;
+    private int $metadatenGeprueft = 0;
+    private int $pruefsummenGeprueft = 0;
+    private bool $vollpruefung = false;
 
     public function __construct(
         private PDO $pdo,
@@ -23,6 +27,16 @@ final class BeilagenPruefer
         return $this->abgebrochen;
     }
 
+    /** @return array{metadaten_geprueft: int, pruefsummen_geprueft: int, vollpruefung: bool} */
+    public function statistik(): array
+    {
+        return [
+            'metadaten_geprueft' => $this->metadatenGeprueft,
+            'pruefsummen_geprueft' => $this->pruefsummenGeprueft,
+            'vollpruefung' => $this->vollpruefung,
+        ];
+    }
+
     /**
      * @param int|null $zeitbudgetSekunden Obergrenze fuer die Speicherzugriffe.
      *   null laesst den Lauf durchlaufen (Kommandozeile); die Oberflaeche gibt
@@ -30,10 +44,13 @@ final class BeilagenPruefer
      *   Providers laeuft und mittendrin abbricht.
      * @return list<array<string, mixed>>
      */
-    public function pruefen(bool $apply = false, ?int $now = null, ?int $zeitbudgetSekunden = null): array
+    public function pruefen(bool $apply = false, ?int $now = null, ?int $zeitbudgetSekunden = null, bool $vollpruefung = false): array
     {
         $now ??= time();
         $this->abgebrochen = false;
+        $this->metadatenGeprueft = 0;
+        $this->pruefsummenGeprueft = 0;
+        $this->vollpruefung = $vollpruefung;
         $frist = $zeitbudgetSekunden !== null && $zeitbudgetSekunden > 0
             ? microtime(true) + $zeitbudgetSekunden
             : null;
@@ -53,8 +70,9 @@ final class BeilagenPruefer
             'storage_complete' => false,
         ];
 
-        $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
+        $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, dateigroesse, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
         $rows = $stmt->fetchAll();
+        $checksumIds = $this->checksumSampleIds($rows, $now, $vollpruefung);
 
         // Erst den vollstaendigen Sollbestand aufbauen, ohne einen einzigen
         // Zugriff auf den Speicher. Schritt 3 entscheidet allein anhand dieser
@@ -92,8 +110,9 @@ final class BeilagenPruefer
                 $cursorStore?->save($cursor);
                 continue;
             }
-            $actual = $this->storage->checksum($path);
-            if ($actual === null) {
+            $metadata = $this->storage->metadata($path);
+            $this->metadatenGeprueft++;
+            if ($metadata === null) {
                 $findings[] = ['typ' => 'datei_fehlt', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'markiert' : 'markieren'];
                 if (is_string($row['pruefsumme']) && $row['pruefsumme'] !== '') {
                     $missingByChecksum[$row['pruefsumme']][] = $row;
@@ -108,8 +127,24 @@ final class BeilagenPruefer
             if ((bool) $row['datei_fehlt'] && $apply) {
                 $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $row['id']]);
             }
-            if (is_string($row['pruefsumme']) && $row['pruefsumme'] !== '' && !hash_equals($row['pruefsumme'], $actual)) {
-                $findings[] = ['typ' => 'pruefsummenabweichung', 'beilage_id' => (int) $row['id'], 'path' => $path, 'erwartet' => $row['pruefsumme'], 'tatsaechlich' => $actual, 'aktion' => 'melden'];
+            if ($metadata['size'] !== null && (int) $row['dateigroesse'] !== $metadata['size']) {
+                $findings[] = [
+                    'typ' => 'groessenabweichung', 'beilage_id' => (int) $row['id'], 'path' => $path,
+                    'erwartet' => (int) $row['dateigroesse'], 'tatsaechlich' => $metadata['size'], 'aktion' => 'melden',
+                ];
+            }
+            if (isset($checksumIds[(int) $row['id']]) && is_string($row['pruefsumme']) && $row['pruefsumme'] !== '') {
+                $actual = $this->storage->checksum($path);
+                $this->pruefsummenGeprueft++;
+                if ($actual === null) {
+                    $findings[] = ['typ' => 'datei_fehlt', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'markiert' : 'markieren'];
+                    $missingByChecksum[$row['pruefsumme']][] = $row;
+                    if ($apply) {
+                        $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 1 WHERE id = :id')->execute(['id' => $row['id']]);
+                    }
+                } elseif (!hash_equals($row['pruefsumme'], $actual)) {
+                    $findings[] = ['typ' => 'pruefsummenabweichung', 'beilage_id' => (int) $row['id'], 'path' => $path, 'erwartet' => $row['pruefsumme'], 'tatsaechlich' => $actual, 'aktion' => 'melden'];
+                }
             }
             $cursor['last_id'] = (int) $row['id'];
             $cursorStore?->save($cursor);
@@ -141,7 +176,7 @@ final class BeilagenPruefer
             // Marker, die im gerade abgeschlossenen Teil gesetzt wurden,
             // stehen im urspruenglichen SELECT noch nicht. Neu lesen, bevor
             // die Storage-Phase daraus Wiederherstellungen ableitet.
-            $rows = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id')->fetchAll();
+            $rows = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, dateigroesse, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id')->fetchAll();
             foreach ($rows as $row) {
                 if ($row['deleted_at'] === null && (bool) $row['datei_fehlt'] && is_string($row['pruefsumme']) && $row['pruefsumme'] !== '') {
                     $missingByChecksum[$row['pruefsumme']][] = $row;
@@ -197,6 +232,27 @@ final class BeilagenPruefer
         }
 
         return $findings;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, true>
+     */
+    private function checksumSampleIds(array $rows, int $now, bool $vollpruefung): array
+    {
+        $candidates = array_values(array_filter($rows, static fn (array $row): bool =>
+            $row['deleted_at'] === null && is_string($row['pruefsumme']) && $row['pruefsumme'] !== ''
+        ));
+        if (!$vollpruefung) {
+            $sampleSize = museum_php_env_int('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE', 10, 0);
+            $salt = gmdate('Y-m-d', $now);
+            usort($candidates, static fn (array $a, array $b): int => strcmp(
+                hash('sha256', $salt . ':' . (int) $a['id']),
+                hash('sha256', $salt . ':' . (int) $b['id'])
+            ));
+            $candidates = array_slice($candidates, 0, $sampleSize);
+        }
+        return array_fill_keys(array_map(static fn (array $row): int => (int) $row['id'], $candidates), true);
     }
 
     /**

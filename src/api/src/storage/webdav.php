@@ -304,6 +304,34 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         throw new RuntimeException($message);
     }
 
+    public function metadata(string $relativePath): ?array
+    {
+        $relativePath = $this->normalizePath($relativePath);
+        $ch = $this->initCurl($this->buildUrl($relativePath));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 0', 'Content-Type: application/xml']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><getcontentlength/><getlastmodified/></prop></propfind>');
+        curl_setopt($ch, CURLOPT_FAILONERROR, false);
+        $body = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = $body === false ? curl_error($ch) : '';
+        curl_close($ch);
+        if ($status === 404) {
+            return null;
+        }
+        if (!is_string($body) || $status !== 207) {
+            throw new RuntimeException($error !== '' ? $error : 'webdav_metadata_failed_' . $status);
+        }
+        $xml = @simplexml_load_string($body);
+        if ($xml === false) {
+            throw new RuntimeException('webdav_metadata_invalid_xml');
+        }
+        $xml->registerXPathNamespace('d', 'DAV:');
+        $size = $this->davIntegerProperty($xml, 'getcontentlength');
+        $modified = $this->davStringProperty($xml, 'getlastmodified');
+        return ['size' => $size, 'modified_at' => strtotime($modified ?? '') ?: 0];
+    }
+
     public function move(string $sourcePath, string $targetPath): void
     {
         $sourcePath = $this->normalizePath($sourcePath);
@@ -415,7 +443,12 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
                 }
 
                 $modified = (string) ($response->xpath('.//d:getlastmodified')[0] ?? '');
-                $files[] = ['path' => $path, 'modified_at' => strtotime($modified) ?: 0];
+                $sizeRaw = trim((string) ($response->xpath('.//d:getcontentlength')[0] ?? ''));
+                $files[] = [
+                    'path' => $path,
+                    'modified_at' => strtotime($modified) ?: 0,
+                    'size' => preg_match('/^[0-9]+$/', $sizeRaw) ? (int) $sizeRaw : null,
+                ];
             }
         }
 
@@ -440,7 +473,7 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         $ch = $this->initCurl($this->buildUrl($relativeDir));
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 1', 'Content-Type: application/xml']);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/></prop></propfind>');
+        curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/><getcontentlength/></prop></propfind>');
         curl_setopt($ch, CURLOPT_FAILONERROR, false);
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -512,8 +545,8 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
             throw new RuntimeException('webdav_quota_invalid_xml');
         }
         $xml->registerXPathNamespace('d', 'DAV:');
-        $used = $this->quotaValue($xml, 'quota-used-bytes');
-        $available = $this->quotaValue($xml, 'quota-available-bytes');
+        $used = $this->davIntegerProperty($xml, 'quota-used-bytes');
+        $available = $this->davIntegerProperty($xml, 'quota-available-bytes');
         if ($used === null || $available === null || $used > PHP_INT_MAX - $available) {
             return null;
         }
@@ -524,18 +557,24 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         ];
     }
 
-    private function quotaValue(SimpleXMLElement $xml, string $property): ?int
+    private function davIntegerProperty(SimpleXMLElement $xml, string $property): ?int
     {
-        $values = $xml->xpath('//d:propstat[contains(d:status, " 200 ")]/d:prop/d:' . $property);
-        if ($values === false || !isset($values[0])) {
-            return null;
-        }
-        $value = trim((string) $values[0]);
+        $value = $this->davStringProperty($xml, $property);
+        if ($value === null) { return null; }
         if (!preg_match('/^[0-9]+$/', $value)) {
             return null;
         }
         $integer = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         return is_int($integer) ? $integer : null;
+    }
+
+    private function davStringProperty(SimpleXMLElement $xml, string $property): ?string
+    {
+        $values = $xml->xpath('//d:propstat[contains(d:status, " 200 ")]/d:prop/d:' . $property);
+        if ($values === false || !isset($values[0])) {
+            return null;
+        }
+        return trim((string) $values[0]);
     }
 
     private function ensureDirectory(string $relativeDir): void

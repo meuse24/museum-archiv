@@ -144,6 +144,7 @@ try {
                 'befunde' => count($befunde),
                 'nach_typ' => (object) $nachTyp,
                 'items' => $befunde,
+                'pruefung' => $beilagenPruefer->statistik(),
                 // Auch die Anzeige kann unvollstaendig sein. Wer das
                 // verschweigt, laesst "keine Befunde" und "nicht zu Ende
                 // geprueft" gleich aussehen.
@@ -215,6 +216,7 @@ try {
             'befunde' => count($befunde),
             'nach_typ' => $nachTyp,
             'abgebrochen' => $pruefer->warAbgebrochen(),
+            'pruefung' => $pruefer->statistik(),
         ]);
 
         museum_send_json([
@@ -227,6 +229,7 @@ try {
             'nach_typ' => (object) $nachTyp,
             'items' => $befunde,
             'abgebrochen' => $pruefer->warAbgebrochen(),
+            'pruefung' => $pruefer->statistik(),
         ]);
     }
 

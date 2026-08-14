@@ -29,6 +29,7 @@ export type WartungsBericht = {
     fehler?: string;
     /** Wahr, wenn die Pruefung ihr Zeitbudget ausgeschoepft hat. */
     abgebrochen?: boolean;
+    pruefung?: { metadaten_geprueft: number; pruefsummen_geprueft: number; vollpruefung: boolean };
   };
 };
 
@@ -112,6 +113,11 @@ const WartungsLaufSchema = z.object({
   ),
   /** Wahr, wenn das Zeitbudget nicht gereicht hat - dann bleibt Arbeit offen. */
   abgebrochen: z.boolean(),
+  pruefung: z.object({
+    metadaten_geprueft: z.number(),
+    pruefsummen_geprueft: z.number(),
+    vollpruefung: z.boolean(),
+  }).optional(),
 });
 
 export type WartungsLauf = z.infer<typeof WartungsLaufSchema>;

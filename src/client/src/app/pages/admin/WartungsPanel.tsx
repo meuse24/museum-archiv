@@ -155,6 +155,18 @@ export function WartungsPanel() {
             </Typography>
           </Box>
 
+          {data.beilagen.pruefung && (
+            <Box>
+              <Typography variant="body2" color="text.secondary">
+                Beilagenpruefung
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {data.beilagen.pruefung.metadaten_geprueft} Dateien per Groesse und{' '}
+                {data.beilagen.pruefung.pruefsummen_geprueft} per SHA-256 geprueft.
+              </Typography>
+            </Box>
+          )}
+
           {data.konsistenz.befunde > 0 && (
             <>
               <Divider />

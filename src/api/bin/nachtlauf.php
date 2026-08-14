@@ -145,7 +145,7 @@ try {
         $typ = (string) $befund['typ'];
         $nachTyp[$typ] = ($nachTyp[$typ] ?? 0) + 1;
     }
-    $bericht['beilagen'] = ['befunde' => count($befunde), 'nach_typ' => $nachTyp, 'items' => $befunde];
+    $bericht['beilagen'] = ['befunde' => count($befunde), 'nach_typ' => $nachTyp, 'items' => $befunde, 'pruefung' => $beilagen->statistik()];
 } catch (Throwable $e) {
     $fehler[] = 'beilagen: ' . $e->getMessage();
     $bericht['beilagen'] = ['fehler' => $e->getMessage()];

@@ -97,6 +97,7 @@ describe('befundText', () => {
     ['datei_fehlt', 'Eintrag ohne Datei'],
     ['verwaiste_datei', 'Datei ohne Eintrag'],
     ['pruefsummenabweichung', 'Datei stimmt nicht mit dem Eintrag ueberein'],
+    ['groessenabweichung', 'Dateigroesse stimmt nicht mit dem Eintrag ueberein'],
     ['aufbewahrung_abgelaufen', 'Aufbewahrungsfrist abgelaufen'],
     ['alte_tempdatei', 'Uebriggebliebene Zwischendatei'],
   ])('uebersetzt %s', (typ, erwartet) => {

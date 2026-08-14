@@ -19,6 +19,28 @@ function attachmentTemp(string $contents): string
     return $path;
 }
 
+final class VanishingChecksumStorage implements MuseumStorage
+{
+    private bool $removed = false;
+    public function __construct(private MuseumStorage $inner, private string $target) {}
+    public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
+    public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
+    public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
+    public function metadata(string $relativePath): ?array { return $this->inner->metadata($relativePath); }
+    public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
+    public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
+    public function checksum(string $relativePath): ?string
+    {
+        if (!$this->removed && $relativePath === $this->target) {
+            $this->removed = true;
+            $this->inner->delete($relativePath);
+        }
+        return $this->inner->checksum($relativePath);
+    }
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array { return $this->inner->listFiles($prefix, $deadline, $cursor); }
+}
+
 $config = museum_database_config();
 assertAttachment($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
 $pdo = museum_create_pdo($config);
@@ -126,7 +148,7 @@ try {
     assertAttachment((is_file($journal) ? filesize($journal) : 0) === $journalBefore, 'Object number change caused a file operation');
 
     $pruefer = new BeilagenPruefer($pdo, $storage, $projectRoot);
-    $findings = $pruefer->pruefen(true);
+    $findings = $pruefer->pruefen(true, null, null, true);
     // Ohne Zeitbudget muss der Lauf vollstaendig sein. Meldete er sich als
     // abgebrochen, wuerde die Oberflaeche zum Nachfassen auffordern, obwohl
     // nichts offen ist - und die Suche nach verwaisten Dateien fiele aus.
@@ -135,9 +157,11 @@ try {
     $journalMode = fileperms($journal);
     assertAttachment($journalMode !== false && ($journalMode & 0022) === 0022, 'Operations journal is not writable across CLI and web users');
     $types = array_unique(array_column($findings, 'typ'));
-    foreach (['datei_fehlt', 'verwaiste_datei', 'pruefsummenabweichung', 'alte_tempdatei', 'upload_unvollendet'] as $type) {
+    foreach (['datei_fehlt', 'verwaiste_datei', 'groessenabweichung', 'pruefsummenabweichung', 'alte_tempdatei', 'upload_unvollendet'] as $type) {
         assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);
     }
+    $fullStats = $pruefer->statistik();
+    assertAttachment($fullStats['vollpruefung'] && $fullStats['pruefsummen_geprueft'] > 0, 'Full checksum verification was not executed');
 
     // Die unterbrochene Befoerderung wurde nachgeholt: Datei am Zielort,
     // Eintrag nicht mehr als fehlend markiert.
@@ -158,9 +182,34 @@ try {
     $orphanFinding = array_values(array_filter($findings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'verwaiste_datei' && ($finding['path'] ?? '') === $orphan))[0] ?? null;
     assertAttachment(is_array($orphanFinding) && $storage->exists((string) $orphanFinding['ziel']), 'Unmatched orphan was not quarantined');
     $orphanTargets[] = (string) $orphanFinding['ziel'];
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE=1');
+    $regular = new BeilagenPruefer($pdo, $storage, $projectRoot);
+    $regular->pruefen(false);
+    $regularStats = $regular->statistik();
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
+    assertAttachment(!$regularStats['vollpruefung'], 'Regular run was reported as full verification');
+    assertAttachment($regularStats['pruefsummen_geprueft'] <= 1, 'Regular run exceeded its checksum sample');
+    assertAttachment($regularStats['metadaten_geprueft'] > $regularStats['pruefsummen_geprueft'], 'Regular run did not prefer metadata checks');
+
+    // Verschwindet eine Datei zwischen PROPFIND und der Stichprobe, muss der
+    // Lauf den gerade noch bestaetigten Marker wieder auf fehlend setzen.
+    $raceName = museum_uuid_v4() . '.pdf';
+    $raceContents = '0123456789';
+    $raceId = $addRow($raceName, hash('sha256', $raceContents));
+    $racePath = $directory . '/' . $raceName; $paths[] = $racePath;
+    $storage->putFile($racePath, attachmentTemp($raceContents), 'application/pdf');
+    $racePruefer = new BeilagenPruefer($pdo, new VanishingChecksumStorage($storage, $racePath), $projectRoot);
+    $raceFindings = $racePruefer->pruefen(true, null, null, true);
+    assertAttachment(
+        count(array_filter($raceFindings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'datei_fehlt' && ($finding['beilage_id'] ?? null) === $raceId)) === 1,
+        'Checksum race did not report the vanished file'
+    );
+    assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $raceId)->fetchColumn() === 1, 'Checksum race did not mark the vanished file');
+
     $second = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
     assertAttachment(count(array_filter($second, static fn (array $finding): bool => in_array($finding['typ'] ?? '', ['verwaiste_datei', 'alte_tempdatei'], true))) === 0, 'Repair job is not idempotent');
 } finally {
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
     foreach (array_unique(array_merge($paths, $orphanTargets)) as $path) { try { $storage->delete($path); } catch (Throwable) {} }
     if (isset($exhibitId)) { $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $exhibitId]); }
     if (isset($userId)) { $pdo->prepare('DELETE FROM benutzer WHERE id = :id')->execute(['id' => $userId]); }

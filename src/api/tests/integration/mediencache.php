@@ -39,6 +39,7 @@ final class CountingMediaStorage implements MuseumStorage
     public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
     public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
     public function copyToFile(string $relativePath, string $localPath): bool { $this->copies++; return $this->inner->copyToFile($relativePath, $localPath); }
+    public function metadata(string $relativePath): ?array { return $this->inner->metadata($relativePath); }
     public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
     public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
     public function checksum(string $relativePath): ?string { return $this->inner->checksum($relativePath); }
