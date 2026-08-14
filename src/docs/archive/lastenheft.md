@@ -5,6 +5,12 @@
 **Version:** 1.0  
 **Stand:** 2025-12-20  
 
+> **Archiviert.** Dieses Lastenheft beschreibt den Stand vor dem Datenmodell v2:
+> XAMPP-Betrieb, Exponate mit Medien statt Beilagen, Kategorien statt Kataloge.
+> Es bleibt als Anforderungsgeschichte erhalten; verwiesene Dateien wie
+> `docs/database.md` oder `db/schema.sql` existieren nicht mehr. Der gültige
+> Stand steht in `src/database/v2/01_ddl.sql` und `src/docs/database/Data_Migration.md`.
+
 ---
 
 ## 1. Ausgangssituation

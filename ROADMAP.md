@@ -283,7 +283,7 @@
 - React Frontend produktiv
 - Legacy-Migration abgeschlossen
 
-**Frühere Änderungen:** Siehe `src/docs/archive/ROADMAPalt.md`
+**Frühere Änderungen:** in der Git-Historie. Die alte Roadmap wurde zusammen mit der übrigen Dokumentation aus der Zeit vor dem Datenmodell v2 entfernt.
 
 ---
 

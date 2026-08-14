@@ -287,9 +287,8 @@ https://meuse24.info/museum/ui/exponat.html?id=200
 
 Dateien sind bereits im Projekt enthalten:
 ```
-lib/ExponatCode.php         # Fallback (nicht verwendet)
 api/src/ExponatCode.php     # Aktive PHP-Version
-ui/exponat-code.js          # JavaScript-Version
+src/client/src/lib/exponatCode.ts  # TypeScript-Version im Frontend
 ```
 
 ### 2. Provider-Upload
@@ -366,9 +365,9 @@ A: Die API gibt einen 404-Fehler zurück. Das Frontend zeigt "Ungültiger Code i
 
 ## Weiterführende Dokumentation
 
-- **API-Dokumentation:** `docs/api.md`
-- **Datenbank-Schema:** `docs/database.md`
-- **CSRF-Protection:** `docs/csrf-protection.md`
+- **API-Dokumentation:** `src/docs/api/api.md`
+- **Datenbank-Schema:** `src/database/v2/01_ddl.sql`, hergeleitet in `src/docs/database/Data_Migration.md`
+- **CSRF-Protection:** `src/docs/api/csrf-protection.md`
 
 ## Changelog
 

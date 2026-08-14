@@ -10,14 +10,9 @@ Thumbs.db
 # Provider credentials stay local. Commit only the *.example.php templates.
 src/config/db.remote.php
 src/config/webdav.remote.php
-config/db.remote.php
-config/webdav.remote.php
 
 # Local database exports and recovery material never belong in Git.
 backups/
 *.sql.gz
 *.sql.zip
 museum-native-*.sql
-
-# Local database restructuring workspace (may contain Office lock files).
-database restructuring/

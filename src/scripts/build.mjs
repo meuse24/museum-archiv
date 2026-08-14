@@ -25,7 +25,6 @@ syncDir(
   path.join(dest, 'api'),
   (src) => !/[\\/]api[\\/]tests([\\/]|$)/.test(src),
 );
-syncDir(path.join(root, 'src', 'lib'), path.join(dest, 'lib'));
 
 const htaccessSrc = path.join(root, 'src', 'client', 'public', '.htaccess');
 const htaccessDest = path.join(dest, '.htaccess');

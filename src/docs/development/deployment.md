@@ -90,7 +90,6 @@ dist/
 ├── index.html          Anwendung
 ├── assets/             JavaScript und CSS
 ├── api/                REST-API (PHP)
-├── lib/                gemeinsame PHP-Bibliothek
 ├── config/             Zugangsdaten und Profil
 ├── uploads/            Beilagen, mit Zugriffssperre
 ├── dino/ favicon.png logo.png
@@ -194,8 +193,8 @@ php api/bin/nachtlauf.php --ziel=/pfad/ausserhalb/des/webverzeichnisses --apply
 Das Zielverzeichnis sollte **nicht** im Webverzeichnis liegen — ein Dump
 enthält alle Daten im Klartext.
 
-**Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/`, `api/` und
-`lib/` hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das
+**Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/` und `api/`
+hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das
 Datenbankschema, gehört ab dem ersten echten Datensatz eine Vorwärtsmigration
 dazu — kein erneuter Lauf von `01_ddl.sql`.
 
