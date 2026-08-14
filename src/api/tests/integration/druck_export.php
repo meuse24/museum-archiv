@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/pdo.php';
 require_once __DIR__ . '/../../src/ExponatAnsichtRepository.php';
+require_once __DIR__ . '/testumgebung.php';
 
 function assertD4(bool $condition, string $message): void
 {
@@ -55,6 +56,8 @@ function d4HttpJson(string $url, string $cookieJar, string $method = 'GET', ?arr
     assertD4(is_string($raw), 'HTTP request failed for ' . $url);
     return ['status' => $status, 'body' => $raw === '' ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR)];
 }
+
+museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
 assertD4($config['name'] === 'museum_v2', 'Integration test requires museum_v2');

@@ -24,17 +24,6 @@ export function befundText(typ: string): string {
   return BEFUND_TEXTE[typ] ?? typ;
 }
 
-/** Klartext fuer die Konsistenzpruefungen aus v_exponat_konsistenz. */
-export const PRUEFUNG_TEXTE: Record<string, string> = {
-  zuordnung_passt_nicht_zum_detailtyp: 'Gruppe passt nicht zur Objektart',
-  raum_gehoert_nicht_zum_standort: 'Raum gehoert nicht zum Standort',
-  ablage_gehoert_nicht_zum_raum: 'Ablage gehoert nicht zum Raum',
-};
-
-export function pruefungText(pruefung: string): string {
-  return PRUEFUNG_TEXTE[pruefung] ?? pruefung;
-}
-
 export type WartungsAmpel = {
   severity: 'success' | 'warning' | 'error';
   text: string;

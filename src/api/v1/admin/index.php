@@ -59,6 +59,8 @@ try {
             'role' => $actor['role'],
             'size' => $backup['size'],
             'files' => $backup['files'],
+            'beilagen_erwartet' => $backup['beilagen_erwartet'],
+            'beilagen_fehlend' => count($backup['beilagen_fehlend']),
         ]);
 
         $timestamp = date('Ymd_His');

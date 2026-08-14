@@ -159,8 +159,12 @@ Sicherung enthält jeden Datensatz und jeden Passwort-Hash.
   wird entfernt. Vor der Auslieferung geprüft: fehlt eine Tabelle oder View, antwortet die Route
   mit `backup_incomplete` (500) und `fehlend: [...]`, statt eine unbrauchbare Datei auszuliefern.
 - `GET /api/v1/admin/full-backup` → ZIP mit `database.sql`, `README.txt` und den Beilagen unter
-  `uploads/`. Dieselbe Prüfung wie oben. Liegt der Dateispeicher fern (Profil `remote`, WebDAV),
-  enthält das Archiv die Beilagen nicht — die `README.txt` sagt das ausdrücklich.
+  `uploads/`. Dieselbe Prüfung wie oben, dazu ein Abgleich Pfad für Pfad: Jede aktive Beilage
+  (`deleted_at IS NULL AND datei_fehlt = 0`) muss als Eintrag im Archiv liegen. Fehlt **jede**
+  erwartete Datei, bricht die Sicherung ab — dann stimmt der Pfad nicht. Einzelne Fehlstellen
+  brechen nicht ab, werden aber in der `README.txt` namentlich aufgeführt; dort steht auch, wie
+  viele der erfassten Beilagen enthalten sind. Liegt der Dateispeicher fern (Profil `remote`,
+  WebDAV), enthält das Archiv die Beilagen nicht — die `README.txt` sagt das ausdrücklich.
 - `GET /api/v1/admin/wartung` → JSON-Bericht ohne Seiteneffekte:
   `{ geprueft_am, konsistenz: { befunde, items, abgeschnitten }, unvollstaendig: { datensaetze,
   abgeschnitten }, beilagen: { befunde, nach_typ, items } }`. Ist der Dateispeicher nicht

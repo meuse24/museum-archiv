@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WartungsBericht } from '../../api/wartung';
-import { befundText, bewerteWartung, formatiereBytes, pruefungText } from './wartungUtils';
+import { befundText, bewerteWartung, formatiereBytes } from './wartungUtils';
 
 function bericht(overrides: Partial<WartungsBericht> = {}): WartungsBericht {
   return {
@@ -93,15 +93,5 @@ describe('befundText', () => {
 
   it('gibt unbekannte Typen unveraendert zurueck', () => {
     expect(befundText('etwas_neues')).toBe('etwas_neues');
-  });
-});
-
-describe('pruefungText', () => {
-  it('uebersetzt die Konsistenzpruefungen aus der View', () => {
-    expect(pruefungText('raum_gehoert_nicht_zum_standort')).toBe('Raum gehoert nicht zum Standort');
-  });
-
-  it('gibt unbekannte Pruefungen unveraendert zurueck', () => {
-    expect(pruefungText('neue_pruefung')).toBe('neue_pruefung');
   });
 });

@@ -242,6 +242,53 @@ function museum_backup_verify_sql(PDO $pdo, string $sql): array
 }
 
 /**
+ * Die Beilagen, deren Datei im Archiv liegen muss.
+ *
+ * Soft geloeschte Zeilen zaehlen nicht - ihre Datei ist bereits weggeraeumt.
+ * Ebenso wenig die vom Reparaturjob als datei_fehlt markierten: dort ist der
+ * Verlust schon bekannt und festgehalten, die Sicherung soll ihn nicht erneut
+ * als eigenen Fehler melden.
+ *
+ * @return list<string> Pfade relativ zu uploads/
+ */
+function museum_backup_aktive_beilagen(PDO $pdo): array
+{
+    $stmt = $pdo->query(
+        'SELECT relativer_pfad, dateiname FROM exponat_beilage '
+        . 'WHERE deleted_at IS NULL AND datei_fehlt = 0'
+    );
+
+    $pfade = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $zeile) {
+        $verzeichnis = trim((string) $zeile['relativer_pfad'], '/');
+        $dateiname = (string) $zeile['dateiname'];
+        if ($dateiname === '') {
+            continue;
+        }
+        $pfade[] = ($verzeichnis === '' ? '' : $verzeichnis . '/') . $dateiname;
+    }
+
+    return $pfade;
+}
+
+/**
+ * Welche aktiven Beilagen fehlen im Archiv?
+ *
+ * @return list<string> Pfade relativ zu uploads/
+ */
+function museum_backup_fehlende_beilagen(PDO $pdo, ZipArchive $zip): array
+{
+    $fehlend = [];
+    foreach (museum_backup_aktive_beilagen($pdo) as $pfad) {
+        if ($zip->locateName('uploads/' . $pfad) === false) {
+            $fehlend[] = $pfad;
+        }
+    }
+
+    return $fehlend;
+}
+
+/**
  * Fügt Verzeichnis rekursiv zu ZIP hinzu
  *
  * @param ZipArchive $zip ZIP-Archive
@@ -289,7 +336,7 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
  * @param PDO $pdo Datenbankverbindung
  * @param string $uploadsPath Absoluter Pfad zum uploads-Ordner
  * @param bool $includeUploads Ob Uploads im ZIP enthalten sein sollen
- * @return array{path: string, size: int, files: int} Backup-Info
+ * @return array{path: string, size: int, files: int, beilagen_erwartet: int, beilagen_fehlend: list<string>} Backup-Info
  * @throws RuntimeException Bei Fehler
  */
 function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeUploads = true): array
@@ -318,7 +365,39 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
             throw new RuntimeException('database.sql konnte nicht ins Archiv geschrieben werden');
         }
 
-        // 2. README hinzufügen
+        // 2. Beilagen hinzufuegen
+        $fileCount = 0;
+        $fehlendeBeilagen = [];
+        $erwarteteBeilagen = 0;
+        if ($includeUploads) {
+            $fileCount = is_dir($uploadsPath)
+                ? museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/')
+                : 0;
+            $fehlendeBeilagen = museum_backup_fehlende_beilagen($pdo, $zip);
+            $erwarteteBeilagen = count(museum_backup_aktive_beilagen($pdo));
+
+            // Eine blosse Dateizaehlung genuegt hier nicht: Unter uploads/
+            // liegt auch das Journal des Beilagenpruefers. Es allein wuerde
+            // eine Sicherung ohne eine einzige Beilage als vollstaendig
+            // durchgehen lassen. Verglichen wird deshalb Pfad fuer Pfad.
+            //
+            // Fehlt jede erwartete Datei, stimmt der Pfad nicht - dann ist die
+            // "Vollsicherung" eine Sicherung ohne die Dateien, die sie
+            // verspricht, und das darf nicht stillschweigend durchgehen.
+            // Einzelne Fehlstellen brechen dagegen nicht ab: dort ist die
+            // Datei schon vor der Sicherung verloren gegangen, und eine
+            // Sicherung zu verweigern macht das nicht besser. Sie werden in
+            // der README benannt.
+            if ($erwarteteBeilagen > 0 && count($fehlendeBeilagen) === $erwarteteBeilagen) {
+                throw new RuntimeException(
+                    'Keine der ' . $erwarteteBeilagen . ' erfassten Beilagen gesichert - erwartet unter: '
+                    . $uploadsPath
+                );
+            }
+        }
+
+        // 3. README hinzufügen - zuletzt, weil sie den Befund zu den Beilagen
+        //    mit aufnimmt.
         $readme = "Museum-Archiv - Sicherung\n";
         $readme .= "=========================\n\n";
         $readme .= "Erstellt: " . date('c') . "\n\n";
@@ -329,7 +408,18 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         $readme .= "                Beim Erstellen geprueft: jede Tabelle und jede View\n";
         $readme .= "                der Quelldatenbank ist enthalten.\n";
         if ($includeUploads) {
-            $readme .= "  uploads/      Die hochgeladenen Beilagen.\n\n";
+            $readme .= "  uploads/      " . ($erwarteteBeilagen - count($fehlendeBeilagen))
+                . " von " . $erwarteteBeilagen . " erfassten Beilagen.\n";
+            if ($fehlendeBeilagen !== []) {
+                $readme .= "\nFEHLENDE DATEIEN\n";
+                $readme .= "----------------\n";
+                $readme .= "Zu diesen Beilagen gibt es einen Eintrag in der Datenbank, aber keine\n";
+                $readme .= "Datei auf dem Server. Sie fehlen auch in dieser Sicherung:\n";
+                foreach ($fehlendeBeilagen as $pfad) {
+                    $readme .= "  " . $pfad . "\n";
+                }
+            }
+            $readme .= "\n";
         } else {
             $readme .= "  uploads/      NICHT enthalten. Die Beilagen liegen nicht auf diesem\n";
             $readme .= "                Server, sondern im eingerichteten Fernspeicher (WebDAV).\n";
@@ -352,24 +442,8 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         }
         $readme .= "4. In config/ die Zugangsdaten eintragen - sie sind aus gutem Grund\n";
         $readme .= "   nicht Teil dieser Sicherung.\n";
-        $zip->addFromString('README.txt', $readme);
-
-        // 3. Beilagen hinzufuegen
-        $fileCount = 0;
-        if ($includeUploads) {
-            $fileCount = is_dir($uploadsPath)
-                ? museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/')
-                : 0;
-
-            // Ein leeres Archiv ist nur dann richtig, wenn es auch keine
-            // Beilagen gibt. Steht etwas in der Datenbank, aber keine einzige
-            // Datei im Archiv, stimmt der Pfad nicht - und die "Vollsicherung"
-            // waere eine Sicherung ohne die Dateien, die sie verspricht.
-            if ($fileCount === 0 && (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn() > 0) {
-                throw new RuntimeException(
-                    'Keine Beilage gesichert, obwohl welche erfasst sind - erwartet unter: ' . $uploadsPath
-                );
-            }
+        if ($zip->addFromString('README.txt', $readme) === false) {
+            throw new RuntimeException('README.txt konnte nicht ins Archiv geschrieben werden');
         }
 
         if ($zip->close() === false) {
@@ -385,6 +459,8 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
             'path' => $tmpFile,
             'size' => $size,
             'files' => $fileCount,
+            'beilagen_erwartet' => $erwarteteBeilagen,
+            'beilagen_fehlend' => $fehlendeBeilagen,
         ];
     } catch (Throwable $e) {
         $zip->close();

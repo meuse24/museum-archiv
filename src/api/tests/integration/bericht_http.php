@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/testumgebung.php';
 
 function assertBerichtHttp(bool $condition, string $message): void
 {
@@ -42,6 +43,8 @@ function berichtHttpRequest(string $url, string $cookieJar, string $method = 'GE
     }
     return ['status' => $status, 'body' => $raw === '' ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR)];
 }
+
+museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
 assertBerichtHttp($config['name'] === 'museum_v2', 'Integration test requires museum_v2');

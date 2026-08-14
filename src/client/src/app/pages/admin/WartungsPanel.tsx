@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { ladeWartungsbericht } from '../../api/wartung';
-import { befundText, bewerteWartung, pruefungText } from './wartungUtils';
+import { checkLabel } from '../reportUtils';
+import { befundText, bewerteWartung } from './wartungUtils';
 
 /**
  * Zeigt denselben Befund wie der naechtliche Wartungslauf - aber nur als
@@ -85,7 +86,7 @@ export function WartungsPanel() {
                       >
                         {item.objektnummer ?? `#${item.exponat_id}`}
                       </Button>
-                      <Typography variant="body2">{pruefungText(item.pruefung)}</Typography>
+                      <Typography variant="body2">{checkLabel(item.pruefung)}</Typography>
                       <Typography variant="caption" color="text.secondary">
                         {item.befund}
                       </Typography>

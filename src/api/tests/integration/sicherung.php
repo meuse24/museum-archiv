@@ -13,6 +13,8 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/../../src/storage.php';
+require_once __DIR__ . '/testumgebung.php';
 
 function assertSicherung(bool $condition, string $message): void
 {
@@ -71,18 +73,7 @@ assertSicherung(
     is_string($adminJar) && is_string($erfasserJar) && is_string($anonymousJar) && is_string($serverLog),
     'Temporary files could not be created'
 );
-// Die Anmeldebremse laesst fuenf Anmeldungen je Minute und IP zu und legt
-// ihren Zaehler im temporaeren Verzeichnis ab. Dieser Test meldet sich
-// zweimal an; laeuft er kurz nach einem anderen Test, zaehlt dessen Anmeldung
-// noch mit und die Bremse greift. Der Zaehler wird deshalb vor dem Start
-// zurueckgesetzt - der Schutz selbst bleibt unangetastet, er wird hier nur
-// nicht mitgeprueft.
-foreach (['auth', 'auth_login', 'admin'] as $scope) {
-    $zaehler = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'museum_rl_' . sha1($scope . '|127.0.0.1') . '.json';
-    if (is_file($zaehler)) {
-        @unlink($zaehler);
-    }
-}
+museum_test_bremse_zuruecksetzen(['auth', 'auth_login', 'admin']);
 
 $port = random_int(19900, 19999);
 $baseUrl = 'http://127.0.0.1:' . $port . '/api/v1';
@@ -238,31 +229,114 @@ try {
         'README does not explain how to restore the backup at a webhoster'
     );
 
-    // Die Vollsicherung muss die Beilagen enthalten, wenn welche erfasst
-    // sind. Ein Archiv mit database.sql und sonst nichts waere keine
-    // Vollsicherung - genau das entstand, solange der Beilagenpfad eine
-    // Verzeichnisebene daneben zeigte.
-    $beilagenInDb = (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn();
-    $lokalerSpeicher = !is_file(dirname(__DIR__, 3) . '/config/db.profile.php')
-        || trim((string) require dirname(__DIR__, 3) . '/config/db.profile.php') !== 'remote';
-    if ($beilagenInDb > 0 && $lokalerSpeicher) {
-        $zipPruefung = new ZipArchive();
-        $zipDatei2 = tempnam(sys_get_temp_dir(), 'museum-sicherung-zip2-');
-        file_put_contents((string) $zipDatei2, $voll['body']);
-        assertSicherung($zipPruefung->open((string) $zipDatei2) === true, 'full-backup could not be reopened');
-        $beilagenImArchiv = 0;
-        for ($i = 0; $i < $zipPruefung->numFiles; $i++) {
-            $name = (string) $zipPruefung->getNameIndex($i);
-            if (str_starts_with($name, 'uploads/') && !str_ends_with($name, '/')) {
-                $beilagenImArchiv++;
-            }
+    // --- Beilagen in der Vollsicherung ----------------------------------
+    // Der Abgleich muss Pfad fuer Pfad erfolgen. Eine blosse Dateizaehlung
+    // liesse sich vom Journal des Beilagenpruefers erfuellen, das ebenfalls
+    // unter uploads/ liegt - das Archiv haette dann eine Datei und keine
+    // einzige Beilage.
+    // Nicht Ebenen abzaehlen: uploads/ und config/ liegen neben src/.
+    $projektWurzel = museum_project_root(dirname(__DIR__, 3));
+    $lokalerSpeicher = !is_file($projektWurzel . '/config/db.profile.php')
+        || trim((string) require $projektWurzel . '/config/db.profile.php') !== 'remote';
+
+    if ($lokalerSpeicher) {
+        $uploadsWurzel = $projektWurzel . '/uploads';
+        $probeExponat = (int) $pdo->query(
+            'SELECT id FROM exponat WHERE deleted_at IS NULL ORDER BY id LIMIT 1'
+        )->fetchColumn();
+        assertSicherung($probeExponat > 0, 'Test requires at least one exhibit');
+
+        $probeVerzeichnis = sprintf('beilagen/%03d/%06d', intdiv($probeExponat, 1000), $probeExponat);
+        $probeDatei = 'test-' . $suffix . '.txt';
+        $probeInhalt = 'Beilagenprobe ' . $suffix;
+        $absolut = $uploadsWurzel . '/' . $probeVerzeichnis;
+        if (!is_dir($absolut)) {
+            mkdir($absolut, 0o775, true);
         }
-        $zipPruefung->close();
-        @unlink((string) $zipDatei2);
-        assertSicherung(
-            $beilagenImArchiv > 0,
-            'full-backup contains no attachments although ' . $beilagenInDb . ' are recorded'
+        file_put_contents($absolut . '/' . $probeDatei, $probeInhalt);
+
+        // Eine vorhandene, eine soft geloeschte und eine als fehlend
+        // markierte Beilage. Nur die erste darf erwartet werden.
+        $einfuegen = $pdo->prepare(
+            'INSERT INTO exponat_beilage (exponat_id, relativer_pfad, dateiname, deleted_at, datei_fehlt) '
+            . 'VALUES (:exponat_id, :pfad, :name, :geloescht, :fehlt)'
         );
+        $einfuegen->execute([
+            'exponat_id' => $probeExponat,
+            'pfad' => $probeVerzeichnis . '/',
+            'name' => $probeDatei,
+            'geloescht' => null,
+            'fehlt' => 0,
+        ]);
+        $einfuegen->execute([
+            'exponat_id' => $probeExponat,
+            'pfad' => $probeVerzeichnis . '/',
+            'name' => 'geloescht-' . $suffix . '.txt',
+            'geloescht' => date('Y-m-d H:i:s'),
+            'fehlt' => 0,
+        ]);
+        $einfuegen->execute([
+            'exponat_id' => $probeExponat,
+            'pfad' => $probeVerzeichnis . '/',
+            'name' => 'bekannt-fehlend-' . $suffix . '.txt',
+            'geloescht' => null,
+            'fehlt' => 1,
+        ]);
+
+        try {
+            $mitBeilage = sicherungRequest($baseUrl . '/admin/index.php?_path=full-backup', $adminJar);
+            assertSicherung(
+                $mitBeilage['status'] === 200,
+                'full-backup with attachments failed with status ' . $mitBeilage['status'] . ': '
+                . substr($mitBeilage['body'], 0, 300)
+            );
+
+            $zipDatei2 = tempnam(sys_get_temp_dir(), 'museum-sicherung-zip2-');
+            file_put_contents((string) $zipDatei2, $mitBeilage['body']);
+            $zipPruefung = new ZipArchive();
+            assertSicherung($zipPruefung->open((string) $zipDatei2) === true, 'full-backup could not be reopened');
+
+            $eintrag = 'uploads/' . $probeVerzeichnis . '/' . $probeDatei;
+            assertSicherung(
+                $zipPruefung->locateName($eintrag) !== false,
+                'full-backup does not contain the attachment at ' . $eintrag
+            );
+            assertSicherung(
+                $zipPruefung->getFromName($eintrag) === $probeInhalt,
+                'the archived attachment does not match the file on disk'
+            );
+
+            // Die soft geloeschte und die bekannt fehlende Beilage duerfen die
+            // Sicherung nicht scheitern lassen - beide haben legitim keine
+            // Datei. Die bekannt fehlende taucht auch nicht in der Liste der
+            // Fehlstellen auf, sonst meldete jede Sicherung denselben, laengst
+            // festgehaltenen Verlust erneut.
+            $liesmich2 = (string) $zipPruefung->getFromName('README.txt');
+            assertSicherung(
+                !str_contains($liesmich2, 'bekannt-fehlend-' . $suffix),
+                'README reports an attachment that is already recorded as missing'
+            );
+            assertSicherung(
+                str_contains($liesmich2, '1 von 1 erfassten Beilagen'),
+                'README does not report the attachment count: ' . substr($liesmich2, 0, 400)
+            );
+            $zipPruefung->close();
+            @unlink((string) $zipDatei2);
+
+            // Gegenprobe: Verschwindet die Datei, muss die Sicherung das
+            // benennen - und darf nicht trotzdem Erfolg melden.
+            unlink($absolut . '/' . $probeDatei);
+            $ohneDatei = sicherungRequest($baseUrl . '/admin/index.php?_path=full-backup', $adminJar);
+            assertSicherung(
+                $ohneDatei['status'] === 500,
+                'full-backup succeeded although no recorded attachment exists on disk (status '
+                . $ohneDatei['status'] . ')'
+            );
+        } finally {
+            $pdo->prepare('DELETE FROM exponat_beilage WHERE exponat_id = :id AND dateiname LIKE :muster')
+                ->execute(['id' => $probeExponat, 'muster' => '%' . $suffix . '%']);
+            @unlink($absolut . '/' . $probeDatei);
+        }
     }
 
     // --- Wartungsbericht ------------------------------------------------

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/testumgebung.php';
 
 function assertExponatHttp(bool $condition, string $message): void
 {
@@ -76,6 +77,8 @@ function exponatHttpDownload(string $url, string $cookieJar): array
     assertExponatHttp(is_string($raw), 'Attachment download failed');
     return ['status' => $status, 'headers' => substr($raw, 0, $headerSize), 'body' => substr($raw, $headerSize)];
 }
+
+museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
 assertExponatHttp($config['name'] === 'museum_v2', 'Integration test requires museum_v2');

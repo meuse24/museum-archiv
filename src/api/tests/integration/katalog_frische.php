@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/testumgebung.php';
 
 function assertFrische(bool $condition, string $message): void
 {
@@ -61,6 +62,8 @@ function frischeRequest(string $url, string $cookieJar, string $method = 'GET', 
         'body' => $payload === '' ? null : json_decode($payload, true, 512, JSON_THROW_ON_ERROR),
     ];
 }
+
+museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
 assertFrische($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
