@@ -49,7 +49,7 @@ export function WartungsPanel() {
   const health = useQuery({ queryKey: ['speicher-health'], queryFn: ladeSpeicherHealth, staleTime: 60_000 });
 
   const aufraeumen = useMutation({
-    mutationFn: fuehreWartungAus,
+    mutationFn: () => fuehreWartungAus(data?.beilagen.pruefung?.quarantaene.loesch_token ?? null),
     onSuccess: (lauf) => {
       setErgebnis(lauf);
       setFrageOffen(false);
@@ -63,7 +63,8 @@ export function WartungsPanel() {
   // die Pruefung ihr Budget ausschoepft oder der Speicher zwischendurch nicht
   // antwortet, gibt es am ehesten etwas aufzuraeumen - waere er dann
   // ausgeblendet, koennte niemand mehr eingreifen.
-  const kannAufraeumen = Boolean(data) && (offeneBefunde > 0 || Boolean(data?.beilagen.abgebrochen) || Boolean(data?.beilagen.fehler));
+  const quarantaene = data?.beilagen.pruefung?.quarantaene;
+  const kannAufraeumen = Boolean(data) && (offeneBefunde > 0 || (quarantaene?.abgelaufen ?? 0) > 0 || Boolean(data?.beilagen.abgebrochen) || Boolean(data?.beilagen.fehler));
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -165,6 +166,17 @@ export function WartungsPanel() {
             </Box>
           )}
 
+          {quarantaene && quarantaene.dateien > 0 && (
+            <Box>
+              <Typography variant="body2" color="text.secondary">Quarantaene</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {quarantaene.dateien} Dateien ({formatiereBytes(quarantaene.bytes)}), davon {quarantaene.abgelaufen}{' '}
+                nach {quarantaene.aufbewahrung_tage} Tagen zur Loeschung freigegeben
+                {quarantaene.abgelaufen > 0 ? ` (${formatiereBytes(quarantaene.abgelaufene_bytes)})` : ''}.
+              </Typography>
+            </Box>
+          )}
+
           {data.konsistenz.befunde > 0 && (
             <>
               <Divider />
@@ -256,6 +268,8 @@ export function WartungsPanel() {
                 : `${ergebnis.befunde} ${ergebnis.befunde === 1 ? 'Befund' : 'Befunde'} bearbeitet.`}
               {ergebnis.abgebrochen &&
                 ' Die Zeit hat nicht fuer alles gereicht - bitte noch einmal ausfuehren.'}
+              {ergebnis.items.some((item) => item.typ === 'quarantaene_abgelaufen' && item.aktion === 'bestaetigen') &&
+                ' Der Quarantaenebestand hat sich geaendert; bitte neu pruefen und erneut bestaetigen.'}
             </Alert>
           )}
 
@@ -273,6 +287,7 @@ export function WartungsPanel() {
             <li>Beilagen, die laenger als 30 Tage geloescht sind, endgueltig entfernen</li>
             <li>Zwischendateien abgebrochener Uploads entfernen</li>
             <li>Dateien ohne Eintrag zuordnen oder in die Quarantaene verschieben</li>
+            <li>Zuvor angezeigte Quarantaenedateien nach Ablauf der Aufbewahrungsfrist entfernen</li>
             <li>Eintraege ohne Datei als fehlend markieren</li>
           </Typography>
           <Typography variant="body2" color="warning.main">

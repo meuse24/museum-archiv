@@ -29,9 +29,28 @@ export type WartungsBericht = {
     fehler?: string;
     /** Wahr, wenn die Pruefung ihr Zeitbudget ausgeschoepft hat. */
     abgebrochen?: boolean;
-    pruefung?: { metadaten_geprueft: number; pruefsummen_geprueft: number; vollpruefung: boolean };
+    pruefung?: {
+      metadaten_geprueft: number;
+      pruefsummen_geprueft: number;
+      vollpruefung: boolean;
+      quarantaene: QuarantaeneStatus;
+    };
   };
 };
+
+export type QuarantaeneStatus = {
+  dateien: number;
+  bytes: number;
+  abgelaufen: number;
+  abgelaufene_bytes: number;
+  aufbewahrung_tage: number;
+  loesch_token: string | null;
+};
+
+const QuarantaeneSchema = z.object({
+  dateien: z.number(), bytes: z.number(), abgelaufen: z.number(), abgelaufene_bytes: z.number(),
+  aufbewahrung_tage: z.number(), loesch_token: z.string().nullable(),
+});
 
 const SpeicherstatusSchema = z.object({
   mode: z.string(),
@@ -117,6 +136,7 @@ const WartungsLaufSchema = z.object({
     metadaten_geprueft: z.number(),
     pruefsummen_geprueft: z.number(),
     vollpruefung: z.boolean(),
+    quarantaene: QuarantaeneSchema,
   }).optional(),
 });
 
@@ -126,9 +146,11 @@ export type WartungsLauf = z.infer<typeof WartungsLaufSchema>;
  * Fuehrt die Aufraeumarbeiten wirklich aus - im Gegensatz zum Bericht, der
  * nur anzeigt. Loescht abgelaufene Beilagen und alte Reste aus dem Speicher.
  */
-export function fuehreWartungAus(): Promise<WartungsLauf> {
+export function fuehreWartungAus(quarantaeneToken: string | null = null): Promise<WartungsLauf> {
   return apiFetch<WartungsLauf>('/admin/wartung-ausfuehren', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quarantaene_token: quarantaeneToken }),
     schema: WartungsLaufSchema,
     // Groesser als das Zeitbudget des Servers (bis 60 s): Der Lauf soll sich
     // selbst beenden und Bericht erstatten, statt vom Client abgeschnitten zu

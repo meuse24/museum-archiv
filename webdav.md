@@ -160,7 +160,7 @@ Umgesetzt:
   der Admin-Endpunkt antwortet dann mit `maintenance_in_progress` (409).
 - [x] Cursor und Lock sind technische Dateien und werden nicht ins lokale
   Vollbackup aufgenommen.
-- [ ] Unabhängig davon: im Regellauf `PROPFIND`-Größenvergleich statt Volldownload
+- [x] Unabhängig davon: im Regellauf `PROPFIND`-Größenvergleich statt Volldownload
   (Befund 4 unten), das senkt die Kosten je Zeile um ein Vielfaches.
 
 **Cursor-Ablage.** Wie geplant liegt der Zustand neben dem Journal unter
@@ -660,12 +660,14 @@ korrekten Einheiten KiB, MiB und GiB.
       `SUM(dateigroesse)` festlegen und als solchen kennzeichnen. Warnung ab
       80 % von 10 GiB.
 - [x] `webdav-health` ins Wartungspanel aufnehmen.
-- [ ] `uploads/` bleibt schreibbar — dort liegen Journal und Lesecache.
+- [x] `uploads/` bleibt schreibbar — dort liegen Journal und Lesecache. Die
+      Integrationstests führen Cache und Beilagenprüfung auch als `www-data`
+      aus und prüfen das Gruppenschreibrecht der Cachewurzel.
 - [x] Direkter HTTP-Zugriff auf `uploads/` ist im Docker-Apache mit
       `Require all denied` gesperrt. Ein Integrationstest legt dort eine
       Klartextprobe ab und weist über den echten VHost HTTP 403 nach; Beilagen
       bleiben ausschließlich über die authentifizierte API erreichbar.
-- [ ] **Die Quarantäne braucht eine Aufräumregel.** Verwaiste Dateien landen
+- [x] **Die Quarantäne braucht eine Aufräumregel.** Verwaiste Dateien landen
       unter `.verwaist/<datum>/` und werden danach von niemandem mehr
       angefasst: Der Prüfer listet nur `beilagen/` auf, findet den Ordner also
       gar nicht wieder. Im Webspace fiel das kaum auf, in einem 10-GiB-Budget
@@ -673,6 +675,20 @@ korrekten Einheiten KiB, MiB und GiB.
       Aufbewahrungsfrist (Vorschlag 90 Tage), das Löschen durch den
       Aufräumlauf und eine Anzeige, wie viel dort liegt — gelöscht werden darf
       nur, was vorher jemand gesehen hat.
+
+  **Umgesetzt:** Der Wartungsbericht zählt Dateien und Bytes unter
+  `.verwaist/` und weist separat aus, was nach standardmäßig 90 Tagen
+  abgelaufen ist (`MUSEUM_QUARANTINE_RETENTION_DAYS`). Das Datum stammt aus
+  dem beim Verschieben erzeugten Pfad `.verwaist/JJJJMMTT/`; fremde oder
+  ungültige Pfade werden niemals automatisch gelöscht. Der Bericht erzeugt
+  für die sortierte Menge der abgelaufenen Dateien ein Bestätigungstoken. Der
+  Aufräum-POST löscht nur, wenn genau dieses zuvor angezeigte Set noch
+  unverändert vorliegt; bei fehlendem oder veraltetem Token bleibt alles
+  erhalten und wird erneut zur Bestätigung gemeldet. Frische Dateien bleiben
+  unabhängig vom Token unangetastet. Anzahl, Bytes, Frist und freigegebene
+  Bytes erscheinen im Wartungspanel, jede Löschung im Beilagenjournal.
+  CLI und Nachtlauf erhalten bewusst kein Bestätigungstoken: Sie melden
+  abgelaufene Quarantänedateien, löschen sie aber nicht unbeaufsichtigt.
 
 ---
 

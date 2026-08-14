@@ -22,7 +22,7 @@ interface MuseumStorage
      * @param array<string, mixed>|null $cursor Vom vorigen Aufruf gelieferter
      *   Fortschritt. Ein unbekannter/ungueltiger Cursor beginnt von vorn.
      * @return array{
-     *   files: list<array{path: string, modified_at: int}>,
+     *   files: list<array{path: string, modified_at: int, size: int|null}>,
      *   complete: bool,
      *   cursor: array<string, mixed>|null
      * }

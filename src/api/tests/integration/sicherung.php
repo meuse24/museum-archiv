@@ -396,6 +396,12 @@ try {
         && is_int($bericht['beilagen']['pruefung']['pruefsummen_geprueft'] ?? null),
         'wartung report lacks attachment verification statistics'
     );
+    $quarantaene = $bericht['beilagen']['pruefung']['quarantaene'] ?? null;
+    assertSicherung(
+        is_array($quarantaene) && is_int($quarantaene['dateien'] ?? null)
+        && is_int($quarantaene['bytes'] ?? null) && is_int($quarantaene['abgelaufen'] ?? null),
+        'wartung report lacks quarantine inventory'
+    );
 
     // Der Bericht meldet, er aendert nichts - also darf er auch nichts
     // aendern. Die Zahl der Beilagen bleibt vor und nach dem Aufruf gleich.

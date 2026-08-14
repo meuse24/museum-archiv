@@ -228,6 +228,27 @@ try {
 
     $second = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
     assertAttachment(count(array_filter($second, static fn (array $finding): bool => in_array($finding['typ'] ?? '', ['verwaiste_datei', 'alte_tempdatei'], true))) === 0, 'Repair job is not idempotent');
+
+    // Quarantaene wird sichtbar gezaehlt, aber erst nach einem Bericht mit
+    // exakt demselben Bestand geloescht. Ein direkter oder veralteter POST
+    // kann daher keine zuvor ungesehenen Dateien entfernen.
+    $quarantineNow = strtotime('2026-08-14 12:00:00 UTC');
+    $oldQuarantine = '.verwaist/20260501/' . museum_uuid_v4() . '.bin';
+    $freshQuarantine = '.verwaist/20260814/' . museum_uuid_v4() . '.bin';
+    $storage->putFile($oldQuarantine, attachmentTemp('old-quarantine'));
+    $storage->putFile($freshQuarantine, attachmentTemp('fresh-quarantine'));
+    $paths[] = $oldQuarantine; $paths[] = $freshQuarantine;
+    $quarantineReport = new BeilagenPruefer($pdo, $storage, $projectRoot);
+    $quarantineFindings = $quarantineReport->pruefen(false, $quarantineNow);
+    $quarantineStats = $quarantineReport->statistik()['quarantaene'];
+    assertAttachment($quarantineStats['dateien'] >= 2 && $quarantineStats['bytes'] >= 30, 'Quarantine inventory or byte count is missing');
+    assertAttachment($quarantineStats['abgelaufen'] === 1 && is_string($quarantineStats['loesch_token']), 'Expired quarantine file was not offered for confirmation');
+    assertAttachment(count(array_filter($quarantineFindings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'quarantaene_abgelaufen')) === 1, 'Expired quarantine finding is missing');
+    (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true, $quarantineNow, null, false, 'stale-token');
+    assertAttachment($storage->exists($oldQuarantine), 'Stale confirmation deleted a quarantine file');
+    (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true, $quarantineNow, null, false, $quarantineStats['loesch_token']);
+    assertAttachment(!$storage->exists($oldQuarantine), 'Confirmed expired quarantine file was not deleted');
+    assertAttachment($storage->exists($freshQuarantine), 'Fresh quarantine file was deleted before retention elapsed');
 } finally {
     putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
     foreach (array_unique(array_merge($paths, $orphanTargets)) as $path) { try { $storage->delete($path); } catch (Throwable) {} }

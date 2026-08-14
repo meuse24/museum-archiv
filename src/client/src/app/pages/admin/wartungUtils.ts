@@ -32,6 +32,7 @@ export const BEFUND_TEXTE: Record<string, string> = {
   aufbewahrung_abgelaufen: 'Aufbewahrungsfrist abgelaufen',
   alte_tempdatei: 'Uebriggebliebene Zwischendatei',
   upload_unvollendet: 'Abgebrochener Upload, Datei ist vollstaendig',
+  quarantaene_abgelaufen: 'Quarantaene-Aufbewahrung abgelaufen',
 };
 
 export function befundText(typ: string): string {

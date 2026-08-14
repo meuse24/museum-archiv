@@ -99,6 +99,7 @@ describe('befundText', () => {
     ['pruefsummenabweichung', 'Datei stimmt nicht mit dem Eintrag ueberein'],
     ['groessenabweichung', 'Dateigroesse stimmt nicht mit dem Eintrag ueberein'],
     ['aufbewahrung_abgelaufen', 'Aufbewahrungsfrist abgelaufen'],
+    ['quarantaene_abgelaufen', 'Quarantaene-Aufbewahrung abgelaufen'],
     ['alte_tempdatei', 'Uebriggebliebene Zwischendatei'],
   ])('uebersetzt %s', (typ, erwartet) => {
     expect(befundText(typ)).toBe(erwartet);

@@ -173,6 +173,10 @@ try {
 
     if ($pathInfo === $schreibenderPfad) {
         museum_csrf_verify();
+        $wartungsDaten = museum_read_json_body();
+        $quarantaeneToken = is_string($wartungsDaten['quarantaene_token'] ?? null)
+            ? $wartungsDaten['quarantaene_token']
+            : null;
 
         // Dieselbe Pruefung wie die Anzeige, nur mit Dateioperationen. Bis
         // hier war der Wartungslauf ein Kommandozeilenwerkzeug - ohne Cronjob
@@ -190,7 +194,7 @@ try {
 
         $pruefer = new BeilagenPruefer($pdo, museum_storage($projectRoot), $projectRoot);
         try {
-            $befunde = $pruefer->pruefen(true, null, $budget);
+            $befunde = $pruefer->pruefen(true, null, $budget, false, $quarantaeneToken);
         } catch (Throwable $e) {
             if ($e->getMessage() === 'wartung_already_running') {
                 museum_send_error('maintenance_in_progress', 409);

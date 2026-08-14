@@ -158,13 +158,13 @@ describe('fuehreWartungAus', () => {
       abgebrochen: false,
     });
 
-    const lauf = await fuehreWartungAus();
+    const lauf = await fuehreWartungAus('quarantine-token');
 
     expect(lauf.befunde).toBe(2);
     expect(lauf.abgebrochen).toBe(false);
     const aufrufe = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
     const lauffAufruf = aufrufe.find(([url]) => String(url).includes('wartung-ausfuehren'));
-    expect(lauffAufruf?.[1]).toMatchObject({ method: 'POST' });
+    expect(lauffAufruf?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ quarantaene_token: 'quarantine-token' }) });
   });
 
   // Der Lauf beendet sich bei knapper Serverlaufzeit selbst. Wird das

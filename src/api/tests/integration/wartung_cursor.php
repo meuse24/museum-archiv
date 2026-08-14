@@ -58,6 +58,9 @@ final class ChunkedCursorStorage implements MuseumStorage
     }
     public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
     {
+        if ($prefix !== 'beilagen') {
+            return $this->inner->listFiles($prefix, $deadline, $cursor);
+        }
         if (($cursor['step'] ?? null) === 1) {
             return ['files' => [], 'complete' => true, 'cursor' => null];
         }
