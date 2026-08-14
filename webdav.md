@@ -693,6 +693,15 @@ korrekten Einheiten KiB, MiB und GiB.
   bestätigten Löschen darf er optional `quarantaene_token` als JSON erhalten;
   vorhandenes ungültiges JSON wird weiterhin mit 400 abgewiesen.
 
+- [ ] **Quarantäne-Auflistung fortsetzbar machen.** Der aktuelle Bericht
+      steigt für die Bestands- und Byteanzeige rekursiv durch `.verwaist/`.
+      Bei WebDAV kostet jedes Datumsverzeichnis einen eigenen `PROPFIND`; ein
+      über 90 Tage gewachsener Bestand kann damit den Rest des Web-Zeitbudgets
+      verbrauchen. Vor einem größeren Bestand braucht dieser Teil einen
+      eigenen Fortsetzungspunkt oder einen verlässlich gepflegten Index. Bis
+      dahin löscht ein unvollständiger Lauf nichts, beginnt die Auflistung beim
+      nächsten Aufruf aber wieder von vorn.
+
 ---
 
 ## 6 · Reihenfolge und Aufwand
