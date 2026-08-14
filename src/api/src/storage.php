@@ -12,8 +12,15 @@ interface MuseumStorage
     public function exists(string $relativePath): bool;
     public function move(string $sourcePath, string $targetPath): void;
     public function checksum(string $relativePath): ?string;
-    /** @return list<array{path: string, modified_at: int}> */
-    public function listFiles(string $prefix): array;
+    /**
+     * @param float|null $deadline Zeitpunkt aus microtime(true), ab dem die
+     *   Auflistung abbricht und zurueckgibt, was sie bis dahin hat. Gedacht
+     *   fuer den Fernspeicher: Dort kostet jedes Verzeichnis eine eigene
+     *   Anfrage, und ein Webrequest hat nur begrenzt Zeit. Eine so gekuerzte
+     *   Liste ist unvollstaendig, aber nie falsch.
+     * @return list<array{path: string, modified_at: int}>
+     */
+    public function listFiles(string $prefix, ?float $deadline = null): array;
 }
 
 /**

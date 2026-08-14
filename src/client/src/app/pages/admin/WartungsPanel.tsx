@@ -1,21 +1,59 @@
-import { Alert, Box, Button, Chip, CircularProgress, Divider, Paper, Stack, Typography } from '@mui/material';
-import { useQuery } from '@tanstack/react-query';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { ladeWartungsbericht } from '../../api/wartung';
+import { fuehreWartungAus, ladeWartungsbericht, type WartungsLauf } from '../../api/wartung';
 import { checkLabel } from '../reportUtils';
 import { befundText, bewerteWartung } from './wartungUtils';
 
 /**
- * Zeigt denselben Befund wie der naechtliche Wartungslauf - aber nur als
- * Bericht. Geaendert oder geloescht wird hier nichts.
+ * Zeigt den Befund des Wartungslaufs und fuehrt ihn auf Wunsch aus.
+ *
+ * Das Aufraeumen war frueher der Kommandozeile vorbehalten. Ohne Cronjob und
+ * ohne SSH gibt es beim Provider aber niemanden, der es anstiesse - geloeschte
+ * Beilagen blieben dann fuer immer im Cloudspeicher liegen.
  */
 export function WartungsPanel() {
+  const queryClient = useQueryClient();
+  const [frageOffen, setFrageOffen] = useState(false);
+  const [ergebnis, setErgebnis] = useState<WartungsLauf | null>(null);
+
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['wartung'],
     queryFn: ladeWartungsbericht,
     staleTime: 60_000,
   });
+
+  const aufraeumen = useMutation({
+    mutationFn: fuehreWartungAus,
+    onSuccess: (lauf) => {
+      setErgebnis(lauf);
+      setFrageOffen(false);
+      void queryClient.invalidateQueries({ queryKey: ['wartung'] });
+    },
+  });
+
+  const offeneBefunde = data?.beilagen.fehler ? 0 : (data?.beilagen.befunde ?? 0);
+  // Der Knopf haengt nicht daran, dass die Anzeige fertig wurde. Gerade wenn
+  // die Pruefung ihr Budget ausschoepft oder der Speicher zwischendurch nicht
+  // antwortet, gibt es am ehesten etwas aufzuraeumen - waere er dann
+  // ausgeblendet, koennte niemand mehr eingreifen.
+  const kannAufraeumen = Boolean(data) && (offeneBefunde > 0 || Boolean(data?.beilagen.abgebrochen) || Boolean(data?.beilagen.fehler));
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -103,23 +141,58 @@ export function WartungsPanel() {
             </>
           )}
 
-          {!data.beilagen.fehler && (data.beilagen.befunde ?? 0) > 0 && (
+          {kannAufraeumen && (
             <>
               <Divider />
               <Box>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                   Beilagen
                 </Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
                   {Object.entries(data.beilagen.nach_typ ?? {}).map(([typ, anzahl]) => (
                     <Chip key={typ} size="small" label={`${befundText(typ)}: ${anzahl}`} />
                   ))}
                 </Stack>
-                <Typography variant="caption" color="text.secondary">
-                  Bereinigt wird das vom Wartungsskript auf dem Server, nicht hier.
+                {data.beilagen.abgebrochen && (
+                  <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+                    Die Pruefung war nicht zu Ende - es kann mehr geben als hier steht.
+                  </Typography>
+                )}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setFrageOffen(true)}
+                  disabled={aufraeumen.isPending}
+                >
+                  {aufraeumen.isPending ? 'Raeume auf...' : 'Aufraeumen ausfuehren'}
+                </Button>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  Entfernt abgelaufene Beilagen und uebriggebliebene Zwischendateien aus dem
+                  Speicher. Ohne diesen Lauf wird dort nie Platz frei.
                 </Typography>
               </Box>
             </>
+          )}
+
+          {aufraeumen.isError && (
+            <Alert severity="error" onClose={() => aufraeumen.reset()}>
+              {aufraeumen.error instanceof Error
+                ? aufraeumen.error.message
+                : 'Das Aufraeumen ist fehlgeschlagen'}
+            </Alert>
+          )}
+
+          {ergebnis && (
+            <Alert
+              severity={ergebnis.abgebrochen ? 'warning' : 'success'}
+              onClose={() => setErgebnis(null)}
+            >
+              {ergebnis.befunde === 0
+                ? 'Es gab nichts aufzuraeumen.'
+                : `${ergebnis.befunde} ${ergebnis.befunde === 1 ? 'Befund' : 'Befunde'} bearbeitet.`}
+              {ergebnis.abgebrochen &&
+                ' Die Zeit hat nicht fuer alles gereicht - bitte noch einmal ausfuehren.'}
+            </Alert>
           )}
 
           <Typography variant="caption" color="text.secondary">
@@ -127,6 +200,35 @@ export function WartungsPanel() {
           </Typography>
         </Stack>
       )}
+
+      <Dialog open={frageOffen} onClose={() => setFrageOffen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Aufraeumen ausfuehren?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">Der Lauf fuehrt diese Arbeiten aus:</Typography>
+          <Typography variant="body2" component="ul" sx={{ pl: 2.5, my: 1 }}>
+            <li>Beilagen, die laenger als 30 Tage geloescht sind, endgueltig entfernen</li>
+            <li>Zwischendateien abgebrochener Uploads entfernen</li>
+            <li>Dateien ohne Eintrag zuordnen oder in die Quarantaene verschieben</li>
+            <li>Eintraege ohne Datei als fehlend markieren</li>
+          </Typography>
+          <Typography variant="body2" color="warning.main">
+            Geloeschte Dateien lassen sich nicht zurueckholen.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setFrageOffen(false)} autoFocus>
+            Abbrechen
+          </Button>
+          <Button
+            onClick={() => aufraeumen.mutate()}
+            color="warning"
+            variant="contained"
+            disabled={aufraeumen.isPending}
+          >
+            {aufraeumen.isPending ? 'Raeume auf...' : 'Ausfuehren'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 }

@@ -342,10 +342,17 @@ export const helpSections: HelpSection[] = [
           Sie es zur Gewohnheit, etwa nach jeder Erfassungssitzung.
         </p>
         <p>
-          Der Abschnitt <code>Wartung</code> zeigt denselben Befund wie der nächtliche Lauf:
-          Widersprüche in den Daten, offene Entwürfe und Auffälligkeiten bei den Beilagen — etwa
-          eine Datei ohne Eintrag oder einen Eintrag ohne Datei. Die Anzeige ändert nichts;
-          bereinigt wird nur über das Wartungsskript auf dem Server.
+          Der Abschnitt <code>Wartung</code> zeigt Widersprüche in den Daten, offene Entwürfe und
+          Auffälligkeiten bei den Beilagen — etwa eine Datei ohne Eintrag oder einen Eintrag ohne
+          Datei. Die Anzeige allein ändert nichts.
+        </p>
+        <p>
+          Gibt es Befunde bei den Beilagen, erscheint der Knopf <code>Aufräumen ausführen</code>.
+          Er entfernt endgültig, was seit mehr als 30 Tagen gelöscht ist, räumt liegengebliebene
+          Zwischendateien abgebrochener Uploads weg und ordnet Dateien ohne Eintrag wieder zu.
+          Erst dieser Schritt gibt Speicherplatz frei; das Löschen in der Beilagenliste merkt die
+          Datei nur vor. Reicht die Zeit nicht für alles, sagt die Meldung es — dann noch einmal
+          ausführen.
         </p>
       </>
     ),

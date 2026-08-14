@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ladeSicherung, ladeWartungsbericht } from './wartung';
+import { fuehreWartungAus, ladeSicherung, ladeWartungsbericht } from './wartung';
 
 const echterFetch = global.fetch;
 
@@ -98,5 +98,89 @@ describe('ladeWartungsbericht', () => {
     ) as unknown as typeof fetch;
 
     await expect(ladeWartungsbericht()).rejects.toThrow('forbidden');
+  });
+});
+
+describe('fuehreWartungAus', () => {
+  afterEach(() => {
+    global.fetch = echterFetch;
+    vi.restoreAllMocks();
+  });
+
+  /** Beantwortet die CSRF-Abfrage und danach den eigentlichen Aufruf. */
+  function mockeLauf(körper: unknown, status = 200) {
+    return vi.fn(async (eingabe: RequestInfo | URL) => {
+      const url = String(eingabe);
+      if (url.includes('csrf-token')) {
+        return antwort(JSON.stringify({ csrf_token: 'x'.repeat(64) }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return antwort(JSON.stringify(körper), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+  }
+
+  it('sendet einen POST und liefert die Zusammenfassung', async () => {
+    global.fetch = mockeLauf({
+      ausgefuehrt_am: '2026-08-14T10:00:00+02:00',
+      befunde: 2,
+      nach_typ: { aufbewahrung_abgelaufen: 1, alte_tempdatei: 1 },
+      items: [
+        { typ: 'aufbewahrung_abgelaufen', path: 'beilagen/000/000001/a.jpg', beilage_id: 7, aktion: 'geloescht' },
+        { typ: 'alte_tempdatei', path: 'beilagen/000/000001/b.jpg.tmp', aktion: 'geloescht' },
+      ],
+      abgebrochen: false,
+    });
+
+    const lauf = await fuehreWartungAus();
+
+    expect(lauf.befunde).toBe(2);
+    expect(lauf.abgebrochen).toBe(false);
+    const aufrufe = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
+    const lauffAufruf = aufrufe.find(([url]) => String(url).includes('wartung-ausfuehren'));
+    expect(lauffAufruf?.[1]).toMatchObject({ method: 'POST' });
+  });
+
+  // Der Lauf beendet sich bei knapper Serverlaufzeit selbst. Wird das
+  // verschluckt, haelt der Benutzer eine halbe Bereinigung fuer eine ganze.
+  it('reicht einen abgebrochenen Lauf durch', async () => {
+    global.fetch = mockeLauf({
+      ausgefuehrt_am: '2026-08-14T10:00:00+02:00',
+      befunde: 40,
+      nach_typ: { alte_tempdatei: 40 },
+      items: [],
+      abgebrochen: true,
+    });
+
+    const lauf = await fuehreWartungAus();
+
+    expect(lauf.abgebrochen).toBe(true);
+  });
+
+  // Der haeufigste Fall ueberhaupt: nichts zu tun. Die Antwort muss dabei ein
+  // leeres Objekt liefern, kein leeres Array - sonst scheitert die Pruefung
+  // ausgerechnet dann, wenn alles in Ordnung ist.
+  it('nimmt einen Lauf ohne Befunde an', async () => {
+    global.fetch = mockeLauf({
+      ausgefuehrt_am: '2026-08-14T10:00:00+02:00',
+      befunde: 0,
+      nach_typ: {},
+      items: [],
+      abgebrochen: false,
+    });
+
+    const lauf = await fuehreWartungAus();
+
+    expect(lauf.befunde).toBe(0);
+    expect(lauf.nach_typ).toEqual({});
+  });
+
+  it('meldet einen nicht erreichbaren Speicher als Fehler', async () => {
+    global.fetch = mockeLauf({ error: 'storage_unavailable' }, 503);
+
+    await expect(fuehreWartungAus()).rejects.toThrow('storage_unavailable');
   });
 });

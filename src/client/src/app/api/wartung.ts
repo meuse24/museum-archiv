@@ -1,4 +1,6 @@
-import { ApiError, buildApiUrl } from '../../lib/api';
+import { z } from 'zod';
+
+import { ApiError, apiFetch, buildApiUrl, TIMEOUT_UPLOAD } from '../../lib/api';
 
 /** Felder wie von BeilagenPruefer::pruefen() geliefert. */
 export type WartungsBefund = {
@@ -20,7 +22,14 @@ export type WartungsBericht = {
   geprueft_am: string;
   konsistenz: { befunde: number; items: KonsistenzBefund[]; abgeschnitten: boolean };
   unvollstaendig: { datensaetze: number; abgeschnitten: boolean };
-  beilagen: { befunde?: number; nach_typ?: Record<string, number>; items?: WartungsBefund[]; fehler?: string };
+  beilagen: {
+    befunde?: number;
+    nach_typ?: Record<string, number>;
+    items?: WartungsBefund[];
+    fehler?: string;
+    /** Wahr, wenn die Pruefung ihr Zeitbudget ausgeschoepft hat. */
+    abgebrochen?: boolean;
+  };
 };
 
 export async function ladeWartungsbericht(): Promise<WartungsBericht> {
@@ -41,6 +50,39 @@ export async function ladeWartungsbericht(): Promise<WartungsBericht> {
     throw new ApiError(fehler, res.status, text);
   }
   return JSON.parse(text) as WartungsBericht;
+}
+
+const WartungsLaufSchema = z.object({
+  ausgefuehrt_am: z.string(),
+  befunde: z.number(),
+  nach_typ: z.record(z.string(), z.number()),
+  items: z.array(
+    z.object({
+      typ: z.string(),
+      path: z.string().nullish(),
+      beilage_id: z.number().nullish(),
+      aktion: z.string().nullish(),
+    }),
+  ),
+  /** Wahr, wenn das Zeitbudget nicht gereicht hat - dann bleibt Arbeit offen. */
+  abgebrochen: z.boolean(),
+});
+
+export type WartungsLauf = z.infer<typeof WartungsLaufSchema>;
+
+/**
+ * Fuehrt die Aufraeumarbeiten wirklich aus - im Gegensatz zum Bericht, der
+ * nur anzeigt. Loescht abgelaufene Beilagen und alte Reste aus dem Speicher.
+ */
+export function fuehreWartungAus(): Promise<WartungsLauf> {
+  return apiFetch<WartungsLauf>('/admin/wartung-ausfuehren', {
+    method: 'POST',
+    schema: WartungsLaufSchema,
+    // Groesser als das Zeitbudget des Servers (bis 60 s): Der Lauf soll sich
+    // selbst beenden und Bericht erstatten, statt vom Client abgeschnitten zu
+    // werden - dann wuesste niemand, was schon ausgefuehrt wurde.
+    timeoutMs: TIMEOUT_UPLOAD,
+  });
 }
 
 /** Dateiname aus dem Content-Disposition-Header, sonst der Rueckfallname. */

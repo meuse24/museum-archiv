@@ -3,25 +3,61 @@ declare(strict_types=1);
 
 final class BeilagenPruefer
 {
+    private bool $abgebrochen = false;
+
     public function __construct(
         private PDO $pdo,
         private MuseumStorage $storage,
         private string $projectRoot,
     ) {}
 
-    /** @return list<array<string, mixed>> */
-    public function pruefen(bool $apply = false, ?int $now = null): array
+    /**
+     * Wahr, wenn der letzte Lauf das Zeitbudget ausgeschoepft hat und nicht
+     * jede Beilage geprueft wurde. Die gemeldeten Befunde stimmen dann
+     * trotzdem - es fehlen nur die noch ungeprueften.
+     */
+    public function warAbgebrochen(): bool
+    {
+        return $this->abgebrochen;
+    }
+
+    /**
+     * @param int|null $zeitbudgetSekunden Obergrenze fuer die Speicherzugriffe.
+     *   null laesst den Lauf durchlaufen (Kommandozeile); die Oberflaeche gibt
+     *   ein Budget vor, weil ein Webrequest sonst in die Laufzeitgrenze des
+     *   Providers laeuft und mittendrin abbricht.
+     * @return list<array<string, mixed>>
+     */
+    public function pruefen(bool $apply = false, ?int $now = null, ?int $zeitbudgetSekunden = null): array
     {
         $now ??= time();
+        $this->abgebrochen = false;
+        $frist = $zeitbudgetSekunden !== null && $zeitbudgetSekunden > 0
+            ? microtime(true) + $zeitbudgetSekunden
+            : null;
+
         $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
         $rows = $stmt->fetchAll();
+
+        // Erst den vollstaendigen Sollbestand aufbauen, ohne einen einzigen
+        // Zugriff auf den Speicher. Schritt 3 entscheidet allein anhand dieser
+        // Liste, ob eine Datei verwaist ist - baute sie sich erst waehrend der
+        // Pruefung auf und liefe das Zeitbudget dazwischen aus, wanderten
+        // gueltige Beilagen in die Quarantaene.
         $byPath = [];
+        foreach ($rows as $row) {
+            $byPath[(string) $row['relativer_pfad'] . (string) $row['dateiname']] = $row;
+        }
+
         $missingByChecksum = [];
         $findings = [];
 
         foreach ($rows as $row) {
+            if ($frist !== null && microtime(true) >= $frist) {
+                $this->abgebrochen = true;
+                break;
+            }
             $path = (string) $row['relativer_pfad'] . (string) $row['dateiname'];
-            $byPath[$path] = $row;
             if ($row['deleted_at'] !== null) {
                 $deletedAt = strtotime((string) $row['deleted_at']);
                 if ($deletedAt !== false && $deletedAt <= $now - 30 * 86400 && $this->storage->exists($path)) {
@@ -52,12 +88,50 @@ final class BeilagenPruefer
             }
         }
 
-        foreach ($this->storage->listFiles('beilagen') as $file) {
+        // Wurde oben abgebrochen, ist $missingByChecksum unvollstaendig. Eine
+        // Datei, deren Beilage noch gar nicht geprueft wurde, liesse sich dann
+        // nicht mehr ueber ihre Pruefsumme zuordnen und landete in der
+        // Quarantaene, obwohl sie gebraucht wird. Verwaiste Dateien sucht
+        // deshalb nur der vollstaendige Lauf.
+        if ($this->abgebrochen) {
+            return $findings;
+        }
+
+        // Die Auflistung bekommt nur einen Teil der Restzeit: Sie liefert
+        // nichts, solange sie laeuft, und was sie findet, will danach noch
+        // geprueft werden. Ohne diesen Vorbehalt verbraucht das Auflisten das
+        // ganze Budget und die eigentliche Arbeit kaeme nie dazu.
+        $listenFrist = null;
+        if ($frist !== null) {
+            $jetzt = microtime(true);
+            $listenFrist = $jetzt + ($frist - $jetzt) * 0.6;
+        }
+        $dateien = $this->storage->listFiles('beilagen', $listenFrist);
+        if ($listenFrist !== null && microtime(true) >= $listenFrist) {
+            // Abgebrochene Auflistung: Was fehlt, wurde nicht falsch bewertet,
+            // sondern gar nicht angesehen. Der naechste Lauf holt es nach.
+            $this->abgebrochen = true;
+        }
+
+        foreach ($dateien as $file) {
+            if ($frist !== null && microtime(true) >= $frist) {
+                $this->abgebrochen = true;
+                break;
+            }
             $path = $file['path'];
             if (isset($byPath[$path])) {
                 continue;
             }
             if (str_ends_with($path, '.tmp')) {
+                // Ein fehlgeschlagener MOVE laesst genau diesen Zustand
+                // zurueck: Die Datei traegt noch den Temporaernamen, der
+                // Eintrag zeigt schon auf den Endnamen und ist als fehlend
+                // markiert. Wer hier nur die 24-Stunden-Regel anwendet,
+                // loescht das einzige Exemplar einer Beilage, die die
+                // Datenbank noch erwartet.
+                if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply)) {
+                    continue;
+                }
                 if ($file['modified_at'] <= $now - 86400) {
                     $findings[] = ['typ' => 'alte_tempdatei', 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
                     if ($apply) {
@@ -88,5 +162,54 @@ final class BeilagenPruefer
         }
 
         return $findings;
+    }
+
+    /**
+     * Befoerdert eine liegengebliebene Temporaerdatei auf ihren Endnamen.
+     *
+     * Der Upload legt erst `<endname>.tmp` ab, schreibt dann die Zeile und
+     * benennt zuletzt um. Bricht der letzte Schritt ab, bleibt die fertige
+     * Datei unter dem Temporaernamen liegen. Der Name sagt genau, wohin sie
+     * gehoert - die Pruefsumme sagt, ob sie vollstaendig ist. Nur beides
+     * zusammen rechtfertigt das Umbenennen: Ein mittendrin abgebrochener
+     * Upload hat denselben Namen, aber nicht denselben Inhalt, und darf
+     * niemals als gueltige Beilage durchgehen.
+     *
+     * @param array<string, array<string, mixed>> $byPath
+     * @param list<array<string, mixed>>          $findings
+     */
+    private function tempdateiBefoerdern(string $path, array $byPath, array &$findings, bool $apply): bool
+    {
+        $ziel = substr($path, 0, -4);
+        $row = $byPath[$ziel] ?? null;
+        if (!is_array($row) || $row['deleted_at'] !== null) {
+            return false;
+        }
+        if (!is_string($row['pruefsumme']) || $row['pruefsumme'] === '') {
+            return false;
+        }
+        // Liegt am Zielort bereits etwas, ist der Fall keine unterbrochene
+        // Befoerderung mehr. Dann entscheidet die uebliche Pruefung.
+        if ($this->storage->exists($ziel)) {
+            return false;
+        }
+        $checksum = $this->storage->checksum($path);
+        if ($checksum === null || !hash_equals($row['pruefsumme'], $checksum)) {
+            return false;
+        }
+
+        $findings[] = [
+            'typ' => 'upload_unvollendet',
+            'beilage_id' => (int) $row['id'],
+            'path' => $path,
+            'ziel' => $ziel,
+            'aktion' => $apply ? 'befoerdert' : 'befoerdern',
+        ];
+        if ($apply) {
+            museum_beilage_journal($this->projectRoot, 'promote-abandoned-temp', ['from' => $path, 'to' => $ziel, 'beilage_id' => (int) $row['id']]);
+            $this->storage->move($path, $ziel);
+            $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $row['id']]);
+        }
+        return true;
     }
 }

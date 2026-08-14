@@ -296,46 +296,106 @@ final class WebDavStorage implements MuseumStorage
         return hash_final($hash);
     }
 
-    public function listFiles(string $prefix): array
+    /**
+     * Listet rekursiv auf - Verzeichnis fuer Verzeichnis mit `Depth: 1`.
+     *
+     * Ein einzelnes `Depth: infinity` waere weniger Code und weniger Anfragen,
+     * scheitert bei Nextcloud/SabreDAV aber grundsaetzlich mit 412 ("Depth
+     * infinity not supported"); World4You betreibt genau das. Der Abstieg von
+     * Hand ist daher kein Umweg, sondern der einzige Weg, der dort ueberhaupt
+     * eine Liste liefert.
+     */
+    public function listFiles(string $prefix, ?float $deadline = null): array
     {
         $prefix = $this->normalizePath($prefix);
-        $ch = $this->initCurl($this->buildUrl($prefix));
+        $rootPath = rtrim(rawurldecode((string) parse_url($this->buildUrl(''), PHP_URL_PATH)), '/');
+
+        $files = [];
+        $offen = [$prefix];
+        // Ein Verzeichnis, das sich selbst enthaelt, gaebe es nur bei einer
+        // fehlerhaften Gegenstelle - eine Endlosschleife im Wartungslauf waere
+        // aber teuer genug, um sie auszuschliessen.
+        $besucht = [];
+
+        while ($offen !== []) {
+            // Jedes Verzeichnis kostet eine eigene Anfrage. Ein Bestand mit
+            // vielen Exponaten sprengt damit die Laufzeit eines Webrequests,
+            // lange bevor der Aufrufer die erste Datei zu sehen bekommt.
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                break;
+            }
+
+            $verzeichnis = array_shift($offen);
+            if (isset($besucht[$verzeichnis])) {
+                continue;
+            }
+            $besucht[$verzeichnis] = true;
+
+            $antwort = $this->propfindDepthOne($verzeichnis);
+            if ($antwort === null) {
+                continue;
+            }
+
+            foreach ($antwort->xpath('//d:response') ?: [] as $response) {
+                $href = (string) ($response->xpath('d:href')[0] ?? '');
+                if ($href === '') {
+                    continue;
+                }
+                $urlPath = rtrim(rawurldecode((string) parse_url($href, PHP_URL_PATH)), '/');
+                if ($urlPath !== $rootPath && !str_starts_with($urlPath, $rootPath . '/')) {
+                    continue;
+                }
+                $path = ltrim(substr($urlPath, strlen($rootPath)), '/');
+                // Jede Antwort enthaelt das abgefragte Verzeichnis selbst.
+                // Ohne diese Zeile stiege der Lauf endlos in denselben Ordner.
+                if ($path === $verzeichnis || $path === '') {
+                    continue;
+                }
+
+                $collections = $response->xpath('.//d:resourcetype/d:collection');
+                if ($collections !== false && count($collections) > 0) {
+                    $offen[] = $path;
+                    continue;
+                }
+
+                $modified = (string) ($response->xpath('.//d:getlastmodified')[0] ?? '');
+                $files[] = ['path' => $path, 'modified_at' => strtotime($modified) ?: 0];
+            }
+        }
+
+        usort($files, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+        return $files;
+    }
+
+    /**
+     * Ein PROPFIND mit `Depth: 1`. Gibt null zurueck, wenn das Verzeichnis
+     * nicht existiert - ein noch nie bespieltes `beilagen/` ist kein Fehler,
+     * sondern eine leere Liste.
+     */
+    private function propfindDepthOne(string $relativeDir): ?SimpleXMLElement
+    {
+        $ch = $this->initCurl($this->buildUrl($relativeDir));
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: infinity', 'Content-Type: application/xml']);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 1', 'Content-Type: application/xml']);
         curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/></prop></propfind>');
         curl_setopt($ch, CURLOPT_FAILONERROR, false);
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
+
         if ($status === 404) {
-            return [];
+            return null;
         }
         if (!is_string($body) || $status !== 207) {
             throw new RuntimeException('webdav_list_failed_' . $status);
         }
+
         $xml = @simplexml_load_string($body);
         if ($xml === false) {
             throw new RuntimeException('webdav_list_invalid_xml');
         }
         $xml->registerXPathNamespace('d', 'DAV:');
-        $files = [];
-        foreach ($xml->xpath('//d:response') ?: [] as $response) {
-            $href = (string) ($response->xpath('d:href')[0] ?? '');
-            $types = $response->xpath('.//d:resourcetype/d:collection');
-            if ($href === '' || ($types !== false && count($types) > 0)) {
-                continue;
-            }
-            $urlPath = rawurldecode((string) parse_url($href, PHP_URL_PATH));
-            $rootPath = rawurldecode((string) parse_url($this->buildUrl(''), PHP_URL_PATH));
-            if (!str_starts_with($urlPath, rtrim($rootPath, '/') . '/')) {
-                continue;
-            }
-            $path = ltrim(substr($urlPath, strlen(rtrim($rootPath, '/'))), '/');
-            $modified = (string) ($response->xpath('.//d:getlastmodified')[0] ?? '');
-            $files[] = ['path' => $path, 'modified_at' => strtotime($modified) ?: 0];
-        }
-        usort($files, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
-        return $files;
+        return $xml;
     }
 
     /**

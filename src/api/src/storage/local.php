@@ -91,7 +91,7 @@ final class LocalStorage implements MuseumStorage
         return $checksum;
     }
 
-    public function listFiles(string $prefix): array
+    public function listFiles(string $prefix, ?float $deadline = null): array
     {
         $base = $this->absolutePath(rtrim($prefix, '/') . '/.scan-root');
         $base = dirname($base);
@@ -101,6 +101,12 @@ final class LocalStorage implements MuseumStorage
         $result = [];
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
+            // Lokal ist die Auflistung schnell genug, dass die Frist praktisch
+            // nie greift - geprueft wird sie trotzdem, damit beide Speicher
+            // sich gleich verhalten und Tests nicht am Profil haengen.
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                break;
+            }
             if (!$file->isFile()) {
                 continue;
             }

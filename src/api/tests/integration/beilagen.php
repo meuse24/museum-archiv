@@ -85,6 +85,28 @@ try {
     $oldTempAbsolute = $projectRoot . '/uploads/' . $oldTemp;
     touch($oldTempAbsolute, time() - 90000);
 
+    // Zustand nach einem fehlgeschlagenen MOVE: Die fertige Datei liegt noch
+    // unter dem Temporaernamen, der Eintrag zeigt schon auf den Endnamen.
+    // Ohne gezielte Behandlung faellt sie unter die 24-Stunden-Regel fuer
+    // Uploadreste - und mit ihr das einzige Exemplar der Beilage.
+    $promoteContents = '%PDF-promote-' . $suffix;
+    $promoteName = museum_uuid_v4() . '.pdf';
+    $promoteId = $addRow($promoteName, hash('sha256', $promoteContents));
+    $pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 1 WHERE id = :id')->execute(['id' => $promoteId]);
+    $promoteTemp = $directory . '/' . $promoteName . '.tmp';
+    $storage->putFile($promoteTemp, attachmentTemp($promoteContents), 'application/pdf'); $paths[] = $promoteTemp;
+    touch($projectRoot . '/uploads/' . $promoteTemp, time() - 90000);
+
+    // Gegenprobe: gleicher Aufbau, aber die Uebertragung brach mittendrin ab.
+    // Der Inhalt passt nicht zur Pruefsumme, also darf nichts befoerdert
+    // werden - ein halber Upload ist keine gueltige Beilage.
+    $halfName = museum_uuid_v4() . '.pdf';
+    $halfId = $addRow($halfName, hash('sha256', '%PDF-complete-' . $suffix));
+    $pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 1 WHERE id = :id')->execute(['id' => $halfId]);
+    $halfTemp = $directory . '/' . $halfName . '.tmp';
+    $storage->putFile($halfTemp, attachmentTemp('%PDF-comp'), 'application/pdf'); $paths[] = $halfTemp;
+    touch($projectRoot . '/uploads/' . $halfTemp, time() - 90000);
+
     $titleOne = $addRow(museum_uuid_v4() . '.jpg', hash('sha256', 'title-one'), true);
     $duplicateRejected = false;
     try { $addRow(museum_uuid_v4() . '.jpg', hash('sha256', 'title-two'), true); } catch (PDOException $e) { $duplicateRejected = $e->getCode() === '23000'; }
@@ -103,14 +125,31 @@ try {
     clearstatcache(true, $journal);
     assertAttachment((is_file($journal) ? filesize($journal) : 0) === $journalBefore, 'Object number change caused a file operation');
 
-    $findings = (new BeilagenPruefer($pdo, $storage, $projectRoot))->pruefen(true);
+    $pruefer = new BeilagenPruefer($pdo, $storage, $projectRoot);
+    $findings = $pruefer->pruefen(true);
+    // Ohne Zeitbudget muss der Lauf vollstaendig sein. Meldete er sich als
+    // abgebrochen, wuerde die Oberflaeche zum Nachfassen auffordern, obwohl
+    // nichts offen ist - und die Suche nach verwaisten Dateien fiele aus.
+    assertAttachment(!$pruefer->warAbgebrochen(), 'Unbudgeted run reported itself as incomplete');
     clearstatcache(true, $journal);
     $journalMode = fileperms($journal);
     assertAttachment($journalMode !== false && ($journalMode & 0022) === 0022, 'Operations journal is not writable across CLI and web users');
     $types = array_unique(array_column($findings, 'typ'));
-    foreach (['datei_fehlt', 'verwaiste_datei', 'pruefsummenabweichung', 'alte_tempdatei'] as $type) {
+    foreach (['datei_fehlt', 'verwaiste_datei', 'pruefsummenabweichung', 'alte_tempdatei', 'upload_unvollendet'] as $type) {
         assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);
     }
+
+    // Die unterbrochene Befoerderung wurde nachgeholt: Datei am Zielort,
+    // Eintrag nicht mehr als fehlend markiert.
+    $promotedPath = $directory . '/' . $promoteName; $paths[] = $promotedPath;
+    assertAttachment($storage->exists($promotedPath), 'Abandoned temp file was not promoted to its final name');
+    assertAttachment(!$storage->exists($promoteTemp), 'Temp file remained after promotion');
+    assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $promoteId)->fetchColumn() === 0, 'Promoted row is still marked as missing');
+
+    // Der halbe Upload dagegen wurde geloescht und nicht befoerdert.
+    assertAttachment(!$storage->exists($directory . '/' . $halfName), 'Incomplete upload was promoted despite a checksum mismatch');
+    assertAttachment(!$storage->exists($halfTemp), 'Incomplete temp file was not cleaned up');
+    assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $halfId)->fetchColumn() === 1, 'Incomplete upload was marked as present');
     assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $missingId)->fetchColumn() === 1, 'Missing row was not marked');
     assertAttachment((int) $pdo->query('SELECT datei_fehlt FROM exponat_beilage WHERE id = ' . $restoreId)->fetchColumn() === 0, 'Checksum match was not restored');
     $restoredPath = $directory . '/' . $restoreName; $paths[] = $restoredPath;

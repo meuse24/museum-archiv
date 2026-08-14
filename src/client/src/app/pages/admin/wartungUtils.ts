@@ -18,6 +18,7 @@ export const BEFUND_TEXTE: Record<string, string> = {
   pruefsummenabweichung: 'Datei stimmt nicht mit dem Eintrag ueberein',
   aufbewahrung_abgelaufen: 'Aufbewahrungsfrist abgelaufen',
   alte_tempdatei: 'Uebriggebliebene Zwischendatei',
+  upload_unvollendet: 'Abgebrochener Upload, Datei ist vollstaendig',
 };
 
 export function befundText(typ: string): string {

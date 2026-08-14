@@ -193,6 +193,28 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
   - Response: JSON mit `ok`, `status`, `duration_ms`
   - Nur fuer Admins
 
+- `GET /api/v1/admin/wartung`
+  - Beschreibung: Konsistenzbefunde und Beilagenpruefung als **Bericht**;
+    veraendert nichts
+  - Response: JSON mit `konsistenz`, `unvollstaendig`, `beilagen`
+  - Nur fuer Admins
+
+- `POST /api/v1/admin/wartung-ausfuehren`
+  - Beschreibung: Fuehrt die Aufraeumarbeiten wirklich aus - abgelaufene
+    Beilagen loeschen, Zwischendateien entfernen, verwaiste Dateien zuordnen
+    oder in die Quarantaene verschieben, Eintraege ohne Datei markieren.
+    Ersetzt den Nachtlauf dort, wo kein Cronjob und kein SSH zur Verfuegung
+    steht.
+  - Response: JSON mit `ausgefuehrt_am`, `befunde`, `nach_typ`, `items`,
+    `abgebrochen`
+  - `abgebrochen: true` heisst, dass das Zeitbudget nicht gereicht hat und
+    der Aufruf zu wiederholen ist. Das Budget bleibt unter
+    `max_execution_time`, hoechstens 60 Sekunden.
+  - Fehler: `storage_unavailable` (503), wenn der Speicher waehrend des Laufs
+    ausfaellt. Bereits ausgefuehrte Schritte stehen im Journal
+    `uploads/.beilagen-operations.jsonl`.
+  - Nur fuer Admins, **benoetigt CSRF-Token**
+
 - `GET /api/v1/admin/full-backup`
   - Beschreibung: Vollstaendiges Backup als ZIP (SQL + Medien-Dateien)
   - Response: ZIP-Datei (Download)

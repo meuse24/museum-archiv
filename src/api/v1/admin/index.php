@@ -5,16 +5,51 @@ require __DIR__ . '/../../src/pdo.php';
 require __DIR__ . '/../../src/http.php';
 require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/auth.php';
+require __DIR__ . '/../../src/csrf.php';
 require __DIR__ . '/../../src/backup.php';
 require __DIR__ . '/../../src/storage.php';
 require __DIR__ . '/../../src/BeilagenPruefer.php';
 require __DIR__ . '/../../src/PruefRepository.php';
 
-museum_apply_cors([], ['GET', 'OPTIONS']);
+museum_apply_cors([], ['GET', 'POST', 'OPTIONS']);
 museum_apply_rate_limit('admin');
 
-$method = museum_allow_methods(['GET']);
+$method = museum_allow_methods(['GET', 'POST']);
 $pathInfo = museum_request_path();
+
+// Genau ein Pfad veraendert etwas und ist deshalb der einzige, der POST
+// annimmt. Ohne diese Zuordnung waeren die lesenden Pfade ploetzlich auch
+// per POST erreichbar - und der schreibende per GET, also ohne CSRF-Schutz
+// und aus jedem Link heraus ausloesbar.
+$schreibenderPfad = 'wartung-ausfuehren';
+if (($method === 'POST') !== ($pathInfo === $schreibenderPfad)) {
+    museum_send_error('method_not_allowed', 405);
+}
+
+/**
+ * Zeitbudget fuer einen Pruef- oder Aufraeumlauf, in Sekunden.
+ *
+ * Der Lauf soll sich selbst beenden und Bericht erstatten, statt mitten in
+ * einer Dateioperation vom Server abgeschnitten zu werden. Gegen einen
+ * Fernspeicher gilt das auch fuer die blosse Anzeige: Jedes Verzeichnis kostet
+ * dort eine eigene Anfrage, und schon das Oeffnen des Wartungspanels kann
+ * sonst in die Laufzeitgrenze laufen.
+ *
+ * Gibt null zurueck, wenn die Laufzeitgrenze so knapp ist, dass kein
+ * brauchbarer Abstand bleibt - dann ist ein Lauf ueber das Web nicht sinnvoll
+ * und der Aufrufer sagt das lieber, als ins offene Messer zu laufen.
+ */
+function museum_wartung_budget(): ?int
+{
+    $grenze = (int) ini_get('max_execution_time');
+    if ($grenze <= 0) {
+        return 60;
+    }
+    if ($grenze < 20) {
+        return null;
+    }
+    return min(60, $grenze - 10);
+}
 
 try {
     $actor = museum_require_role(['admin']);
@@ -71,22 +106,35 @@ try {
     }
 
     if ($pathInfo === 'wartung') {
-        // Der Nachtlauf als Anzeige: dieselben Befunde, aber ohne
-        // Dateioperationen. Was hier steht, ist ein Bericht - geaendert wird
-        // nichts, das bleibt dem Wartungsskript vorbehalten.
+        // Dieselben Befunde wie der Aufraeumlauf, aber ohne Dateioperationen.
+        // Was hier steht, ist ein Bericht - ausgefuehrt wird erst ueber
+        // wartung-ausfuehren.
         $pruefer = new PruefRepository($pdo);
         $konsistenz = $pruefer->konsistenz();
         $unvollstaendig = $pruefer->unvollstaendig();
 
-        $beilagen = ['befunde' => 0, 'nach_typ' => [], 'items' => []];
+        $beilagen = ['befunde' => 0, 'nach_typ' => (object) [], 'items' => [], 'abgebrochen' => false];
         try {
-            $befunde = (new BeilagenPruefer($pdo, museum_storage($projectRoot), $projectRoot))->pruefen(false);
+            $budget = museum_wartung_budget();
+            if ($budget === null) {
+                throw new RuntimeException('max_execution_time zu knapp fuer eine Pruefung ueber das Web');
+            }
+            $beilagenPruefer = new BeilagenPruefer($pdo, museum_storage($projectRoot), $projectRoot);
+            $befunde = $beilagenPruefer->pruefen(false, null, $budget);
             $nachTyp = [];
             foreach ($befunde as $befund) {
                 $typ = (string) $befund['typ'];
                 $nachTyp[$typ] = ($nachTyp[$typ] ?? 0) + 1;
             }
-            $beilagen = ['befunde' => count($befunde), 'nach_typ' => $nachTyp, 'items' => $befunde];
+            $beilagen = [
+                'befunde' => count($befunde),
+                'nach_typ' => (object) $nachTyp,
+                'items' => $befunde,
+                // Auch die Anzeige kann unvollstaendig sein. Wer das
+                // verschweigt, laesst "keine Befunde" und "nicht zu Ende
+                // geprueft" gleich aussehen.
+                'abgebrochen' => $beilagenPruefer->warAbgebrochen(),
+            ];
         } catch (Throwable $e) {
             // Ein nicht erreichbarer Fernspeicher darf die uebrigen Zahlen
             // nicht verschlucken - er wird als Befund gemeldet.
@@ -105,6 +153,63 @@ try {
                 'abgeschnitten' => $unvollstaendig['abgeschnitten'],
             ],
             'beilagen' => $beilagen,
+        ]);
+    }
+
+    if ($pathInfo === $schreibenderPfad) {
+        museum_csrf_verify();
+
+        // Dieselbe Pruefung wie die Anzeige, nur mit Dateioperationen. Bis
+        // hier war der Wartungslauf ein Kommandozeilenwerkzeug - ohne Cronjob
+        // und ohne SSH gaebe es beim Provider sonst niemanden, der geloeschte
+        // Beilagen jemals aus dem Speicher entfernt.
+        //
+        // Das Zeitbudget bleibt unter der Laufzeitgrenze des Servers, damit
+        // der Lauf sich selbst beendet und Bericht erstattet, statt mitten in
+        // einer Dateioperation abgeschnitten zu werden. Was er nicht schafft,
+        // holt der naechste Aufruf.
+        $budget = museum_wartung_budget();
+        if ($budget === null) {
+            museum_send_error('runtime_too_short', 503, ['max_execution_time' => (int) ini_get('max_execution_time')]);
+        }
+
+        $pruefer = new BeilagenPruefer($pdo, museum_storage($projectRoot), $projectRoot);
+        try {
+            $befunde = $pruefer->pruefen(true, null, $budget);
+        } catch (Throwable $e) {
+            // Ein Ausfall des Fernspeichers ist kein Programmfehler. Was bis
+            // dahin ausgefuehrt wurde, steht im Journal und bleibt gueltig.
+            museum_log_event('error', 'wartung_abgebrochen', [
+                'actor_id' => $actor['id'],
+                'message' => $e->getMessage(),
+            ]);
+            museum_send_error('storage_unavailable', 503, museum_debug_enabled() ? ['detail' => $e->getMessage()] : []);
+        }
+
+        $nachTyp = [];
+        foreach ($befunde as $befund) {
+            $typ = (string) $befund['typ'];
+            $nachTyp[$typ] = ($nachTyp[$typ] ?? 0) + 1;
+        }
+
+        museum_log_event('info', 'wartung_ausgefuehrt', [
+            'actor_id' => $actor['id'],
+            'role' => $actor['role'],
+            'befunde' => count($befunde),
+            'nach_typ' => $nachTyp,
+            'abgebrochen' => $pruefer->warAbgebrochen(),
+        ]);
+
+        museum_send_json([
+            'ausgefuehrt_am' => date('c'),
+            'befunde' => count($befunde),
+            // Als Objekt, nicht als Array: json_encode macht aus einem leeren
+            // PHP-Array `[]`, und genau das ist der haeufigste Fall - ein Lauf
+            // ohne Befunde. Die Oberflaeche erwartet dort eine Zuordnung und
+            // wiese die Antwort sonst als schemawidrig zurueck.
+            'nach_typ' => (object) $nachTyp,
+            'items' => $befunde,
+            'abgebrochen' => $pruefer->warAbgebrochen(),
         ]);
     }
 
