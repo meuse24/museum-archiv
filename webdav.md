@@ -540,10 +540,10 @@ unbenutzbaren Cache und läuft zusätzlich als `www-data`.
 
 Dann:
 
-- [ ] Reste in der Cloud entfernen: `museum/exponate/` (Struktur von vor v2)
+- [x] Reste in der Cloud entfernen: `museum/exponate/` (Struktur von vor v2)
       und `museum/beilagen/`. Die Anwendung legt die Ordner beim ersten Upload
       selbst an.
-- [ ] `config/storage.profile.php` auf `'remote'`.
+- [x] `config/storage.profile.php` auf `'remote'`.
 - [x] Hilfetext korrigieren: Die Vollsicherung enthält im Cloud-Betrieb **nur**
       die Datenbank (`helpContent.tsx`).
 - [ ] Durchstich: hochladen, anzeigen, herunterladen, löschen, Titelbild,
@@ -555,7 +555,7 @@ ein Eintrag mit `datei_fehlt = 1` zurück (`beilagen.php:174`) — das ist der
 häufigere und wichtigere Fall, und ein Test mit falschen Zugangsdaten deckt ihn
 nicht ab. Zu klären:
 
-- [ ] Eigener Fehlertest, der gezielt den MOVE scheitern lässt — gegen den
+- [x] Eigener Fehlertest, der gezielt den MOVE scheitern lässt — gegen den
       echten Speicher, nicht nur lokal.
 - [x] Wiederholung für `move()` ergänzen (Befund 5). Dabei den Fall bedenken,
       dass der erste MOVE gelang und nur die Antwort verlorenging: Ein blinder
@@ -567,6 +567,18 @@ Aufräumlauf erkennt die liegengebliebene `.tmp` am Namen, bestätigt sie über
 die Prüfsumme und holt die Beförderung nach (Abschnitt 2). Der Upload selbst
 sollte den MOVE trotzdem wiederholen, statt den Fehler bis zum nächsten
 Wartungslauf stehen zu lassen.
+
+**Provider-Abnahme am 15.08.2026:** Nach bestätigtem Testbetrieb ohne
+Echtdaten wurden unter der WebDAV-Wurzel `museum` genau eine alte JPG-Datei
+aus `exponate/1/` und zwei Test-JPGs aus `beilagen/000/000001/` entfernt;
+beide Präfixe waren in der anschließenden vollständigen Auflistung leer. Das
+Produktivprofil meldete danach `mode: remote`, HTTP 207 und 454 ms. Ein
+isolierter Durchstich unter einem zufälligen `deployment-test/<id>` belegte
+PUT, erfolgreichen MOVE, Download mit identischer SHA-256-Prüfsumme und den
+echten Fehlerfall beim Provider: MOVE auf ein vorhandenes Ziel mit
+`Overwrite: F` lieferte HTTP 412, Quelle und Ziel blieben erhalten. Sämtliche
+Testdateien wurden im `finally` entfernt und die abschließende Auflistung war
+leer.
 
 ### Phase 6 · Sicherung, Überwachung, Betrieb
 
