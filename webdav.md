@@ -574,6 +574,14 @@ Restfrist, und cURL begrenzt Verbindungs- und Gesamtzeit auf die verbleibenden
 Millisekunden. Ein Integrationstest laesst einen PROPFIND absichtlich 1,5 s
 haengen und weist den Abbruch bei 150 ms Restzeit nach. Der temporaere
 Pruefsummenpuffer wird dabei auch bei Exceptions per `finally` geschlossen.
+Erschoepft ein bereits begonnener Zugriff die Frist, wandelt der Prüfer den
+Timeout in `abgebrochen: true` um; die betroffene Zeile beziehungsweise
+Pending-Datei wird nicht vorgerueckt und beim Folgeaufruf wiederholt. Das gilt
+fuer den lesenden Bericht ebenso wie fuer den schreibenden Lauf. Ein echter
+Speicherfehler vor Fristablauf bleibt dagegen ein Fehler. Bei der
+Groessenpruefung bedeutet `dateigroesse IS NULL` ausdrücklich „unbekannt“ und
+nicht null Bytes. Der taegliche Stichprobenschluessel wird einmal je Kandidat
+berechnet und danach sortiert.
 
 - [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist

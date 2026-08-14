@@ -69,6 +69,27 @@ final class ChunkedCursorStorage implements MuseumStorage
     }
 }
 
+final class DeadlineCursorStorage implements MuseumStorage
+{
+    public function __construct(private MuseumStorage $inner, private int $delayMicroseconds) {}
+    public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
+    public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
+    public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
+    public function metadata(string $relativePath, ?float $deadline = null): ?array
+    {
+        usleep($this->delayMicroseconds);
+        if ($deadline !== null && microtime(true) >= $deadline) {
+            throw new RuntimeException('webdav_deadline_exceeded');
+        }
+        return $this->inner->metadata($relativePath, $deadline);
+    }
+    public function exists(string $relativePath, ?float $deadline = null): bool { return $this->inner->exists($relativePath, $deadline); }
+    public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
+    public function checksum(string $relativePath, ?float $deadline = null): ?string { return $this->inner->checksum($relativePath, $deadline); }
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array { return $this->inner->listFiles($prefix, $deadline, $cursor); }
+}
+
 function cursorTemp(string $contents): string
 {
     $path = tempnam(sys_get_temp_dir(), 'museum_cursor_file_');
@@ -162,6 +183,34 @@ try {
         assertCursor(($delayed->checksumCalls[$path] ?? 0) === 1, 'A resumed run checked an already completed attachment again');
     }
 
+    // Eine im letzten erlaubten Zugriff ablaufende Restfrist ist ein
+    // kontrollierter Teilabbruch, kein Speicherausfall. Die betroffene Zeile
+    // bleibt offen und wird beim naechsten Aufruf wiederholt.
+    $deadlineSeed = new WartungsCursor($root);
+    $deadlineSeed->save([
+        'phase' => 'database', 'last_id' => $ids[0] - 1, 'storage_cursor' => null,
+        'pending_files' => [], 'storage_complete' => false,
+    ]);
+    unset($deadlineSeed);
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE=0');
+    $deadlineRun = new BeilagenPruefer($pdo, new DeadlineCursorStorage($storage, 600_000), $root);
+    $deadlineRun->pruefen(true, null, 1);
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
+    assertCursor($deadlineRun->warAbgebrochen(), 'Deadline exhaustion was not returned as a partial run');
+    $deadlineStateReader = new WartungsCursor($root);
+    $deadlineState = $deadlineStateReader->load();
+    unset($deadlineStateReader);
+    assertCursor((int) $deadlineState['last_id'] === $ids[0], 'Deadline cursor advanced past an unfinished attachment');
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE=0');
+    $deadlineReport = new BeilagenPruefer($pdo, new DeadlineCursorStorage($storage, 600_000), $root);
+    $deadlineReport->pruefen(false, null, 1);
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
+    assertCursor($deadlineReport->warAbgebrochen(), 'Read-only deadline exhaustion was reported as a storage error');
+    $deadlineResume = new BeilagenPruefer($pdo, $storage, $root);
+    $deadlineResume->pruefen(true, null, 1);
+    assertCursor(!$deadlineResume->warAbgebrochen(), 'Deadline cursor did not resume cleanly');
+    assertCursor(!is_file($root . '/uploads/.wartung-cursor.json'), 'Resumed deadline cycle kept its cursor');
+
     // Der schwierigere Zweig: listFiles liefert einen unvollstaendigen
     // Storage-Batch, dessen Dateien nicht mehr in dasselbe Zeitbudget passen.
     $orphanFiles = [];
@@ -243,6 +292,7 @@ try {
 
     echo "Maintenance cursor integration checks passed\n";
 } finally {
+    putenv('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE');
     if ($exhibitId !== null) { $pdo->prepare('DELETE FROM exponat WHERE id = :id')->execute(['id' => $exhibitId]); }
     if ($userId !== null) { $pdo->prepare('DELETE FROM benutzer WHERE id = :id')->execute(['id' => $userId]); }
     cursorRemoveTree($root);

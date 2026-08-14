@@ -96,6 +96,7 @@ final class BeilagenPruefer
                 $this->abgebrochen = true;
                 break;
             }
+            try {
             $path = (string) $row['relativer_pfad'] . (string) $row['dateiname'];
             if ($row['deleted_at'] !== null) {
                 $deletedAt = strtotime((string) $row['deleted_at']);
@@ -127,7 +128,7 @@ final class BeilagenPruefer
             if ((bool) $row['datei_fehlt'] && $apply) {
                 $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $row['id']]);
             }
-            if ($metadata['size'] !== null && (int) $row['dateigroesse'] !== $metadata['size']) {
+            if ($metadata['size'] !== null && $row['dateigroesse'] !== null && (int) $row['dateigroesse'] !== $metadata['size']) {
                 $findings[] = [
                     'typ' => 'groessenabweichung', 'beilage_id' => (int) $row['id'], 'path' => $path,
                     'erwartet' => (int) $row['dateigroesse'], 'tatsaechlich' => $metadata['size'], 'aktion' => 'melden',
@@ -148,6 +149,11 @@ final class BeilagenPruefer
             }
             $cursor['last_id'] = (int) $row['id'];
             $cursorStore?->save($cursor);
+            } catch (Throwable $e) {
+                if (!$this->istFristablauf($e, $frist)) { throw $e; }
+                $this->abgebrochen = true;
+                break;
+            }
         }
 
         // Wurde oben abgebrochen, ist $missingByChecksum unvollstaendig. Eine
@@ -202,7 +208,13 @@ final class BeilagenPruefer
             $dateien = array_slice($cursor['pending_files'], $pendingIndex);
             if (!$cursor['storage_complete']) { $this->abgebrochen = true; }
         } else {
-            $auflistung = $this->storage->listFiles('beilagen', $listenFrist, is_array($cursor['storage_cursor']) ? $cursor['storage_cursor'] : null);
+            try {
+                $auflistung = $this->storage->listFiles('beilagen', $listenFrist, is_array($cursor['storage_cursor']) ? $cursor['storage_cursor'] : null);
+            } catch (Throwable $e) {
+                if (!$this->istFristablauf($e, $listenFrist)) { throw $e; }
+                $this->abgebrochen = true;
+                return $findings;
+            }
             $dateien = $auflistung['files'];
             if (!$auflistung['complete']) { $this->abgebrochen = true; }
             if ($cursorStore !== null) {
@@ -220,7 +232,13 @@ final class BeilagenPruefer
                 $this->abgebrochen = true;
                 break;
             }
-            $this->pruefeStorageDatei($file, $byPath, $missingByChecksum, $findings, $apply, $now, $frist);
+            try {
+                $this->pruefeStorageDatei($file, $byPath, $missingByChecksum, $findings, $apply, $now, $frist);
+            } catch (Throwable $e) {
+                if (!$this->istFristablauf($e, $frist)) { throw $e; }
+                $this->abgebrochen = true;
+                break;
+            }
             // Genau eine Fortschrittsbewegung je vollstaendig behandelter
             // Datei. Neue Zweige in pruefeStorageDatei koennen das nicht
             // versehentlich vergessen oder doppelt ausfuehren.
@@ -245,14 +263,32 @@ final class BeilagenPruefer
         ));
         if (!$vollpruefung) {
             $sampleSize = museum_php_env_int('MUSEUM_STORAGE_CHECKSUM_SAMPLE_SIZE', 10, 0);
+            if ($sampleSize === 0) { return []; }
+            if ($sampleSize >= count($candidates)) {
+                return array_fill_keys(array_map(static fn (array $row): int => (int) $row['id'], $candidates), true);
+            }
             $salt = gmdate('Y-m-d', $now);
-            usort($candidates, static fn (array $a, array $b): int => strcmp(
-                hash('sha256', $salt . ':' . (int) $a['id']),
-                hash('sha256', $salt . ':' . (int) $b['id'])
-            ));
+            foreach ($candidates as &$candidate) {
+                $candidate['_sample_key'] = hash('sha256', $salt . ':' . (int) $candidate['id']);
+            }
+            unset($candidate);
+            usort($candidates, static fn (array $a, array $b): int =>
+                strcmp($a['_sample_key'], $b['_sample_key']) ?: ((int) $a['id'] <=> (int) $b['id'])
+            );
             $candidates = array_slice($candidates, 0, $sampleSize);
         }
         return array_fill_keys(array_map(static fn (array $row): int => (int) $row['id'], $candidates), true);
+    }
+
+    private function istFristablauf(Throwable $e, ?float $deadline): bool
+    {
+        if ($deadline === null) { return false; }
+        $message = strtolower($e->getMessage());
+        if (str_contains($message, 'deadline')) { return true; }
+        if (microtime(true) < $deadline - 0.05) { return false; }
+        return str_contains($message, 'timed out')
+            || str_contains($message, 'timeout')
+            || preg_match('/^webdav_.*_failed_0$/', $message) === 1;
     }
 
     /**

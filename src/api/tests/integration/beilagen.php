@@ -79,6 +79,12 @@ try {
     $mismatchId = $addRow($mismatchName, hash('sha256', 'expected'));
     $mismatchPath = $directory . '/' . $mismatchName;
     $storage->putFile($mismatchPath, attachmentTemp('different'), 'application/pdf'); $paths[] = $mismatchPath;
+    $nullSizeName = museum_uuid_v4() . '.pdf';
+    $nullSizeContents = '%PDF-size-unknown-' . $suffix;
+    $nullSizeId = $addRow($nullSizeName, hash('sha256', $nullSizeContents));
+    $pdo->prepare('UPDATE exponat_beilage SET dateigroesse = NULL WHERE id = :id')->execute(['id' => $nullSizeId]);
+    $nullSizePath = $directory . '/' . $nullSizeName;
+    $storage->putFile($nullSizePath, attachmentTemp($nullSizeContents), 'application/pdf'); $paths[] = $nullSizePath;
     // Entscheidend ist, dass geschrieben werden kann - nicht ein bestimmter
     // Rechtemodus. Frueher wurde hier "weltweit schreibbar" verlangt und die
     // Storage-Schicht warf eine Ausnahme, wenn ein chmod scheiterte. Beim
@@ -160,6 +166,10 @@ try {
     foreach (['datei_fehlt', 'verwaiste_datei', 'groessenabweichung', 'pruefsummenabweichung', 'alte_tempdatei', 'upload_unvollendet'] as $type) {
         assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);
     }
+    assertAttachment(
+        count(array_filter($findings, static fn (array $finding): bool => ($finding['typ'] ?? '') === 'groessenabweichung' && ($finding['beilage_id'] ?? null) === $nullSizeId)) === 0,
+        'Unknown database size was treated as a zero-byte expectation'
+    );
     $fullStats = $pruefer->statistik();
     assertAttachment($fullStats['vollpruefung'] && $fullStats['pruefsummen_geprueft'] > 0, 'Full checksum verification was not executed');
 
