@@ -74,12 +74,12 @@ final class LocalStorage implements MuseumStorage
         return true;
     }
 
-    public function exists(string $relativePath): bool
+    public function exists(string $relativePath, ?float $deadline = null): bool
     {
         return is_file($this->absolutePath($relativePath));
     }
 
-    public function metadata(string $relativePath): ?array
+    public function metadata(string $relativePath, ?float $deadline = null): ?array
     {
         $target = $this->absolutePath($relativePath);
         if (!is_file($target)) {
@@ -104,7 +104,7 @@ final class LocalStorage implements MuseumStorage
         }
     }
 
-    public function checksum(string $relativePath): ?string
+    public function checksum(string $relativePath, ?float $deadline = null): ?string
     {
         $target = $this->absolutePath($relativePath);
         if (!is_file($target)) {

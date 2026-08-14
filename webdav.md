@@ -212,10 +212,10 @@ Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
 |---|---|---|---|
 | 1 | **Erledigt in Phase 1:** eigenes Speicherprofil | `storage.php` | `MUSEUM_STORAGE_PROFILE` und `storage.profile.php` schalten die Ablage unabhaengig von der Datenbank; alte Installationen behalten den bisherigen Rueckfall. |
 | 2 | **Erledigt in Phase 2:** serverseitige Bildverarbeitung | `bildkompression.php`, `beilagen.php` | Abmessungen, Zielgröße, EXIF, Alpha sowie Pixel- und Speichergrenzen werden vor der Ablage behandelt. |
-| 3 | Jeder Bildaufruf ist ein voller Roundtrip | `beilagen.php:247` | Kein `Cache-Control`, kein ETag, kein Conditional GET. Bei ~0,7 s je Datei summiert sich eine Detailseite mit acht Fotos zu mehreren Sekunden. |
-| 4 | Konsistenzlauf lädt jede aktive Datei vollständig | `BeilagenPruefer.php:36` | `checksum()` ist bei WebDAV ein kompletter Download. Bei gefülltem Speicher zieht jeder Lauf den gesamten Bestand. |
+| 3 | **Erledigt in Phase 4:** ETag und lokaler Lesecache | `beilagen.php`, `MedienCache.php` | Conditional GET liefert 304; erneute 200-Antworten kommen nach dem ersten Abruf aus dem begrenzten lokalen Cache. |
+| 4 | **Erledigt in Phase 6:** Metadaten-Regellauf mit Prüfsummen-Stichprobe | `BeilagenPruefer.php`, `webdav.php` | Existenz und Größe kommen aus PROPFIND; nur die rotierende Stichprobe beziehungsweise `--vollpruefung` lädt Inhalte. |
 | 5 | **`move()` hat als einzige Operation keine Wiederholung** | `webdav.php:255` | PUT und DELETE wiederholen, MOVE nicht — ausgerechnet der Schritt, der den Upload abschließt. |
-| 9 | Das Zeitbudget ist keine harte Grenze | `webdav.php` | Die Frist wird nur **zwischen** den Anfragen geprüft. Eine Anfrage, die knapp davor startet, kann um bis zu `timeout` (15 s) überziehen. Der cURL-Timeout gehört auf die verbleibende Restzeit begrenzt. |
+| 9 | **Erledigt in Phase 6:** cURL-Timeout folgt der Restfrist | `BeilagenPruefer.php`, `webdav.php` | Metadaten-, Existenz-, Listen- und Prüfsummenzugriffe erhalten die absolute Wartungsfrist; cURL verwendet höchstens die verbleibenden Millisekunden. |
 | 6 | Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php:54`, `backup.php` | Richtig so, aber die Benutzerhilfe verspricht weiterhin „Datenbank, Beilagen und eine Anleitung“ (`helpContent.tsx`). Die Aussage wird mit der Umstellung falsch. |
 | 7 | **Erledigt in Phase 2:** GD kann WebP | `docker/backend/Dockerfile` | Container mit `libwebp-dev` und `--with-webp` gebaut und getestet. |
 | 8 | **Erledigt in Phase 2:** Konfiguration und Doku bereinigt | `src/docs/api/api.md`, `ROADMAP.md` | Nur die tatsächlich implementierten `MUSEUM_IMAGE_*`-Variablen sind dokumentiert. |
@@ -568,6 +568,13 @@ vorhandene aktive Beilage vollstaendig. Bericht, Nachtlauf und Wartungspanel
 weisen aus, wie viele Metadaten- und Inhaltspruefungen der jeweilige Aufruf
 tatsaechlich geschafft hat.
 
+Auch das Zeitbudget wirkt jetzt innerhalb einer laufenden WebDAV-Anfrage:
+Metadaten-, Existenz-, Listen- und Prüfsummenzugriffe erhalten die absolute
+Restfrist, und cURL begrenzt Verbindungs- und Gesamtzeit auf die verbleibenden
+Millisekunden. Ein Integrationstest laesst einen PROPFIND absichtlich 1,5 s
+haengen und weist den Abbruch bei 150 ms Restzeit nach. Der temporaere
+Pruefsummenpuffer wird dabei auch bei Exceptions per `finally` geschlossen.
+
 - [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist
       damit keine Sicherung. Verlangt sind:
@@ -629,7 +636,7 @@ die das Vollbackup nicht mehr enthält.
 |---|---|
 | Cloud nicht erreichbar | `webdav-health` im Panel, Lesecache, Rückschalter aus Phase 1 |
 | Provider drosselt | Wiederholungen bei PUT/DELETE vorhanden, für MOVE nachzurüsten |
-| Laufzeitgrenze | Kompression senkt die Menge; Aufräumlauf hat ein Zeitbudget |
+| Laufzeitgrenze | Kompression senkt die Menge; Aufräumlauf und einzelne lesende WebDAV-Anfragen folgen derselben Restfrist |
 | Kompression zu aggressiv | Qualitätsuntergrenze 60, Notschalter, Stichprobe mit echten Fotos vor dem Start |
 | Original geht verloren | bewusste Entscheidung — wer Originale braucht, bewahrt sie außerhalb auf |
 | GD fehlt beim Provider | Health-Check schlägt an, statt still unkomprimiert abzulegen |

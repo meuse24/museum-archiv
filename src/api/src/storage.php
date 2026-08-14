@@ -12,10 +12,10 @@ interface MuseumStorage
     /** Kopiert eine Datei vollstaendig in einen lokalen Pfad. false = 404. */
     public function copyToFile(string $relativePath, string $localPath): bool;
     /** @return array{size: int|null, modified_at: int}|null null = 404 */
-    public function metadata(string $relativePath): ?array;
-    public function exists(string $relativePath): bool;
+    public function metadata(string $relativePath, ?float $deadline = null): ?array;
+    public function exists(string $relativePath, ?float $deadline = null): bool;
     public function move(string $sourcePath, string $targetPath): void;
-    public function checksum(string $relativePath): ?string;
+    public function checksum(string $relativePath, ?float $deadline = null): ?string;
     /**
      * @param float|null $deadline Zeitpunkt aus microtime(true), ab dem die
      *   Auflistung kontrolliert abbricht.

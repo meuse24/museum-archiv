@@ -22,14 +22,14 @@ final class DelayedCursorStorage implements MuseumStorage
     public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
     public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
     public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
-    public function metadata(string $relativePath): ?array { return $this->inner->metadata($relativePath); }
-    public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
+    public function metadata(string $relativePath, ?float $deadline = null): ?array { return $this->inner->metadata($relativePath, $deadline); }
+    public function exists(string $relativePath, ?float $deadline = null): bool { return $this->inner->exists($relativePath, $deadline); }
     public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
-    public function checksum(string $relativePath): ?string
+    public function checksum(string $relativePath, ?float $deadline = null): ?string
     {
         $this->checksumCalls[$relativePath] = ($this->checksumCalls[$relativePath] ?? 0) + 1;
         usleep($this->delayMicroseconds);
-        return $this->inner->checksum($relativePath);
+        return $this->inner->checksum($relativePath, $deadline);
     }
     public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
     {
@@ -47,14 +47,14 @@ final class ChunkedCursorStorage implements MuseumStorage
     public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
     public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
     public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
-    public function metadata(string $relativePath): ?array { return $this->inner->metadata($relativePath); }
-    public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
+    public function metadata(string $relativePath, ?float $deadline = null): ?array { return $this->inner->metadata($relativePath, $deadline); }
+    public function exists(string $relativePath, ?float $deadline = null): bool { return $this->inner->exists($relativePath, $deadline); }
     public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
-    public function checksum(string $relativePath): ?string
+    public function checksum(string $relativePath, ?float $deadline = null): ?string
     {
         $this->checksumCalls[$relativePath] = ($this->checksumCalls[$relativePath] ?? 0) + 1;
         if (str_starts_with($relativePath, 'beilagen/cursor-orphans/')) { usleep(600_000); }
-        return $this->inner->checksum($relativePath);
+        return $this->inner->checksum($relativePath, $deadline);
     }
     public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
     {

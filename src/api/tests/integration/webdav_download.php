@@ -20,6 +20,13 @@ try {
 $routerCode = <<<'PHP'
 <?php
 $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum/slow.bin') {
+    usleep(1500000);
+    http_response_code(207);
+    header('Content-Type: application/xml');
+    echo '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"></d:multistatus>';
+    return;
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum') {
     http_response_code(207);
     header('Content-Type: application/xml');
@@ -94,7 +101,18 @@ PHP;
         'capacity_bytes' => 10737418240,
     ], 'WebDAV quota properties were not parsed correctly');
 
-    fwrite(STDOUT, "WebDAV download and quota integration checks passed\n");
+    $deadlineFailed = false;
+    $deadlineStart = microtime(true);
+    try {
+        $storage->metadata('slow.bin', microtime(true) + 0.15);
+    } catch (RuntimeException) {
+        $deadlineFailed = true;
+    }
+    $deadlineDuration = microtime(true) - $deadlineStart;
+    assertWebDavDownload($deadlineFailed, 'Slow WebDAV metadata ignored the maintenance deadline');
+    assertWebDavDownload($deadlineDuration < 0.8, 'WebDAV metadata exceeded the remaining maintenance time');
+
+    fwrite(STDOUT, "WebDAV download, quota and deadline integration checks passed\n");
 } finally {
     if (is_resource($process)) {
         proc_terminate($process);

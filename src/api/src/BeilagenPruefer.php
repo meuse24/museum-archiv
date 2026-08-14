@@ -99,7 +99,7 @@ final class BeilagenPruefer
             $path = (string) $row['relativer_pfad'] . (string) $row['dateiname'];
             if ($row['deleted_at'] !== null) {
                 $deletedAt = strtotime((string) $row['deleted_at']);
-                if ($deletedAt !== false && $deletedAt <= $now - 30 * 86400 && $this->storage->exists($path)) {
+                if ($deletedAt !== false && $deletedAt <= $now - 30 * 86400 && $this->storage->exists($path, $frist)) {
                     $findings[] = ['typ' => 'aufbewahrung_abgelaufen', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
                     if ($apply) {
                         museum_beilage_journal($this->projectRoot, 'delete-expired-soft-delete', ['path' => $path, 'beilage_id' => (int) $row['id']]);
@@ -110,7 +110,7 @@ final class BeilagenPruefer
                 $cursorStore?->save($cursor);
                 continue;
             }
-            $metadata = $this->storage->metadata($path);
+            $metadata = $this->storage->metadata($path, $frist);
             $this->metadatenGeprueft++;
             if ($metadata === null) {
                 $findings[] = ['typ' => 'datei_fehlt', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'markiert' : 'markieren'];
@@ -134,7 +134,7 @@ final class BeilagenPruefer
                 ];
             }
             if (isset($checksumIds[(int) $row['id']]) && is_string($row['pruefsumme']) && $row['pruefsumme'] !== '') {
-                $actual = $this->storage->checksum($path);
+                $actual = $this->storage->checksum($path, $frist);
                 $this->pruefsummenGeprueft++;
                 if ($actual === null) {
                     $findings[] = ['typ' => 'datei_fehlt', 'beilage_id' => (int) $row['id'], 'path' => $path, 'aktion' => $apply ? 'markiert' : 'markieren'];
@@ -220,7 +220,7 @@ final class BeilagenPruefer
                 $this->abgebrochen = true;
                 break;
             }
-            $this->pruefeStorageDatei($file, $byPath, $missingByChecksum, $findings, $apply, $now);
+            $this->pruefeStorageDatei($file, $byPath, $missingByChecksum, $findings, $apply, $now, $frist);
             // Genau eine Fortschrittsbewegung je vollstaendig behandelter
             // Datei. Neue Zweige in pruefeStorageDatei koennen das nicht
             // versehentlich vergessen oder doppelt ausfuehren.
@@ -261,7 +261,7 @@ final class BeilagenPruefer
      * @param array<string, list<array<string, mixed>>> $missingByChecksum
      * @param list<array<string, mixed>> $findings
      */
-    private function pruefeStorageDatei(array $file, array $byPath, array &$missingByChecksum, array &$findings, bool $apply, int $now): void
+    private function pruefeStorageDatei(array $file, array $byPath, array &$missingByChecksum, array &$findings, bool $apply, int $now, ?float $deadline): void
     {
         $path = $file['path'];
         if (isset($byPath[$path])) { return; }
@@ -269,10 +269,10 @@ final class BeilagenPruefer
         // Eine Dateioperation kann erfolgreich gewesen sein, waehrend der
         // Prozess vor dem Cursor-Write abbrach. Der fehlende Quellpfad ist
         // dann bereits erledigt, kein neuer Verlust.
-        if (!$this->storage->exists($path)) { return; }
+        if (!$this->storage->exists($path, $deadline)) { return; }
 
         if (str_ends_with($path, '.tmp')) {
-            if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply)) { return; }
+            if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply, $deadline)) { return; }
             if ($file['modified_at'] <= $now - 86400) {
                 $findings[] = ['typ' => 'alte_tempdatei', 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
                 if ($apply) {
@@ -283,7 +283,7 @@ final class BeilagenPruefer
             return;
         }
 
-        $checksum = $this->storage->checksum($path);
+        $checksum = $this->storage->checksum($path, $deadline);
         $match = $checksum !== null && !empty($missingByChecksum[$checksum]) ? array_shift($missingByChecksum[$checksum]) : null;
         if (is_array($match)) {
             $target = (string) $match['relativer_pfad'] . (string) $match['dateiname'];
@@ -318,7 +318,7 @@ final class BeilagenPruefer
      * @param array<string, array<string, mixed>> $byPath
      * @param list<array<string, mixed>>          $findings
      */
-    private function tempdateiBefoerdern(string $path, array $byPath, array &$findings, bool $apply): bool
+    private function tempdateiBefoerdern(string $path, array $byPath, array &$findings, bool $apply, ?float $deadline): bool
     {
         $ziel = substr($path, 0, -4);
         $row = $byPath[$ziel] ?? null;
@@ -330,10 +330,10 @@ final class BeilagenPruefer
         }
         // Liegt am Zielort bereits etwas, ist der Fall keine unterbrochene
         // Befoerderung mehr. Dann entscheidet die uebliche Pruefung.
-        if ($this->storage->exists($ziel)) {
+        if ($this->storage->exists($ziel, $deadline)) {
             return false;
         }
-        $checksum = $this->storage->checksum($path);
+        $checksum = $this->storage->checksum($path, $deadline);
         if ($checksum === null || !hash_equals($row['pruefsumme'], $checksum)) {
             return false;
         }

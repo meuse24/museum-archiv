@@ -259,7 +259,7 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         throw new RuntimeException($lastError !== '' ? $lastError : 'webdav_download_failed_' . $lastStatus);
     }
 
-    public function exists(string $relativePath): bool
+    public function exists(string $relativePath, ?float $deadline = null): bool
     {
         $relativePath = $this->normalizePath($relativePath);
         $url = $this->buildUrl($relativePath);
@@ -269,10 +269,10 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
 
         for ($attempt = 0; $attempt < $attempts; $attempt++) {
             if ($attempt > 0) {
-                $this->sleepBeforeRetry();
+                $this->sleepBeforeRetry($deadline);
             }
 
-            $ch = $this->initCurl($url);
+            $ch = $this->initCurl($url, $deadline);
             curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'HEAD');
             curl_setopt($ch, CURLOPT_NOBODY, true);
 
@@ -304,10 +304,10 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         throw new RuntimeException($message);
     }
 
-    public function metadata(string $relativePath): ?array
+    public function metadata(string $relativePath, ?float $deadline = null): ?array
     {
         $relativePath = $this->normalizePath($relativePath);
-        $ch = $this->initCurl($this->buildUrl($relativePath));
+        $ch = $this->initCurl($this->buildUrl($relativePath), $deadline);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 0', 'Content-Type: application/xml']);
         curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><getcontentlength/><getlastmodified/></prop></propfind>');
@@ -350,30 +350,31 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         }
     }
 
-    public function checksum(string $relativePath): ?string
+    public function checksum(string $relativePath, ?float $deadline = null): ?string
     {
         $buffer = tmpfile();
         if (!is_resource($buffer)) {
             throw new RuntimeException('webdav_checksum_buffer_failed');
         }
-        $ch = $this->initCurl($this->buildUrl($this->normalizePath($relativePath)));
-        curl_setopt($ch, CURLOPT_FILE, $buffer);
-        $result = curl_exec($ch);
-        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($status === 404) {
+        try {
+            $ch = $this->initCurl($this->buildUrl($this->normalizePath($relativePath)), $deadline);
+            curl_setopt($ch, CURLOPT_FILE, $buffer);
+            $result = curl_exec($ch);
+            $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($status === 404) {
+                return null;
+            }
+            if ($result === false || $status < 200 || $status >= 300) {
+                throw new RuntimeException('webdav_checksum_failed_' . $status);
+            }
+            rewind($buffer);
+            $hash = hash_init('sha256');
+            hash_update_stream($hash, $buffer);
+            return hash_final($hash);
+        } finally {
             fclose($buffer);
-            return null;
         }
-        if ($result === false || $status < 200 || $status >= 300) {
-            fclose($buffer);
-            throw new RuntimeException('webdav_checksum_failed_' . $status);
-        }
-        rewind($buffer);
-        $hash = hash_init('sha256');
-        hash_update_stream($hash, $buffer);
-        fclose($buffer);
-        return hash_final($hash);
     }
 
     /**
@@ -415,7 +416,7 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
             }
             $besucht[$verzeichnis] = true;
 
-            $antwort = $this->propfindDepthOne($verzeichnis);
+            $antwort = $this->propfindDepthOne($verzeichnis, $deadline);
             if ($antwort === null) {
                 continue;
             }
@@ -468,9 +469,9 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
      * nicht existiert - ein noch nie bespieltes `beilagen/` ist kein Fehler,
      * sondern eine leere Liste.
      */
-    private function propfindDepthOne(string $relativeDir): ?SimpleXMLElement
+    private function propfindDepthOne(string $relativeDir, ?float $deadline = null): ?SimpleXMLElement
     {
-        $ch = $this->initCurl($this->buildUrl($relativeDir));
+        $ch = $this->initCurl($this->buildUrl($relativeDir), $deadline);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 1', 'Content-Type: application/xml']);
         curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/><getcontentlength/></prop></propfind>');
@@ -657,13 +658,24 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
     /**
      * @return CurlHandle|resource
      */
-    private function initCurl(string $url)
+    private function initCurl(string $url, ?float $deadline = null)
     {
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_USERPWD, $this->user . ':' . $this->pass);
         curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-        curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
+        if ($deadline === null) {
+            curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
+        } else {
+            $remainingMs = (int) floor(($deadline - microtime(true)) * 1000);
+            if ($remainingMs <= 0) {
+                curl_close($ch);
+                throw new RuntimeException('webdav_deadline_exceeded');
+            }
+            $timeoutMs = max(1, min($this->timeout * 1000, $remainingMs));
+            curl_setopt($ch, CURLOPT_TIMEOUT_MS, $timeoutMs);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, $timeoutMs);
+        }
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         return $ch;
@@ -680,11 +692,18 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         return $status >= 500 && $status <= 599;
     }
 
-    private function sleepBeforeRetry(): void
+    private function sleepBeforeRetry(?float $deadline = null): void
     {
         if ($this->retryDelayMs <= 0) {
             return;
         }
-        usleep($this->retryDelayMs * 1000);
+        $delayMicroseconds = $this->retryDelayMs * 1000;
+        if ($deadline !== null) {
+            $remainingMicroseconds = (int) floor(($deadline - microtime(true)) * 1_000_000);
+            if ($remainingMicroseconds <= $delayMicroseconds) {
+                throw new RuntimeException('webdav_deadline_exceeded');
+            }
+        }
+        usleep($delayMicroseconds);
     }
 }
