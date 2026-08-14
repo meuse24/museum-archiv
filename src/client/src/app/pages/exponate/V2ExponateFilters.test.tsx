@@ -13,14 +13,16 @@ const initial: V2ListFilterState = {
   epoche_id: '', zustand_id: '', erfassungs_status: '', pageSize: '20', page: '4', sort_by: 'id', sort_dir: 'asc',
 };
 
-function Harness() {
-  const [filters, setFilters] = useState(initial);
+const empty: V2ListFilterState = { ...initial, zuordnung_id: '', detailtyp_id: '', standort_id: '', raum_id: '', ablage_id: '' };
+
+function Harness({ start = initial }: { start?: V2ListFilterState }) {
+  const [filters, setFilters] = useState(start);
   return (
     <>
       <V2ExponateFilters
         filters={filters}
         setFilters={setFilters}
-        onReset={() => setFilters(initial)}
+        onReset={() => setFilters(start)}
         zuordnungen={[item(1, 'Sammlung'), item(3, 'Archiv')]}
         detailtypen={[item(2, 'Uniform')]}
         standorte={[item(10, 'Depot'), item(20, 'Schauraum')]}
@@ -59,6 +61,34 @@ describe('V2ExponateFilters', () => {
     await user.type(screen.getByRole('textbox', { name: 'Volltextsuche' }), 'Mantel');
     expect(JSON.parse(screen.getByTestId('state').textContent ?? '{}')).toEqual(expect.objectContaining({
       q: 'Mantel', page: '1',
+    }));
+  });
+
+  it('startet ohne aktive Filter eingeklappt und öffnet den Bereich auf Klick', async () => {
+    const user = userEvent.setup();
+    render(<Harness start={empty} />);
+
+    const toggle = screen.getByRole('button', { name: /Filter$/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Standort' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Volltextsuche' })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Standort' })).toBeInTheDocument();
+  });
+
+  it('zeigt aktive Filter eingeklappt als Chips und löscht abhängige Filter mit', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: /Filter$/ }));
+    expect(screen.getByText('Standort: Depot')).toBeInTheDocument();
+    expect(screen.getByText('Raum: Raum 1')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Filter Standort entfernen'));
+    expect(JSON.parse(screen.getByTestId('state').textContent ?? '{}')).toEqual(expect.objectContaining({
+      standort_id: '', raum_id: '', ablage_id: '', page: '1',
     }));
   });
 });
