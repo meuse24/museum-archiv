@@ -63,6 +63,13 @@ try {
     assertStorageProfile(museum_storage_profile($root) === 'local', 'Storage profile must override legacy DB profile');
     assertStorageProfile(museum_storage($root) instanceof LocalStorage, 'Storage factory did not select local storage');
 
+    writeProfile($configDir . '/storage.profile.php', ['remote']);
+    assertStorageProfile(
+        museum_storage_profile($root) === 'local',
+        'Invalid explicit storage profile must not fall through to remote DB profile'
+    );
+    writeProfile($configDir . '/storage.profile.php', 'local');
+
     putenv('MUSEUM_STORAGE_PROFILE= remote ');
     assertStorageProfile(museum_storage_profile($root) === 'remote', 'Storage environment variable must have highest priority');
 

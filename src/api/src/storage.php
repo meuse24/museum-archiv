@@ -48,9 +48,10 @@ function museum_storage_profile(string $projectRoot): string
     $profileFile = $projectRoot . '/config/storage.profile.php';
     if ($profile === '' && is_file($profileFile)) {
         $selected = require $profileFile;
-        if (is_string($selected)) {
-            $profile = trim($selected);
-        }
+        // Eine ausdruecklich angelegte, aber defekte Datei darf nicht
+        // unbemerkt das Legacy-DB-Profil (und damit eventuell WebDAV)
+        // aktivieren. Ungueltige Werte fallen unten sicher auf local.
+        $profile = is_string($selected) ? trim($selected) : 'invalid';
     }
 
     // Rueckwaertskompatibel fuer bestehende Installationen: Solange kein

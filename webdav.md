@@ -242,6 +242,10 @@ Unabhaengigkeit vom DB-ENV, den Legacy-Rueckfall, unbekannte Werte mit sicherem
 `db.profile.php = remote` und `storage.profile.php = local` entstehen.
 PHP-Lint ueber den gesamten Quellbaum, Sicherung (50 Tabellen/4 Views),
 Beilagen, Wartungs-Cursor, Produktionsbuild und 123 Frontend-Tests sind gruen.
+Eine Review-Nachschärfung behandelt auch eine vorhandene, aber unbrauchbare
+`storage.profile.php` sicher als `local`, statt danach unbemerkt auf ein
+moeglicherweise entferntes DB-Profil zurueckzufallen. Der bewusst manuelle
+Umschaltpunkt fuer Phase 5 bleibt unveraendert.
 
 ### Phase 2 · Bildkompression beim Upload
 
