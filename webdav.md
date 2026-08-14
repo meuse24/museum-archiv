@@ -1,0 +1,462 @@
+# WebDAV-Speicher wieder in Betrieb nehmen
+
+Stand: 14. August 2026 · Datenmodell v2
+
+Ziel: Die Beilagen (Bilder und PDF) liegen im World4You-WebDAV-Speicher statt
+im Webspace, und hochgeladene Bilder werden vor der Ablage auf eine sinnvolle
+Größe gebracht, damit die 10 GiB möglichst lange reichen.
+
+---
+
+## 1 · Der Speicher ist geprüft
+
+Am 14.08.2026 direkt gegen den Zugang getestet. Die Cloud ist Nextcloud-basiert
+(`/remote.php/dav/files/<benutzer>/`).
+
+| Prüfung | Ergebnis |
+|---|---|
+| `PROPFIND` Quota (RFC 4331) | unterstützt — 10.737.099.055 Bytes frei (**10,0 GiB**), 319.185 belegt |
+| `MKCOL` / `PUT` / `HEAD` / `MOVE` / `GET` / `DELETE` | 201 / 201 / 200 / 201 / 200 / 204, zweites DELETE 404 |
+| `PROPFIND` mit `Depth: 1` | 207 |
+| `PROPFIND` mit `Depth: infinity` | **412 — „Depth infinity not supported“** |
+| Übertragung 800 KiB | GET ≈ 0,68 s, PUT ≈ 1,07 s (vom Arbeitsplatz) |
+| Rekursive Auflistung über 3 Ebenen | 4 Anfragen, **1,9 s** |
+
+Der komplette Upload-Ablauf der Anwendung (PUT auf `.tmp` → MOVE auf den
+Endnamen) läuft damit gegen World4You. Alle Statuscodes decken sich mit dem,
+was `src/api/src/storage/webdav.php` erwartet.
+
+Die letzte Zeile ist die wichtigste Zahl im ganzen Dokument: **rund 0,5 s je
+Verzeichnis.** Ein Bestand mit 200 Exponaten braucht über 200 Anfragen allein
+zum Auflisten — deshalb hat jede Auflistung eine Frist, und deshalb ist der
+Lesecache in Phase 5 keine Kür.
+
+Die Zugangsdaten stehen in `src/config/webdav.remote.php`. `cloud.txt` ist
+inzwischen in `.gitignore` aufgenommen; die Datei gehört nach der Umstellung
+gelöscht. **Die Zugangsdaten standen früher in Git und sind vor dem
+Produktivstart zu rotieren.**
+
+---
+
+## 2 · Stand der Umsetzung (14.08.2026)
+
+### `listFiles()` steigt rekursiv ab
+
+Ein einzelnes `PROPFIND` mit `Depth: infinity` lehnt Nextcloud grundsätzlich
+ab. Die Methode steigt jetzt Verzeichnis für Verzeichnis mit `Depth: 1` ab und
+nimmt eine Frist entgegen, ab der sie zurückgibt, was sie hat. Gegen die echte
+Cloud verifiziert: findet die Testdateien unter
+`beilagen/000/000001/<uuid>.jpg` — genau in der Form, die `BeilagenPruefer`
+mit `relativer_pfad + dateiname` vergleicht. Eine abgelaufene Frist bricht
+sofort ab, ein unbekanntes Verzeichnis liefert eine leere Liste statt eines
+Fehlers.
+
+### Aufräumen ohne Cronjob
+
+Der Vertrag beim Provider erlaubt keinen Cronjob, ohne SSH gibt es auch keine
+Kommandozeile. Damit fehlte die einzige Instanz, die jemals eine Datei aus dem
+Speicher entfernt: Das Löschen in der Oberfläche setzt nur `deleted_at`, und
+die Wartungsanzeige war ausdrücklich ein reiner Bericht. Ohne Gegenmaßnahme
+wäre der Verbrauch monoton gestiegen — jedes gelöschte Bild hätte für immer
+Platz belegt.
+
+Neu ist deshalb `POST /api/v1/admin/wartung-ausfuehren` mit einem Knopf im
+Wartungspanel. Er führt genau das aus, was der Nachtlauf im Aufräumteil tat:
+
+- abgelaufene Beilagen endgültig löschen (30 Tage nach dem Löschen)
+- Zwischendateien abgebrochener Uploads entfernen (älter als 24 h)
+- Dateien ohne Eintrag über die Prüfsumme zuordnen oder in Quarantäne stellen
+- Einträge ohne Datei als fehlend markieren
+
+Absicherungen: nur Admin, CSRF-pflichtig, nur POST (der lesende Pfad bleibt
+GET), Bestätigungsdialog, und ein Zeitbudget unter `max_execution_time`
+(höchstens 60 s). Läuft die Zeit aus, meldet die Antwort `abgebrochen: true`.
+
+Dasselbe Budget gilt inzwischen auch für den **lesenden** Bericht: Gegen einen
+Fernspeicher kostet jedes Verzeichnis eine eigene Anfrage, und schon das
+Öffnen des Wartungspanels konnte sonst in die Laufzeitgrenze laufen — dann
+erschien auch der Aufräumknopf nicht. Der Bericht weist jetzt aus, wenn er
+nicht zu Ende kam, und der Knopf bleibt gerade dann erreichbar, wenn die
+Prüfung unvollständig war oder der Speicher nicht antwortete. Ist
+`max_execution_time` so knapp, dass kein sinnvoller Abstand bleibt (< 20 s),
+lehnt der Lauf mit `runtime_too_short` ab, statt ins offene Messer zu laufen.
+
+### Liegengebliebene Uploads werden nicht mehr gelöscht
+
+Beim Prüfen fiel ein Datenverlust auf, der älter ist als dieser Plan: Scheitert
+der abschließende MOVE eines Uploads, bleibt die **fertige** Datei unter
+`<endname>.tmp` liegen, während der Eintrag schon auf den Endnamen zeigt und
+als `datei_fehlt` markiert wird. Der Prüfer behandelte jede `.tmp` ausschließlich
+als Uploadrest und löschte sie nach 24 Stunden — die Zuordnung über die
+Prüfsumme war für sie unerreichbar. Nachgestellt und bestätigt: Der Befund
+lautete `alte_tempdatei → loeschen`, obwohl die Prüfsumme exakt zum vermissten
+Eintrag passte. Der neue Aufräumknopf machte diesen Verlust erstmals mit einem
+Klick aus der Oberfläche auslösbar.
+
+Jetzt prüft der Lauf vor der 24-Stunden-Regel, ob eine `.tmp` zu einem
+vermissten Eintrag gehört: Der **Name** sagt, wohin sie gehört, die
+**Prüfsumme** sagt, ob sie vollständig ist. Nur wenn beides stimmt und am
+Zielort nichts liegt, wird sie befördert (`upload_unvollendet`) und der Eintrag
+entmarkiert. Eine mittendrin abgebrochene Übertragung hat denselben Namen, aber
+nicht denselben Inhalt — sie fällt weiter unter die Löschregel. Beide Fälle
+sind als Integrationstest festgehalten.
+
+Beim Batching war eine Falle zu umgehen: Der Sollbestand aus der Datenbank
+wird **vollständig** aufgebaut, bevor der erste Speicherzugriff erfolgt, und
+die Suche nach verwaisten Dateien läuft nur nach einem vollständigen
+Durchgang. Andernfalls hätte ein Abbruch zur Unzeit gültige Beilagen in die
+Quarantäne verschoben, weil ihre Datenbankzeilen noch nicht gelesen waren.
+
+**Verifiziert:** PHP-Lint sauber, Integrationstest grün, 121 Frontend-Tests
+grün, und end-to-end gegen die laufende API — GET auf den Schreibpfad 405,
+POST ohne Anmeldung 401, POST ohne CSRF-Token 403, POST auf den lesenden Pfad
+405. Eine drei Tage alte Zwischendatei wurde im Bericht als „loeschen“
+gemeldet und blieb liegen, im Lauf als „geloescht“ gemeldet und war weg; der
+Vorgang steht im Journal.
+
+### Offener Blocker: die Läufe setzen nicht fort
+
+Ein budgetierter Lauf beginnt beim nächsten Klick wieder bei der ersten
+Datenbankzeile und beim Wurzelverzeichnis — es gibt keinen Fortschrittszeiger.
+Solange der Bestand innerhalb eines Budgets zu schaffen ist, fällt das nicht
+auf. Reicht die Zeit dauerhaft nicht, wiederholt jeder Klick dieselbe erste
+Portion, und spätere Verzeichnisse werden **nie** erreicht. „Einfach noch
+einmal drücken“ hilft dann nicht.
+
+Erschwerend: Der teuerste Schritt je Zeile ist `checksum()`, bei WebDAV ein
+vollständiger Download. Bei 100 Beilagen à 0,7 s ist ein 60-Sekunden-Budget
+bereits ausgeschöpft.
+
+Zu tun, bevor der Bestand nennenswert wächst:
+
+- `listFiles()` gibt statt einer stillschweigend gekürzten Liste explizit
+  `{files, complete, cursor}` zurück.
+- Der Lauf merkt sich den Fortschritt — letzte geprüfte Beilagen-ID und
+  offenes Verzeichnis — und setzt dort auf.
+- Alternativ deterministische Batches über den ID-Bereich.
+- Unabhängig davon: im Regellauf `PROPFIND`-Größenvergleich statt Volldownload
+  (Befund 4 unten), das senkt die Kosten je Zeile um ein Vielfaches.
+
+**Wo der Cursor leben soll.** Im Schema gibt es keine allgemeine
+Zustandstabelle, und eine neue anzulegen hieße, beim Provider eine
+Vorwärtsmigration über phpMyAdmin nachzuziehen. Empfohlen ist stattdessen eine
+Datei neben dem bestehenden Journal, etwa `uploads/.wartung-cursor.json`: Der
+Fortschritt ist kein Fachdatum, gehört nicht ins Backup, und geht er verloren,
+beginnt der Lauf eben von vorn — also genau der heutige Zustand. `uploads/`
+bleibt auch im Cloud-Betrieb schreibbar.
+
+**Race beim Befördern.** Zwischen `exists($ziel)` und dem `move()` können zwei
+gleichzeitige Läufe (zwei Admins, oder Oberfläche und Kommandozeile) dieselbe
+`.tmp` finden. Geprüft: Überschrieben wird dabei **nichts** — WebDAV wehrt den
+zweiten Versuch über `Overwrite: F` mit 412 ab, und lokal findet `rename()` die
+Quelle nicht mehr, weil der erste Lauf sie bereits verschoben hat. Offen ist
+allein die Meldung: Der zweite Lauf bricht mit einem Fehler ab, obwohl die
+Beförderung gelungen ist. Zu tun:
+
+- [ ] Schlägt der MOVE fehl, prüfen, ob am Zielort inzwischen eine Datei mit
+      der erwarteten Prüfsumme liegt. Dann ist der Vorgang erfolgreich und
+      nicht als Verlust zu melden. Dieselbe Prüfung deckt den Fall ab, dass ein
+      MOVE gelang und nur die Antwort verlorenging (Befund 5).
+- [ ] Race-Test: Ziel zwischen Prüfung und MOVE entstehen lassen; erwartet wird
+      weder ein Überschreiben noch ein gemeldeter Verlust.
+
+Der Nachtlauf bleibt als Werkzeug für die lokale Docker-Umgebung bestehen. Sein
+Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
+
+---
+
+## 3 · Was im Code noch fehlt
+
+| Nr. | Befund | Ort | Folge |
+|---|---|---|---|
+| 1 | Der Speicher hat keinen eigenen Schalter | `storage.php:33` | Folgt zwangsweise `MUSEUM_DB_PROFILE`. WebDAV lässt sich nicht erproben, ohne zugleich auf die Produktivdatenbank zu zeigen, und es gibt keinen schnellen Rückweg. |
+| 2 | Keine Bildverarbeitung | `beilagen.php:107` | Die Datei geht unverändert in den Speicher; nur `MUSEUM_MAX_UPLOAD_BYTES` (25 MiB) begrenzt sie. Ein Handyfoto mit 8 MB belegt 8 MB Cloud. |
+| 3 | Jeder Bildaufruf ist ein voller Roundtrip | `beilagen.php:247` | Kein `Cache-Control`, kein ETag, kein Conditional GET. Bei ~0,7 s je Datei summiert sich eine Detailseite mit acht Fotos zu mehreren Sekunden. |
+| 4 | Konsistenzlauf lädt jede aktive Datei vollständig | `BeilagenPruefer.php:36` | `checksum()` ist bei WebDAV ein kompletter Download. Bei gefülltem Speicher zieht jeder Lauf den gesamten Bestand. |
+| 5 | **`move()` hat als einzige Operation keine Wiederholung** | `webdav.php:255` | PUT und DELETE wiederholen, MOVE nicht — ausgerechnet der Schritt, der den Upload abschließt. |
+| 9 | Das Zeitbudget ist keine harte Grenze | `webdav.php` | Die Frist wird nur **zwischen** den Anfragen geprüft. Eine Anfrage, die knapp davor startet, kann um bis zu `timeout` (15 s) überziehen. Der cURL-Timeout gehört auf die verbleibende Restzeit begrenzt. |
+| 6 | Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php:54`, `backup.php` | Richtig so, aber die Benutzerhilfe verspricht weiterhin „Datenbank, Beilagen und eine Anleitung“ (`helpContent.tsx`). Die Aussage wird mit der Umstellung falsch. |
+| 7 | GD im Entwicklungscontainer kann kein WebP | `docker/backend/Dockerfile` | Gebaut ohne `libwebp-dev`, der Upload erlaubt aber `image/webp`. |
+| 8 | Doku nennt Variablen, die es nicht gibt | `src/docs/api/api.md:17` | `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` und `MUSEUM_MAX_IMAGE_BYTES` sind Leichen aus der Zeit vor v2. Auch die ROADMAP behauptet, das Verkleinern sei umgesetzt — es ist es nicht. |
+
+---
+
+## 4 · Speicherverbrauch
+
+| Ablage je Bild | Bilder in 10 GiB |
+|---|---|
+| heute, unkomprimiertes Handyfoto (~6 MB) | ~1.700 |
+| lange Kante 2400 px, Zielgröße 800 KiB | ~12.500 |
+| lange Kante 1800 px, Zielgröße 500 KiB | ~20.000 |
+
+Der Vorschlag zielt auf **2400 px / 800 KiB**. Weil es keinen Altbestand gibt,
+gilt die Einstellung ab dem ersten Upload für alles — es entsteht nie ein
+gemischter Bestand. Genau deshalb sollte die Kompression **vor** der ersten
+echten Erfassung stehen.
+
+---
+
+## 5 · Phasenplan
+
+### Phase 1 · Speicherprofil vom Datenbankprofil trennen
+
+- [ ] Eigene Profilfunktion in `storage.php`, Reihenfolge:
+      `MUSEUM_STORAGE_PROFILE` → `config/storage.profile.php` → Rückfall auf
+      das bisherige Verhalten (hält bestehende Installationen lauffähig).
+- [ ] `storage.profile.example.php` versionieren, echte Datei in `.gitignore`.
+- [ ] Buildschritt und `docker-compose.yml` nachziehen, Default `local`.
+
+### Phase 2 · Bildkompression beim Upload
+
+Neue Datei `src/api/src/bildkompression.php`:
+
+```php
+/**
+ * @return array{path: string, mime: string, bytes: int, width: int,
+ *               height: int, changed: bool}
+ */
+function museum_bild_verkleinern(string $quelle, string $mime): array
+```
+
+| Fall | Behandlung |
+|---|---|
+| JPEG, PNG ohne Transparenz | auf lange Kante begrenzen, als JPEG neu kodieren |
+| PNG **mit** Transparenz | nur skalieren, als PNG bleiben |
+| WebP | nur wenn `function_exists('imagewebp')`, sonst unverändert |
+| GIF | unverändert — GD zerstört Animationen |
+| PDF | nicht komprimieren (kein Ghostscript), nur Größengrenze |
+
+Schutzregeln, ohne die die Funktion im Betrieb umfällt:
+
+- **Speicherabschätzung vor dem Dekodieren.** GD hält das Bild unkomprimiert:
+  Breite × Höhe × 4 Bytes, ein 24-MP-Foto sind ~96 MB. Der Container hat
+  256 MB, Shared Hosting oft 128 MB. Also `getimagesize()` zuerst, Bedarf
+  rechnen, und bei Überschreitung sauber ablehnen statt mit einem Fatal Error
+  mitten im Upload zu sterben. Die Rechnung muss **Quell- und Zielbild
+  gleichzeitig** ansetzen, dazu einen Aufschlag für Rotation und
+  GD-Verwaltung — Breite × Höhe × 4 allein ist zu optimistisch.
+- **Pixelobergrenze** gegen manipulierte Bilder mit absurden Abmessungen
+  (Dekompressionsbombe), unabhängig von der Dateigröße.
+- **Die Maximalabmessung gilt immer** — auch wenn die Datei schon unter der
+  Zielgröße liegt. Ein 6000-px-Bild mit 700 KiB muss verkleinert werden.
+- **`finally` für die Temporärdatei.** `LocalStorage::putFile()` verschiebt
+  die Quelle, `WebDavStorage::putFile()` kopiert sie nur — im Cloud-Betrieb
+  bleibt die komprimierte Datei sonst liegen und füllt `/tmp` des Webspace.
+- **Definiertes Verhalten bei Decode-/Encode-Fehlern:** verständliche Meldung,
+  kein halb geschriebenes Ergebnis, kein Datensatz ohne Datei.
+- EXIF-Orientierung vor dem Skalieren auswerten, sonst liegen
+  Hochformataufnahmen nach dem Re-Encode quer.
+
+| Variable | Default | Bedeutung |
+|---|---|---|
+| `MUSEUM_IMAGE_MAX_EDGE_PX` | `2400` | längere Bildkante |
+| `MUSEUM_IMAGE_TARGET_BYTES` | `819200` | angestrebte Dateigröße (800 KiB) |
+| `MUSEUM_IMAGE_JPEG_QUALITY_START` / `_MIN` | `82` / `60` | Qualitätsfenster |
+
+**Die Zielgröße ist weich, keine Garantie.** Ein sehr detailreiches Motiv kann
+bei Qualität 60 darüber bleiben. Das ist bewusst so: Eine harte Grenze hieße,
+entweder unter jede vertretbare Qualität zu gehen oder den Upload abzulehnen —
+beides ist für ein Archiv schlechter als eine Datei, die etwas größer ausfällt.
+Die Kompression weist die erreichte Größe aus, und die Abnahme prüft „deutlich
+verkleinert“, nicht eine feste Obergrenze. Die **Maximalabmessung** dagegen
+gilt hart.
+| `MUSEUM_IMAGE_COMPRESSION` | `1` | Notschalter |
+| `MUSEUM_MAX_UPLOAD_BYTES` | `26214400` | bleibt; gilt für die Originaldatei |
+
+**Reihenfolge im Upload-Endpunkt ändern** (`beilagen.php:107-152`): Größe,
+Prüfsumme, Endung und MIME müssen **nach** der Kompression bestimmt werden,
+sonst passen die Werte in `exponat_beilage` nicht zur abgelegten Datei und der
+Konsistenzlauf meldet ab dem ersten Upload `pruefsummenabweichung`.
+
+- [ ] `docker/backend/Dockerfile`: `libwebp-dev` und `--with-webp`.
+- [ ] Tests: Querformat, EXIF-Drehung, PNG mit Alpha, animiertes GIF, bereits
+      kleines aber großformatiges Bild, PDF, beschädigte Datei, Bild jenseits
+      der Speichergrenze.
+- [ ] `src/docs/api/api.md` und ROADMAP von den toten Variablen bereinigen.
+
+**Kein stilles Durchreichen bei fehlendem GD.** Wenn Speichersparen ein
+Betriebsziel ist, darf ein Webspace ohne GD nicht unbemerkt unkomprimierte
+Dateien annehmen. GD, EXIF und WebP gehören in den Health-Check — nicht über
+ein öffentlich erreichbares `phpinfo()`, sondern als Feld in
+`admin/webdav-health` oder einem eigenen `admin/umgebung`.
+
+**Die clientseitige Vorverkleinerung entfällt.** Sie macht die Prüfsumme
+browserabhängig: Chrome und Firefox erzeugen aus demselben Foto verschiedene
+Bytes, und die Duplikaterkennung (`beilagen.php:125`) greift nicht mehr.
+
+### Phase 3 · PHP-Grenzen des Providers klären
+
+- [ ] `upload_max_filesize`, `post_max_size`, `memory_limit` und
+      `max_execution_time` beim Provider feststellen. Liegt
+      `upload_max_filesize` unter `MUSEUM_MAX_UPLOAD_BYTES`, kommt die Datei
+      nie bei PHP an und `beilagen.php:94` meldet nur `upload_failed` mit
+      `code: 1`.
+- [ ] Für genau diesen Fall eine verständliche Meldung ergänzen.
+
+### Phase 4 · Auslieferung entlasten
+
+- [ ] **Cache-first statt Durchreichen.** Die Datei wird in eine temporäre
+      Datei beziehungsweise den Lesecache geladen und **erst danach**
+      ausgeliefert. Direktes Streamen per `CURLOPT_WRITEFUNCTION` verbietet
+      sich: Sobald das erste Byte beim Client ist, lässt sich der HTTP-Status
+      nicht mehr korrigieren, ein später WebDAV-Fehler nicht mehr melden und
+      ein Fehlerkörper der Gegenstelle würde als Bild ausgeliefert. Der heutige
+      Puffer in `php://temp` wartet zwar auf den vollständigen Download und ist
+      auch nicht zwingend im RAM — er kostet aber jedes Mal die volle
+      Übertragung.
+- [ ] Lesecache unter `uploads/.cache/`, begrenzt durch
+      `MUSEUM_MEDIA_CACHE_BYTES` (Vorschlag 512 MB, `0` = aus), älteste
+      Einträge zuerst. Reine Kopie: gehört in `.gitignore`, nicht ins Backup.
+- [ ] Caching-Strategie **eindeutig festlegen** — die beiden Wege schließen
+      einander aus:
+      - `private, no-cache` + ETag: Der Browser fragt jedes Mal nach und
+        bekommt ein 304. Die Anfrage kostet Latenz, aber keine Bytes, und eine
+        gelöschte Beilage verschwindet sofort.
+      - `private, max-age=…, immutable`: Der Browser fragt gar nicht erst
+        nach — dann gibt es auch **kein** 304, und die Abnahme muss „kein
+        erneuter WebDAV-Zugriff“ lauten. Eine gelöschte Beilage bleibt für die
+        Dauer der Frist sichtbar.
+      Empfehlung: `no-cache` mit ETag, dazu der serverseitige Lesecache. Das
+      hält die Anzeige aktuell und spart trotzdem jede Übertragung.
+- [ ] ETags korrekt quoten und `If-None-Match` vollständig auswerten: Listen
+      mehrerer Tags, schwache Tags (`W/"…"`) und `*`.
+
+### Phase 5 · Umschalten
+
+**Blocker — vor diesem Schritt zwingend erledigt:**
+
+1. **Bestand inventarisieren und fachlich freigeben.** Nicht auf die ROADMAP
+   stützen: Sie spricht von „Produktivbetrieb seit 2025“, meint damit aber den
+   Stand vor dem Datenmodell v2. Maßgeblich ist die Zählung gegen die
+   **Produktivdatenbank** und den Cloudordner. Stand der lokalen
+   Entwicklungsdatenbank am 14.08.2026: 6 Exponate (5 aktiv), **0 Beilagen**,
+   1 Benutzer, alle Datensätze vom 13.08.2026; in der Cloud zwei
+   JPG-Testdateien ohne zugehörigen Datenbankeintrag. Ergibt die Zählung beim
+   Provider etwas anderes, gilt der Bestand als produktiv und die Löschschritte
+   entfallen.
+2. **Zugangsdaten rotiert**, `cloud.txt` gelöscht.
+3. **Sicherung steht** (Phase 6) — nicht danach.
+4. **MOVE-Fehlerfall behandelt** (siehe unten).
+5. **Wartungsläufe setzen fort** (Abschnitt 2). Solange jeder Klick wieder von
+   vorn beginnt, ist der Aufräumlauf nur bei kleinem Bestand verlässlich — und
+   er ist die einzige Instanz, die im Cloud-Betrieb je Speicher freigibt.
+
+Dann:
+
+- [ ] Reste in der Cloud entfernen: `museum/exponate/` (Struktur von vor v2)
+      und `museum/beilagen/`. Die Anwendung legt die Ordner beim ersten Upload
+      selbst an.
+- [ ] `config/storage.profile.php` auf `'remote'`.
+- [ ] Hilfetext korrigieren: Die Vollsicherung enthält im Cloud-Betrieb **nur**
+      die Datenbank (`helpContent.tsx`).
+- [ ] Durchstich: hochladen, anzeigen, herunterladen, löschen, Titelbild,
+      Duplikat.
+
+**Der MOVE-Fehlerfall braucht eigene Behandlung.** Scheitert schon das PUT,
+entsteht kein Datensatz. Scheitert der abschließende MOVE, bleibt absichtlich
+ein Eintrag mit `datei_fehlt = 1` zurück (`beilagen.php:174`) — das ist der
+häufigere und wichtigere Fall, und ein Test mit falschen Zugangsdaten deckt ihn
+nicht ab. Zu klären:
+
+- [ ] Eigener Fehlertest, der gezielt den MOVE scheitern lässt — gegen den
+      echten Speicher, nicht nur lokal.
+- [ ] Wiederholung für `move()` ergänzen (Befund 5). Dabei den Fall bedenken,
+      dass der erste MOVE gelang und nur die Antwort verlorenging: Ein blinder
+      zweiter Versuch mit `Overwrite: F` meldete dann fälschlich einen Fehler.
+      Vor der Wiederholung Quelle und Ziel abgleichen.
+
+Wie ein solcher Eintrag wieder gesund wird, ist inzwischen geklärt: Der
+Aufräumlauf erkennt die liegengebliebene `.tmp` am Namen, bestätigt sie über
+die Prüfsumme und holt die Beförderung nach (Abschnitt 2). Der Upload selbst
+sollte den MOVE trotzdem wiederholen, statt den Fehler bis zum nächsten
+Wartungslauf stehen zu lassen.
+
+### Phase 6 · Sicherung, Überwachung, Betrieb
+
+**Vor Phase 5, nicht danach.**
+
+- [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
+      `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist
+      damit keine Sicherung. Verlangt sind:
+      - versionierte Sicherung oder Snapshots (etwa `rclone --backup-dir` mit
+        Datumsordner)
+      - festgelegte Aufbewahrungsfrist
+      - protokollierter Lauf, dessen Ergebnis jemand sieht
+      - **mindestens ein getesteter Restore** aus Datenbankdump *und* passendem
+        Dateistand, bevor echte Daten entstehen. Ein Restore mit null Beilagen
+        beweist nichts: Für die Probe gehören mindestens ein Bild und ein PDF
+        mit zugehörigen Datenbankzeilen angelegt, gesichert, in ein **leeres**
+        Ziel zurückgespielt und anschließend über die Prüfsumme verglichen.
+- [ ] Konsistenzlauf für den Fernspeicher: im Regellauf Vorhandensein und
+      Größe über `PROPFIND` vergleichen. Das erkennt fehlende Dateien, aber
+      **keine stillen Inhaltsänderungen bei gleicher Länge** — deshalb
+      zusätzlich eine Stichprobe voller Prüfsummen je Lauf und ein
+      vollständiger Prüflauf in größerem Abstand.
+- [ ] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
+      Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
+      widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf
+      `SUM(dateigroesse)` festlegen und als solchen kennzeichnen. Warnung ab
+      80 % von 10 GiB.
+- [ ] `webdav-health` ins Wartungspanel aufnehmen.
+- [ ] `uploads/` bleibt schreibbar — dort liegen Journal und Lesecache.
+- [ ] **Die Quarantäne braucht eine Aufräumregel.** Verwaiste Dateien landen
+      unter `.verwaist/<datum>/` und werden danach von niemandem mehr
+      angefasst: Der Prüfer listet nur `beilagen/` auf, findet den Ordner also
+      gar nicht wieder. Im Webspace fiel das kaum auf, in einem 10-GiB-Budget
+      ist es ein stiller Dauerverbraucher. Festzulegen sind eine
+      Aufbewahrungsfrist (Vorschlag 90 Tage), das Löschen durch den
+      Aufräumlauf und eine Anzeige, wie viel dort liegt — gelöscht werden darf
+      nur, was vorher jemand gesehen hat.
+
+---
+
+## 6 · Reihenfolge und Aufwand
+
+| Phase | Inhalt | Aufwand |
+|---|---|---|
+| 0 | Fortsetzbare Wartungsläufe (Cursor) | 4–6 h |
+| 1 | Speicherprofil trennen | 2–3 h |
+| 2 | Bildkompression | 1,5 Tage |
+| 3 | PHP-Grenzen klären | 1 h |
+| 4 | Cache und Auslieferung | 6–8 h |
+| 6 | Sicherung und Restore-Test | 4–6 h |
+| 5 | Umschalten inkl. MOVE-Fehlerfall | 4 h |
+
+Phase 6 steht bewusst vor Phase 5: Sobald umgeschaltet ist, entstehen Daten,
+die das Vollbackup nicht mehr enthält.
+
+---
+
+## 7 · Risiken
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Cloud nicht erreichbar | `webdav-health` im Panel, Lesecache, Rückschalter aus Phase 1 |
+| Provider drosselt | Wiederholungen bei PUT/DELETE vorhanden, für MOVE nachzurüsten |
+| Laufzeitgrenze | Kompression senkt die Menge; Aufräumlauf hat ein Zeitbudget |
+| Kompression zu aggressiv | Qualitätsuntergrenze 60, Notschalter, Stichprobe mit echten Fotos vor dem Start |
+| Original geht verloren | bewusste Entscheidung — wer Originale braucht, bewahrt sie außerhalb auf |
+| GD fehlt beim Provider | Health-Check schlägt an, statt still unkomprimiert abzulegen |
+
+---
+
+## 8 · Abnahme
+
+| Prüfung | Erwartung |
+|---|---|
+| `webdav-health` | `ok: true`, `mode: remote`, GD/EXIF/WebP ausgewiesen |
+| 8-MB-Handyfoto | deutlich verkleinert (Richtwert 800 KiB), scharf, Hochformat bleibt hochkant; eine Überschreitung wird ausgewiesen, nicht verschwiegen |
+| 6000-px-Bild mit 700 KiB | wird trotzdem auf 2400 px verkleinert |
+| PNG mit Transparenz | bleibt PNG, Transparenz erhalten |
+| PDF | unverändert, Größe wie die Quelle |
+| dasselbe Bild zweimal | zweiter Versuch `duplicate_attachment` (409) |
+| Beilage über die API abrufen | **200** — die Auslieferung läuft über die API |
+| Datei direkt unter `uploads/` aufrufen | **403** — die Sperre greift |
+| Detailseite zweimal aufrufen | zweiter Aufruf ohne WebDAV-Zugriff (Cache-Treffer oder 304, je nach Strategie aus Phase 4) |
+| Beilage löschen, dann aufräumen | Datei verschwindet aus dem Speicher — beim Aufräumlauf frühestens 30 Tage nach dem Löschen |
+| Upload mit erzwungenem MOVE-Fehler | Eintrag mit `datei_fehlt = 1`, verständliche Meldung — und der nächste Aufräumlauf holt die Beförderung nach, statt die Datei zu löschen |
+| Abgebrochene Übertragung (halbe `.tmp`) | wird **nicht** befördert, sondern nach 24 h entfernt |
+| Wartungslauf bei großem Bestand | zweiter Klick setzt fort, statt dieselbe erste Portion zu wiederholen |
+| Aufräumlauf | 200, `abgebrochen: false`, Vorgänge im Journal |
+| Vollbackup im Cloud-Betrieb | ZIP mit Datenbank, ohne Dateien — und der Hilfetext sagt das auch |
+| Restore-Probe | Datenbank und Dateistand lassen sich gemeinsam zurückspielen |
