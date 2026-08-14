@@ -200,6 +200,7 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
 - `GET /api/v1/admin/webdav-health`
   - Beschreibung: Storage- und Bildverarbeitungs-Health-Check
   - Response: JSON mit `ok`, `mode`, bei WebDAV `status` und `duration_ms`, sowie `image_processing` mit `compression_enabled`, `gd`, `exif`, `webp` und `ready`
+  - `php_limits` weist `upload_max_filesize`, `post_max_size`, `memory_limit`, `max_execution_time_seconds` und die daraus samt Anwendungslimit berechnete effektive Uploadgrenze aus; die Werte enthalten keine Zugangsdaten.
   - Nur fuer Admins
 
 - `GET /api/v1/admin/wartung`

@@ -119,7 +119,10 @@ describe('V2AttachmentsPage', () => {
 describe('attachmentFehlerText', () => {
   it('uebersetzt Fehler der serverseitigen Bildverarbeitung', () => {
     expect(attachmentFehlerText(new ApiError('image_memory_limit', 413, null))).toContain('Arbeitsspeicher');
+    expect(attachmentFehlerText(new ApiError('request_too_large', 413, null))).toContain('zu gross');
     expect(attachmentFehlerText(new ApiError('image_decode_failed', 422, null))).toContain('beschaedigt');
     expect(attachmentFehlerText(new ApiError('image_processing_unavailable', 503, null))).toContain('nicht vollstaendig');
+    expect(attachmentFehlerText(new ApiError('upload_incomplete', 400, null))).toContain('unvollstaendig');
+    expect(attachmentFehlerText(new ApiError('upload_temp_unavailable', 503, null))).toContain('Zwischendatei');
   });
 });

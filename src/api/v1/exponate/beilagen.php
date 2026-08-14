@@ -89,12 +89,28 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
 {
     $uploadRate = (int) (getenv('MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE') ?: 0);
     if ($uploadRate > 0) { museum_apply_rate_limit('exponate_beilage_upload', $uploadRate); }
+    $phpLimits = museum_php_runtime_limits();
     if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
+        // Ueberschreitet der gesamte Multipart-Body post_max_size, verwirft
+        // PHP _POST und _FILES komplett. Ohne Content-Length-Abgleich saehe
+        // das fuer die API faelschlich wie ein vergessenes Dateifeld aus.
+        $postMax = $phpLimits['post_max_size_bytes'];
+        $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+        if (museum_php_post_exceeds_limit($contentLength, $postMax)) {
+            museum_send_error('request_too_large', 413, [
+                'max_bytes' => $postMax,
+                'received_bytes' => (int) $contentLength,
+                'limit_source' => 'post_max_size',
+            ]);
+        }
         museum_send_error('missing_file', 400);
     }
     $upload = $_FILES['file'];
-    if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        museum_send_error('upload_failed', 400, ['code' => (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE)]);
+    $uploadError = (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($uploadError !== UPLOAD_ERR_OK) {
+        $formMax = filter_var($_POST['MAX_FILE_SIZE'] ?? null, FILTER_VALIDATE_INT);
+        $failure = museum_php_upload_error($uploadError, $phpLimits, $formMax === false ? null : (int) $formMax);
+        museum_send_error($failure['error'], $failure['status'], $failure['details']);
     }
     $source = (string) ($upload['tmp_name'] ?? '');
     if ($source === '' || !is_uploaded_file($source)) {

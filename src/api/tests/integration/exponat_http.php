@@ -150,7 +150,11 @@ try {
         && $environmentHealth['body']['image_processing']['gd'] === true
         && $environmentHealth['body']['image_processing']['exif'] === true
         && $environmentHealth['body']['image_processing']['webp'] === true
-        && $environmentHealth['body']['image_processing']['ready'] === true,
+        && $environmentHealth['body']['image_processing']['ready'] === true
+        && is_string($environmentHealth['body']['php_limits']['upload_max_filesize'] ?? null)
+        && is_int($environmentHealth['body']['php_limits']['upload_max_filesize_bytes'] ?? null)
+        && is_string($environmentHealth['body']['php_limits']['post_max_size'] ?? null)
+        && is_int($environmentHealth['body']['php_limits']['max_execution_time_seconds'] ?? null),
         'Image-processing health check failed'
     );
 

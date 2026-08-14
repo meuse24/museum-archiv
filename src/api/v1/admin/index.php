@@ -62,11 +62,13 @@ try {
 
     if ($pathInfo === 'webdav-health') {
         $imageProcessing = museum_bild_umgebung();
+        $phpLimits = museum_php_runtime_limits();
         if (museum_storage_profile($projectRoot) !== 'remote') {
             museum_send_json([
                 'ok' => $imageProcessing['ready'],
                 'mode' => 'local',
                 'image_processing' => $imageProcessing,
+                'php_limits' => $phpLimits,
             ], $imageProcessing['ready'] ? 200 : 503);
         }
 
@@ -75,6 +77,7 @@ try {
             $result = $storage->healthCheck();
             $result['mode'] = 'remote';
             $result['image_processing'] = $imageProcessing;
+            $result['php_limits'] = $phpLimits;
             $result['ok'] = (bool) $result['ok'] && $imageProcessing['ready'];
             museum_send_json($result, $result['ok'] ? 200 : 503);
         }

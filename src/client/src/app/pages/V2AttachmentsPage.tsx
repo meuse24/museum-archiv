@@ -35,6 +35,10 @@ export function attachmentFehlerText(error: unknown): string {
   if (error instanceof ApiError && error.message === 'duplicate_titelbild') return 'Es gibt bereits ein aktives Titelbild.';
   if (error instanceof ApiError && error.message === 'duplicate_attachment') return 'Diese Datei wurde bereits hochgeladen.';
   if (error instanceof ApiError && error.message === 'request_too_large') return 'Die Originaldatei ist zu gross.';
+  if (error instanceof ApiError && error.message === 'upload_incomplete') return 'Die Datei wurde nur unvollstaendig zum Server uebertragen.';
+  if (error instanceof ApiError && error.message === 'upload_temp_unavailable') return 'Der Server kann derzeit keine Upload-Zwischendatei anlegen.';
+  if (error instanceof ApiError && error.message === 'upload_write_failed') return 'Der Server konnte die hochgeladene Datei nicht speichern.';
+  if (error instanceof ApiError && error.message === 'upload_rejected') return 'Der Server hat den Upload abgelehnt.';
   if (error instanceof ApiError && error.message === 'image_too_many_pixels') return 'Das Bild hat zu viele Bildpunkte und kann nicht sicher verarbeitet werden.';
   if (error instanceof ApiError && error.message === 'image_memory_limit') return 'Das Bild benoetigt fuer die Verarbeitung zu viel Arbeitsspeicher.';
   if (error instanceof ApiError && error.message === 'image_decode_failed') return 'Die Bilddatei ist beschaedigt oder kann nicht gelesen werden.';

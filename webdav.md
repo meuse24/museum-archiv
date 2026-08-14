@@ -372,12 +372,27 @@ Bytes, und die Duplikaterkennung (`beilagen.php:125`) greift nicht mehr.
 
 ### Phase 3 · PHP-Grenzen des Providers klären
 
-- [ ] `upload_max_filesize`, `post_max_size`, `memory_limit` und
-      `max_execution_time` beim Provider feststellen. Liegt
-      `upload_max_filesize` unter `MUSEUM_MAX_UPLOAD_BYTES`, kommt die Datei
-      nie bei PHP an und `beilagen.php:94` meldet nur `upload_failed` mit
-      `code: 1`.
-- [ ] Für genau diesen Fall eine verständliche Meldung ergänzen.
+**Begonnen am 14.08.2026.** Der geschuetzte Endpunkt `admin/webdav-health`
+liefert jetzt die Roh- und Bytewerte von `upload_max_filesize`,
+`post_max_size` und `memory_limit`, die Laufzeitgrenze sowie die effektive
+Uploadgrenze aus PHP- und Anwendungskonfiguration. Damit lassen sich die
+Providerwerte ohne SSH und ohne oeffentliches `phpinfo()` feststellen.
+
+- [ ] Die ausgegebenen Werte nach dem naechsten World4You-Deployment abrufen
+      und hier festhalten.
+- [x] `UPLOAD_ERR_INI_SIZE` und `UPLOAD_ERR_FORM_SIZE` als
+      `request_too_large` (413) mit wirksamer Grenze melden.
+- [x] Den Sonderfall behandeln, dass PHP bei ueberschrittenem `post_max_size`
+      `_POST` und `_FILES` vollstaendig leert: `CONTENT_LENGTH` fuehrt dann zu
+      413 statt zum irrefuehrenden `missing_file`.
+- [x] Teilupload, fehlendes Tempverzeichnis, Schreibfehler und Ablehnung durch
+      eine PHP-Erweiterung mit eigenen, deutsch uebersetzten Fehlern melden.
+
+**Lokale Abnahme:** Parser fuer PHP-Groessen, effektive Mindestgrenze,
+POST-Grenzfall und alle relevanten `UPLOAD_ERR_*`-Zweige sind isoliert
+getestet. Der HTTP-Durchstich prueft, dass der nur fuer Admins erreichbare
+Health-Endpunkt die PHP-Limits tatsaechlich ausliefert. Offen bleibt nur die
+Messung der konkreten Providerwerte.
 
 ### Phase 4 · Auslieferung entlasten
 

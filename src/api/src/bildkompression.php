@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/php_umgebung.php';
+
 final class MuseumBildException extends RuntimeException
 {
     /** @param array<string, int|string|bool> $details */
@@ -34,16 +36,7 @@ function museum_bild_kompression_aktiv(): bool
 
 function museum_bild_php_bytes(string $value): ?int
 {
-    $value = trim($value);
-    if ($value === '' || $value === '-1') {
-        return null;
-    }
-    if (!preg_match('/^(\d+)\s*([kmgt]?)b?$/i', $value, $parts)) {
-        return null;
-    }
-    $bytes = (int) $parts[1];
-    $powers = ['' => 0, 'k' => 1, 'm' => 2, 'g' => 3, 't' => 4];
-    return $bytes * (1024 ** $powers[strtolower($parts[2])]);
+    return museum_php_ini_bytes($value);
 }
 
 /**
