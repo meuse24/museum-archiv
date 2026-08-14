@@ -62,32 +62,49 @@ function museum_backup_sort_views(array $definitions): array
  * funktionsunfaehige Anwendung - der Abschluss-Validator liest
  * v_exponat_unvollstaendig.
  */
-function museum_backup_generate_sql(PDO $pdo): string
+/**
+ * Fuehrt eine Leseaufgabe auf einem festgehaltenen Stand der Datenbank aus.
+ *
+ * Ohne gemeinsamen Lesestand kann waehrend des Exports jemand speichern - dann
+ * steht das Exponat aus einer Sekunde in der Sicherung, seine Bewertung aber
+ * aus der naechsten. Der Import laeuft durch, das Ergebnis waere trotzdem
+ * falsch. WITH CONSISTENT SNAPSHOT friert den Lesestand ein; das blockiert
+ * keinen Schreibzugriff, sondern blendet ihn nur aus.
+ *
+ * Verschachtelte Aufrufe teilen sich den aeusseren Snapshot. Das ist keine
+ * Bequemlichkeit, sondern noetig: Ein zweites START TRANSACTION loest in
+ * MariaDB ein implizites COMMIT aus und ersetzt den Lesestand des aeusseren
+ * Aufrufs stillschweigend durch einen neuen.
+ *
+ * Bewusst nicht ueber PDO::beginTransaction() - das kennt den Zusatz WITH
+ * CONSISTENT SNAPSHOT nicht. Der PDO-MySQL-Treiber erkennt die per exec()
+ * begonnene Transaktion trotzdem, inTransaction() meldet sie zuverlaessig.
+ * Deshalb auch das eigene ROLLBACK: gelesen wird ohnehin nur.
+ *
+ * @template T
+ * @param callable(PDO): T $arbeit
+ * @return T
+ */
+function museum_backup_mit_snapshot(PDO $pdo, callable $arbeit): mixed
 {
-    // Alle Tabellen aus einem Stand lesen.
-    //
-    // Der Export liest nacheinander mit SELECT *. Ohne gemeinsamen Lesestand
-    // kann waehrenddessen jemand speichern - dann steht das Exponat aus einer
-    // Sekunde in der Sicherung, seine Bewertung aber aus der naechsten. Der
-    // Import laeuft durch, das Ergebnis waere trotzdem falsch. WITH CONSISTENT
-    // SNAPSHOT friert den Lesestand fuer die Dauer des Exports ein; das
-    // blockiert keinen Schreibzugriff, sondern blendet ihn nur aus.
-    //
-    // Bewusst nicht ueber PDO::beginTransaction(): das kennt den Zusatz nicht.
-    // Deshalb auch das eigene ROLLBACK - gelesen wird ohnehin nur.
-    $eigenerSnapshot = !$pdo->inTransaction();
-    if ($eigenerSnapshot) {
+    $eigener = !$pdo->inTransaction();
+    if ($eigener) {
         $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
     }
 
     try {
-        return museum_backup_dump_sql($pdo);
+        return $arbeit($pdo);
     } finally {
-        if ($eigenerSnapshot) {
+        if ($eigener) {
             $pdo->exec('ROLLBACK');
         }
     }
+}
+
+function museum_backup_generate_sql(PDO $pdo): string
+{
+    return museum_backup_mit_snapshot($pdo, museum_backup_dump_sql(...));
 }
 
 /** Der eigentliche Dump. Erwartet einen bereits festgelegten Lesestand. */
@@ -272,14 +289,19 @@ function museum_backup_aktive_beilagen(PDO $pdo): array
 }
 
 /**
- * Welche aktiven Beilagen fehlen im Archiv?
+ * Welche der erwarteten Beilagen fehlen im Archiv?
  *
+ * Bekommt die Liste uebergeben, statt sie selbst zu lesen: Sie muss aus
+ * demselben Lesestand stammen wie database.sql, sonst vergleicht die Pruefung
+ * zwei verschiedene Zeitpunkte miteinander.
+ *
+ * @param list<string> $erwartet Pfade relativ zu uploads/
  * @return list<string> Pfade relativ zu uploads/
  */
-function museum_backup_fehlende_beilagen(PDO $pdo, ZipArchive $zip): array
+function museum_backup_fehlende_beilagen(array $erwartet, ZipArchive $zip): array
 {
     $fehlend = [];
-    foreach (museum_backup_aktive_beilagen($pdo) as $pfad) {
+    foreach ($erwartet as $pfad) {
         if ($zip->locateName('uploads/' . $pfad) === false) {
             $fehlend[] = $pfad;
         }
@@ -355,9 +377,21 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
     }
 
     try {
+        // Ein Lesestand fuer den ganzen Vorgang: database.sql, die Pruefung
+        // und die Liste der erwarteten Beilagen stammen aus demselben
+        // Augenblick. Getrennt gelesen koennten sie verschiedene Staende
+        // zeigen, sobald jemand waehrend der Sicherung eine Beilage anlegt
+        // oder loescht - die Pruefung verglich dann zwei Zeitpunkte
+        // miteinander.
+        [$sqlContent, $pruefung, $erwarteteBeilagen] = museum_backup_mit_snapshot(
+            $pdo,
+            static function (PDO $pdo): array {
+                $sql = museum_backup_generate_sql($pdo);
+                return [$sql, museum_backup_verify_sql($pdo, $sql), museum_backup_aktive_beilagen($pdo)];
+            }
+        );
+
         // 1. SQL-Export hinzufügen
-        $sqlContent = museum_backup_generate_sql($pdo);
-        $pruefung = museum_backup_verify_sql($pdo, $sqlContent);
         if (!$pruefung['vollstaendig']) {
             throw new MuseumBackupUnvollstaendigException($pruefung['fehlend']);
         }
@@ -368,13 +402,11 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         // 2. Beilagen hinzufuegen
         $fileCount = 0;
         $fehlendeBeilagen = [];
-        $erwarteteBeilagen = 0;
         if ($includeUploads) {
             $fileCount = is_dir($uploadsPath)
                 ? museum_backup_add_directory_to_zip($zip, $uploadsPath, 'uploads/')
                 : 0;
-            $fehlendeBeilagen = museum_backup_fehlende_beilagen($pdo, $zip);
-            $erwarteteBeilagen = count(museum_backup_aktive_beilagen($pdo));
+            $fehlendeBeilagen = museum_backup_fehlende_beilagen($erwarteteBeilagen, $zip);
 
             // Eine blosse Dateizaehlung genuegt hier nicht: Unter uploads/
             // liegt auch das Journal des Beilagenpruefers. Es allein wuerde
@@ -388,9 +420,10 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
             // Datei schon vor der Sicherung verloren gegangen, und eine
             // Sicherung zu verweigern macht das nicht besser. Sie werden in
             // der README benannt.
-            if ($erwarteteBeilagen > 0 && count($fehlendeBeilagen) === $erwarteteBeilagen) {
+            $anzahlErwartet = count($erwarteteBeilagen);
+            if ($anzahlErwartet > 0 && count($fehlendeBeilagen) === $anzahlErwartet) {
                 throw new RuntimeException(
-                    'Keine der ' . $erwarteteBeilagen . ' erfassten Beilagen gesichert - erwartet unter: '
+                    'Keine der ' . $anzahlErwartet . ' erfassten Beilagen gesichert - erwartet unter: '
                     . $uploadsPath
                 );
             }
@@ -408,8 +441,8 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
         $readme .= "                Beim Erstellen geprueft: jede Tabelle und jede View\n";
         $readme .= "                der Quelldatenbank ist enthalten.\n";
         if ($includeUploads) {
-            $readme .= "  uploads/      " . ($erwarteteBeilagen - count($fehlendeBeilagen))
-                . " von " . $erwarteteBeilagen . " erfassten Beilagen.\n";
+            $readme .= "  uploads/      " . (count($erwarteteBeilagen) - count($fehlendeBeilagen))
+                . " von " . count($erwarteteBeilagen) . " erfassten Beilagen.\n";
             if ($fehlendeBeilagen !== []) {
                 $readme .= "\nFEHLENDE DATEIEN\n";
                 $readme .= "----------------\n";
@@ -459,7 +492,7 @@ function museum_backup_create_full(PDO $pdo, string $uploadsPath, bool $includeU
             'path' => $tmpFile,
             'size' => $size,
             'files' => $fileCount,
-            'beilagen_erwartet' => $erwarteteBeilagen,
+            'beilagen_erwartet' => count($erwarteteBeilagen),
             'beilagen_fehlend' => $fehlendeBeilagen,
         ];
     } catch (Throwable $e) {

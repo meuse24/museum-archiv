@@ -248,12 +248,14 @@ try {
 
         $probeVerzeichnis = sprintf('beilagen/%03d/%06d', intdiv($probeExponat, 1000), $probeExponat);
         $probeDatei = 'test-' . $suffix . '.txt';
+        $zweiteDatei = 'test2-' . $suffix . '.txt';
         $probeInhalt = 'Beilagenprobe ' . $suffix;
         $absolut = $uploadsWurzel . '/' . $probeVerzeichnis;
         if (!is_dir($absolut)) {
             mkdir($absolut, 0o775, true);
         }
         file_put_contents($absolut . '/' . $probeDatei, $probeInhalt);
+        file_put_contents($absolut . '/' . $zweiteDatei, 'Zweite ' . $suffix);
 
         // Eine vorhandene, eine soft geloeschte und eine als fehlend
         // markierte Beilage. Nur die erste darf erwartet werden.
@@ -265,6 +267,13 @@ try {
             'exponat_id' => $probeExponat,
             'pfad' => $probeVerzeichnis . '/',
             'name' => $probeDatei,
+            'geloescht' => null,
+            'fehlt' => 0,
+        ]);
+        $einfuegen->execute([
+            'exponat_id' => $probeExponat,
+            'pfad' => $probeVerzeichnis . '/',
+            'name' => $zweiteDatei,
             'geloescht' => null,
             'fehlt' => 0,
         ]);
@@ -317,15 +326,46 @@ try {
                 'README reports an attachment that is already recorded as missing'
             );
             assertSicherung(
-                str_contains($liesmich2, '1 von 1 erfassten Beilagen'),
+                str_contains($liesmich2, '2 von 2 erfassten Beilagen'),
                 'README does not report the attachment count: ' . substr($liesmich2, 0, 400)
             );
             $zipPruefung->close();
             @unlink((string) $zipDatei2);
 
-            // Gegenprobe: Verschwindet die Datei, muss die Sicherung das
-            // benennen - und darf nicht trotzdem Erfolg melden.
+            // Teilverlust: Faellt eine von zwei Dateien weg, muss die
+            // Sicherung trotzdem entstehen - die uebrigen Daten sind zu
+            // schade dafuer - und den Verlust benennen. Meldete sie nur
+            // Erfolg, waere der Verlust in der Sicherung unsichtbar.
             unlink($absolut . '/' . $probeDatei);
+            $teilweise = sicherungRequest($baseUrl . '/admin/index.php?_path=full-backup', $adminJar);
+            assertSicherung(
+                $teilweise['status'] === 200,
+                'full-backup failed although only one of two attachments is missing (status '
+                . $teilweise['status'] . ')'
+            );
+            $zipDatei3 = tempnam(sys_get_temp_dir(), 'museum-sicherung-zip3-');
+            file_put_contents((string) $zipDatei3, $teilweise['body']);
+            $zipTeil = new ZipArchive();
+            assertSicherung($zipTeil->open((string) $zipDatei3) === true, 'partial backup could not be opened');
+            $liesmich3 = (string) $zipTeil->getFromName('README.txt');
+            assertSicherung(
+                str_contains($liesmich3, '1 von 2 erfassten Beilagen'),
+                'README does not report the partial loss: ' . substr($liesmich3, 0, 400)
+            );
+            assertSicherung(
+                str_contains($liesmich3, $probeVerzeichnis . '/' . $probeDatei),
+                'README does not name the missing attachment'
+            );
+            assertSicherung(
+                $zipTeil->locateName('uploads/' . $probeVerzeichnis . '/' . $zweiteDatei) !== false,
+                'partial backup lost the attachment that is still on disk'
+            );
+            $zipTeil->close();
+            @unlink((string) $zipDatei3);
+
+            // Gegenprobe: Faellt auch die letzte Datei weg, stimmt der Pfad
+            // nicht mehr - dann darf die Sicherung nicht als Erfolg gelten.
+            unlink($absolut . '/' . $zweiteDatei);
             $ohneDatei = sicherungRequest($baseUrl . '/admin/index.php?_path=full-backup', $adminJar);
             assertSicherung(
                 $ohneDatei['status'] === 500,
@@ -336,6 +376,7 @@ try {
             $pdo->prepare('DELETE FROM exponat_beilage WHERE exponat_id = :id AND dateiname LIKE :muster')
                 ->execute(['id' => $probeExponat, 'muster' => '%' . $suffix . '%']);
             @unlink($absolut . '/' . $probeDatei);
+            @unlink($absolut . '/' . $zweiteDatei);
         }
     }
 
@@ -398,6 +439,27 @@ try {
     // scheitern.
     $zweiterDump = museum_backup_generate_sql($direkt);
     assertSicherung(strlen($zweiterDump) > 1024, 'second dump on the same connection is empty');
+
+    // Verschachtelung: Der aeussere Snapshot muss gelten. Wuerde der innere
+    // Aufruf ein zweites START TRANSACTION absetzen, loeste MariaDB ein
+    // implizites COMMIT aus - der aeussere Lesestand waere still verloren und
+    // die Sicherung enthielte Daten aus zwei Zeitpunkten. Der Nachweis: Eine
+    // Zeile, die nach dem Oeffnen des aeusseren Snapshots von einer anderen
+    // Verbindung geschrieben wird, darf im inneren Dump nicht auftauchen.
+    $spaeterName = 'Nach-Snapshot ' . $suffix;
+    museum_backup_mit_snapshot($direkt, function (PDO $imSnapshot) use ($pdo, $spaeterName, $suffix): void {
+        $pdo->prepare('INSERT INTO katalog_standort (code, bezeichnung, sortierung) VALUES (:c, :b, 9998)')
+            ->execute(['c' => 'nachher_' . $suffix, 'b' => $spaeterName]);
+        try {
+            $innen = museum_backup_generate_sql($imSnapshot);
+            assertSicherung(
+                !str_contains($innen, $spaeterName),
+                'the nested dump sees a row written after the outer snapshot was opened'
+            );
+        } finally {
+            $pdo->prepare('DELETE FROM katalog_standort WHERE bezeichnung = :b')->execute(['b' => $spaeterName]);
+        }
+    });
     assertSicherung(
         museum_backup_verify_sql($direkt, $ersterDump)['vollstaendig'],
         'dump taken through the direct call is incomplete'
