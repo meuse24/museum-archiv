@@ -95,6 +95,28 @@ describe('V2AttachmentsPage', () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalled());
   });
 
+  it('kann dieselbe lokale Datei direkt erneut zur Duplikatpruefung auswaehlen', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <MemoryRouter initialEntries={['/exponate/42/beilagen']}>
+        <QueryClientProvider client={queryClient}>
+          <Routes><Route path="/exponate/:id/beilagen" element={<V2AttachmentsPage />} /></Routes>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Foto-1.jpg');
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['same-photo'], 'gleich.jpg', { type: 'image/jpeg' });
+
+    await user.upload(input, file);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    expect(input.value).toBe('');
+
+    await user.upload(input, file);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
+  });
+
   it('weist unerlaubte Dateitypen ab, bevor die erste Datei hochgeht', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

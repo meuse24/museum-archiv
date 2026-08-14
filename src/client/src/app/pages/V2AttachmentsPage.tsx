@@ -167,7 +167,19 @@ export function V2AttachmentsPage() {
         onDragLeave={() => setDragging(false)} onDrop={drop}
         sx={{ border: '2px dashed', borderColor: dragging ? 'primary.main' : 'divider', borderRadius: 2, p: 4, textAlign: 'center', cursor: 'pointer', bgcolor: dragging ? 'action.hover' : 'transparent' }}
       >
-        <input ref={inputRef} hidden multiple type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" onChange={(event) => event.target.files && accept(event.target.files)} />
+        <input
+          ref={inputRef}
+          hidden
+          multiple
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+          onChange={(event) => {
+            if (event.target.files) accept(event.target.files);
+            // Dieselbe Datei muss direkt erneut auswaehlbar sein, damit die
+            // serverseitige Duplikaterkennung auch ohne Seitenreload greift.
+            event.target.value = '';
+          }}
+        />
         {upload.isPending ? <CircularProgress size={24} /> : <Typography>Dateien hierher ziehen oder auswählen</Typography>}
       </Box>
       {list.isLoading && <CircularProgress />}
