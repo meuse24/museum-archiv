@@ -41,6 +41,14 @@ writeFileSync(
   "<?php\ndeclare(strict_types=1);\n\n// Vom Build gesetzt: dist/ laeuft immer gegen die Remote-Konfiguration\n// in config/db.remote.php.\nreturn 'remote';\n",
 );
 
+// Das Deployment-Paket bleibt beim lokalen Dateispeicher, bis WebDAV nach
+// Sicherung und Durchstich bewusst aktiviert wird. Datenbank und Medienablage
+// lassen sich damit unabhaengig umschalten.
+writeFileSync(
+  path.join(dest, 'config', 'storage.profile.php'),
+  "<?php\ndeclare(strict_types=1);\n\n// Vom Build gesetzt: WebDAV erst nach erfolgreicher Abnahme bewusst aktivieren.\nreturn 'local';\n",
+);
+
 // Die Beilagen liegen im Webverzeichnis. Ausgeliefert werden sie
 // ausschliesslich ueber die API, die Rechte und Downloadnamen setzt - der
 // direkte Zugriff auf die Dateien wird deshalb gesperrt.

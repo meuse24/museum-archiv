@@ -31,6 +31,7 @@ services:
     environment:
       TZ: Europe/Vienna
       MUSEUM_DB_PROFILE: local
+      MUSEUM_STORAGE_PROFILE: local
       MUSEUM_DB_HOST: mariadb
       MUSEUM_DB_PORT: 3306
       MUSEUM_DB_NAME: ${MUSEUM_DB_NAME:-museum_v2}

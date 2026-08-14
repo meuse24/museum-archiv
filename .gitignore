@@ -10,6 +10,7 @@ Thumbs.db
 # Provider credentials stay local. Commit only the *.example.php templates.
 src/config/db.remote.php
 src/config/webdav.remote.php
+src/config/storage.profile.php
 # Scratch notes with access data. The credentials belong in
 # src/config/webdav.remote.php, not next to the source.
 cloud.txt

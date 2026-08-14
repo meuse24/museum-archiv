@@ -12,7 +12,7 @@ Die lokale Anwendung laeuft ausschliesslich in drei Linux-Containern unter Docke
 | `backend` | PHP 8.2 + Apache | REST-API und lokale Medien | `8000` |
 | `mariadb` | MariaDB 12.1 | Datenbank | `3307` |
 
-Intern verbindet sich PHP mit `mariadb:3306`. Das Frontend leitet `/api`, `/archiv/api` und `/uploads` an `http://backend` weiter. Der lokale Stack setzt immer `MUSEUM_DB_PROFILE=local` und kontaktiert weder World4You noch Remote-WebDAV.
+Intern verbindet sich PHP mit `mariadb:3306`. Das Frontend leitet `/api`, `/archiv/api` und `/uploads` an `http://backend` weiter. Der lokale Stack setzt `MUSEUM_DB_PROFILE=local` und davon getrennt `MUSEUM_STORAGE_PROFILE=local`; er kontaktiert weder World4You noch Remote-WebDAV.
 
 Anwendung und API sprechen ausschliesslich das Datenmodell v2; die frühere Weiche `VITE_DATA_MODEL` und alle v1-Pfade sind mit Arbeitspaket D7 entfallen. `/exponate/neu` öffnet den dreistufigen Wizard, `/exponate/{id}/bearbeiten` dieselbe Maske für einen bestehenden Datensatz.
 
@@ -162,6 +162,7 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
 docker compose exec -T backend php /var/www/html/src/api/tests/integration/bildkompression.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wartung_cursor.php
+docker compose exec -T backend php /var/www/html/src/api/tests/integration/storage_profile.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_liste.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_suche.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wert_bericht.php
@@ -304,4 +305,4 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 ## World4You bleibt getrennt
 
-Der lokale Stack ist keine Deployment-Umgebung. `npm run build` erzeugt weiterhin das ignorierte Paket in `dist/`. Reale `db.remote.php`- und `webdav.remote.php`-Dateien sind lokal/ignoriert; nur `*.example.php` wird versioniert. Alle frueher eingecheckten FTP-, DB- und WebDAV-Zugangsdaten gelten als kompromittiert und muessen bei World4You rotiert werden. Die Git-Historie wird bewusst nicht umgeschrieben.
+Der lokale Stack ist keine Deployment-Umgebung. `npm run build` erzeugt weiterhin das ignorierte Paket in `dist/`. Reale `db.remote.php`, `webdav.remote.php` und `storage.profile.php` sind lokal/ignoriert; nur `*.example.php` wird versioniert. Das Deployment-Paket startet mit Remote-Datenbank, aber lokalem Dateispeicher. Alle frueher eingecheckten FTP-, DB- und WebDAV-Zugangsdaten gelten als kompromittiert und muessen bei World4You rotiert werden. Die Git-Historie wird bewusst nicht umgeschrieben.

@@ -42,12 +42,28 @@ function museum_project_root(string $candidate): string
 
 function museum_storage_profile(string $projectRoot): string
 {
-    $profile = getenv('MUSEUM_DB_PROFILE');
+    $profile = getenv('MUSEUM_STORAGE_PROFILE');
     $profile = $profile !== false ? trim((string) $profile) : '';
 
-    $profileFile = $projectRoot . '/config/db.profile.php';
+    $profileFile = $projectRoot . '/config/storage.profile.php';
     if ($profile === '' && is_file($profileFile)) {
         $selected = require $profileFile;
+        if (is_string($selected)) {
+            $profile = trim($selected);
+        }
+    }
+
+    // Rueckwaertskompatibel fuer bestehende Installationen: Solange kein
+    // eigenes Speicherprofil gesetzt ist, folgt die Ablage weiterhin dem
+    // Datenbankprofil. Neue Installationen sollten diese Kopplung vermeiden.
+    if ($profile === '') {
+        $profile = getenv('MUSEUM_DB_PROFILE');
+        $profile = $profile !== false ? trim((string) $profile) : '';
+    }
+
+    $legacyProfileFile = $projectRoot . '/config/db.profile.php';
+    if ($profile === '' && is_file($legacyProfileFile)) {
+        $selected = require $legacyProfileFile;
         if (is_string($selected)) {
             $profile = trim($selected);
         }

@@ -8,6 +8,7 @@
 ## Konfiguration (ENV)
 
 - `MUSEUM_DB_HOST`, `MUSEUM_DB_PORT`, `MUSEUM_DB_NAME`, `MUSEUM_DB_USER`, `MUSEUM_DB_PASS`
+- `MUSEUM_STORAGE_PROFILE` (`local` oder `remote`; vor `config/storage.profile.php`, sonst rueckwaertskompatibler Rueckfall auf das Datenbankprofil)
 - `MUSEUM_DEBUG=1` (liefert Fehlermeldungsdetails in API-Errors)
 - `config/debug.php` (bool; falls gesetzt, Default fuer Debug-Ausgaben)
 - `MUSEUM_CORS_ORIGINS` (Comma-separiert, z. B. `http://localhost:8080,http://localhost` oder `*`)
@@ -33,10 +34,14 @@ Fuer lokale Entwicklung kann eine Datei `config/db.local.php` genutzt werden.
 Als Vorlage dient `config/db.example.php`. Die Datei wird nicht versioniert.
 ENV-Variablen ueberschreiben die Werte aus `config/db.local.php`.
 
-### Umschalten lokal/remote
+### Datenbank und Speicher umschalten
 
-- Lokal aktivieren: `.\switch-db-local.ps1`
-- Remote aktivieren: `.\switch-db-remote.ps1`
+Die Datenbank wird ueber `MUSEUM_DB_PROFILE` beziehungsweise
+`config/db.profile.php` gewaehlt. Die Medienablage ist davon unabhaengig:
+`MUSEUM_STORAGE_PROFILE` hat Vorrang vor `config/storage.profile.php`.
+Fehlt beides, folgt der Speicher fuer bestehende Installationen weiterhin dem
+Datenbankprofil. Als Vorlage fuer die eigene Datei dient
+`config/storage.profile.example.php`.
 
 ## CORS
 

@@ -188,7 +188,7 @@ Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
 
 | Nr. | Befund | Ort | Folge |
 |---|---|---|---|
-| 1 | Der Speicher hat keinen eigenen Schalter | `storage.php:33` | Folgt zwangsweise `MUSEUM_DB_PROFILE`. WebDAV lässt sich nicht erproben, ohne zugleich auf die Produktivdatenbank zu zeigen, und es gibt keinen schnellen Rückweg. |
+| 1 | **Erledigt in Phase 1:** eigenes Speicherprofil | `storage.php` | `MUSEUM_STORAGE_PROFILE` und `storage.profile.php` schalten die Ablage unabhaengig von der Datenbank; alte Installationen behalten den bisherigen Rueckfall. |
 | 2 | **Erledigt in Phase 2:** serverseitige Bildverarbeitung | `bildkompression.php`, `beilagen.php` | Abmessungen, Zielgröße, EXIF, Alpha sowie Pixel- und Speichergrenzen werden vor der Ablage behandelt. |
 | 3 | Jeder Bildaufruf ist ein voller Roundtrip | `beilagen.php:247` | Kein `Cache-Control`, kein ETag, kein Conditional GET. Bei ~0,7 s je Datei summiert sich eine Detailseite mit acht Fotos zu mehreren Sekunden. |
 | 4 | Konsistenzlauf lädt jede aktive Datei vollständig | `BeilagenPruefer.php:36` | `checksum()` ist bei WebDAV ein kompletter Download. Bei gefülltem Speicher zieht jeder Lauf den gesamten Bestand. |
@@ -219,11 +219,29 @@ echten Erfassung stehen.
 
 ### Phase 1 · Speicherprofil vom Datenbankprofil trennen
 
-- [ ] Eigene Profilfunktion in `storage.php`, Reihenfolge:
+**Umgesetzt am 14.08.2026.** Datenbank und Beilagenablage lassen sich jetzt
+getrennt schalten. Neue Konfigurationen verwenden die folgende Reihenfolge;
+der abschliessende Rueckfall erhaelt das Verhalten bestehender Installationen:
+
+- [x] Eigene Profilfunktion in `storage.php`, Reihenfolge:
       `MUSEUM_STORAGE_PROFILE` → `config/storage.profile.php` → Rückfall auf
       das bisherige Verhalten (hält bestehende Installationen lauffähig).
-- [ ] `storage.profile.example.php` versionieren, echte Datei in `.gitignore`.
-- [ ] Buildschritt und `docker-compose.yml` nachziehen, Default `local`.
+- [x] `storage.profile.example.php` versionieren, echte Datei in `.gitignore`.
+- [x] Buildschritt und `docker-compose.yml` nachziehen, Default `local`.
+
+Der Provider-Build setzt weiterhin nur die Datenbank automatisch auf
+`remote`, die Medienablage aber explizit auf `local`. So kann die
+Produktivdatenbank bereits laufen, waehrend WebDAV getestet oder bei einer
+Stoerung wieder abgeschaltet wird. Erst Phase 5 stellt
+`config/storage.profile.php` bewusst auf `remote`.
+
+**Abnahme:** Ein isolierter Integrationstest prueft ENV-vor-Datei, die
+Unabhaengigkeit vom DB-ENV, den Legacy-Rueckfall, unbekannte Werte mit sicherem
+`local`-Ergebnis sowie die tatsaechliche Auswahl von `LocalStorage` und
+`WebDavStorage`. Der Produktionsbuild wird zusaetzlich darauf geprueft, dass
+`db.profile.php = remote` und `storage.profile.php = local` entstehen.
+PHP-Lint ueber den gesamten Quellbaum, Sicherung (50 Tabellen/4 Views),
+Beilagen, Wartungs-Cursor, Produktionsbuild und 123 Frontend-Tests sind gruen.
 
 ### Phase 2 · Bildkompression beim Upload
 

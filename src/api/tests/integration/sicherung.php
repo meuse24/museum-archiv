@@ -236,8 +236,7 @@ try {
     // einzige Beilage.
     // Nicht Ebenen abzaehlen: uploads/ und config/ liegen neben src/.
     $projektWurzel = museum_project_root(dirname(__DIR__, 3));
-    $lokalerSpeicher = !is_file($projektWurzel . '/config/db.profile.php')
-        || trim((string) require $projektWurzel . '/config/db.profile.php') !== 'remote';
+    $lokalerSpeicher = museum_storage_profile($projektWurzel) !== 'remote';
 
     if ($lokalerSpeicher) {
         $uploadsWurzel = $projektWurzel . '/uploads';

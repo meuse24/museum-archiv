@@ -45,7 +45,10 @@ return [
 
 Diese Datei ist von Git ausgeschlossen und gehört ausschließlich auf den
 eigenen Rechner und den Webspace. Ebenso `src/config/webdav.remote.php`, falls
-die Medienablage später über WebDAV laufen soll.
+die Medienablage über WebDAV laufen soll. Die Auswahl erfolgt getrennt über
+`src/config/storage.profile.php`; Vorlage ist
+`storage.profile.example.php`. Der Build erzeugt diese Datei zunächst bewusst
+mit `local`.
 
 `src/config/debug.php` für den Produktivbetrieb auf `false` setzen — sonst
 liefern Fehlermeldungen interne Details nach außen.
@@ -100,6 +103,9 @@ Der Build setzt zwei Dinge automatisch, die früher von Hand nötig waren:
 
 - `config/db.profile.php` enthält im Paket **immer** `'remote'`. Die
   Entwicklungsfassung unter `src/config/` bleibt auf `'local'`.
+- `config/storage.profile.php` enthält im Paket **immer** `'local'`. Erst nach
+  Sicherung und WebDAV-Durchstich wird diese Datei bewusst auf `'remote'`
+  gestellt; die Produktivdatenbank kann vorher bereits unabhängig laufen.
 - `uploads/.htaccess` sperrt den direkten Zugriff auf die Dateien. Ausgeliefert
   werden Beilagen ausschließlich über die API, die Rechte prüft und den
   Downloadnamen aus der Objektnummer bildet.
