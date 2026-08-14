@@ -665,6 +665,10 @@ korrekten Einheiten KiB, MiB und GiB.
       zeigt die exakten Docker-Kommandos ohne externen Zugriff. Offen bleibt
       bewusst der erste echte, protokollierte Remote-Lauf nach Rotation der
       Zugangsdaten und Freigabe des Bestands.
+      Der Runner verlangt PowerShell 7 (`#requires -Version 7.0`) und hält
+      während des gesamten Ablaufs eine exklusive lokale Lockdatei. Ein
+      paralleler geplanter oder manueller Start endet kontrolliert mit Exit 1,
+      statt eine zweite Lastspitze auf dem WebDAV zu erzeugen.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf

@@ -1,3 +1,5 @@
+#requires -Version 7.0
+
 [CmdletBinding()]
 param(
     [ValidateSet('auto', 'weekly', 'monthly')]
@@ -56,6 +58,25 @@ if (-not (Get-Command $DockerExecutable -ErrorAction SilentlyContinue)) {
     throw 'docker_not_found'
 }
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
+$lockPath = Join-Path $logRoot '.speicherbetrieb.lock'
+$lockHandle = $null
+try {
+    $lockHandle = [System.IO.File]::Open(
+        $lockPath,
+        [System.IO.FileMode]::OpenOrCreate,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
+} catch [System.IO.IOException] {
+    [Console]::Error.WriteLine((
+        [ordered]@{
+            status = 'error'
+            error = 'storage_maintenance_already_running'
+            lock = $lockPath
+        } | ConvertTo-Json -Compress
+    ))
+    exit 1
+}
 
 $started = Get-Date
 $runId = $started.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -154,4 +175,7 @@ try {
     exit 1
 } finally {
     Pop-Location
+    if ($null -ne $lockHandle) {
+        $lockHandle.Dispose()
+    }
 }

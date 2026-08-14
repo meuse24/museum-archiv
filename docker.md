@@ -239,6 +239,16 @@ Exit-Code 0 bedeutet einen fehlerfreien Lauf ohne Befund. Exit-Code 1 steht
 für einen fehlgeschlagenen Snapshot oder Prüfschritt; Exit-Code 2 bedeutet,
 dass die Vollprüfung korrekt beendet wurde, aber mindestens einen Befund
 enthält. Das Laufprotokoll trägt dann `status: warning` und nennt die Anzahl.
+Das Skript verlangt über `#requires` ausdrücklich PowerShell 7 oder neuer;
+`powershell.exe` 5.1 bricht dadurch sofort mit einer verständlichen
+Versionsmeldung ab. Verwenden Sie `pwsh.exe`.
+
+Eine exklusive Sperre auf `backups/betrieb/.speicherbetrieb.lock` verhindert,
+dass Aufgabenplanung und manueller Start gleichzeitig dieselben Remote-Daten
+übertragen. Der zweite Aufruf beendet sich mit Exit-Code 1 und
+`storage_maintenance_already_running`. Die kleine Lockdatei bleibt absichtlich
+liegen; entscheidend ist die nur während des Laufs gehaltene Dateisperre, die
+nach einem Prozessabsturz automatisch frei wird.
 
 Festgelegter Zeitplan für die Windows-Aufgabenplanung: jeden Samstag um 20:00
 Uhr `-Mode auto`. Der Runner wählt am ersten Samstag eines Monats `monthly`,
