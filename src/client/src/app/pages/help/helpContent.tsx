@@ -332,7 +332,11 @@ export const helpSections: HelpSection[] = [
           unbrauchbare Datei zu erzeugen.
         </p>
         <ul>
-          <li><strong>Vollsicherung</strong> (ZIP): Datenbank, Beilagen und eine Anleitung zum Zurückspielen. Das ist die Sicherung, die Sie regelmäßig ziehen sollten.</li>
+          <li>
+            <strong>Vollsicherung</strong> (ZIP): Datenbank und eine Anleitung zum Zurückspielen. Bei lokaler
+            Ablage enthält sie zusätzlich die Beilagen. Bei WebDAV-Ablage sind die Beilagen nicht im ZIP; ihr
+            Dateistand wird getrennt als versionierter Speicher-Snapshot gesichert.
+          </li>
           <li><strong>Datenbanksicherung</strong> (SQL): nur die Datenbank, ohne die hochgeladenen Dateien.</li>
         </ul>
         <p>

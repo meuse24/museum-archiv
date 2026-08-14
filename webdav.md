@@ -225,7 +225,7 @@ Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
 | 4 | **Erledigt in Phase 6:** Metadaten-Regellauf mit Prüfsummen-Stichprobe | `BeilagenPruefer.php`, `webdav.php` | Existenz und Größe kommen aus PROPFIND; nur die rotierende Stichprobe beziehungsweise `--vollpruefung` lädt Inhalte. |
 | 5 | **Erledigt vor Phase 5:** `move()` sicher wiederholen | `webdav.php` | Transiente Fehler werden wiederholt; ein bereits ausgeführter MOVE und eine echte Zielkollision werden anhand von Quelle und Ziel unterschieden. |
 | 9 | **Erledigt in Phase 6:** cURL-Timeout folgt der Restfrist | `BeilagenPruefer.php`, `webdav.php` | Metadaten-, Existenz-, Listen- und Prüfsummenzugriffe erhalten die absolute Wartungsfrist; cURL verwendet höchstens die verbleibenden Millisekunden. |
-| 6 | Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php:54`, `backup.php` | Richtig so, aber die Benutzerhilfe verspricht weiterhin „Datenbank, Beilagen und eine Anleitung“ (`helpContent.tsx`). Die Aussage wird mit der Umstellung falsch. |
+| 6 | **Erledigt vor Phase 5:** Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php`, `backup.php`, `helpContent.tsx` | Die Hilfe unterscheidet jetzt ausdrücklich: lokale Ablage enthält Beilagen im ZIP, WebDAV-Beilagen werden getrennt als versionierter Speicher-Snapshot gesichert. |
 | 7 | **Erledigt in Phase 2:** GD kann WebP | `docker/backend/Dockerfile` | Container mit `libwebp-dev` und `--with-webp` gebaut und getestet. |
 | 8 | **Erledigt in Phase 2:** Konfiguration und Doku bereinigt | `src/docs/api/api.md`, `ROADMAP.md` | Nur die tatsächlich implementierten `MUSEUM_IMAGE_*`-Variablen sind dokumentiert. |
 
@@ -544,7 +544,7 @@ Dann:
       und `museum/beilagen/`. Die Anwendung legt die Ordner beim ersten Upload
       selbst an.
 - [ ] `config/storage.profile.php` auf `'remote'`.
-- [ ] Hilfetext korrigieren: Die Vollsicherung enthält im Cloud-Betrieb **nur**
+- [x] Hilfetext korrigieren: Die Vollsicherung enthält im Cloud-Betrieb **nur**
       die Datenbank (`helpContent.tsx`).
 - [ ] Durchstich: hochladen, anzeigen, herunterladen, löschen, Titelbild,
       Duplikat.
