@@ -97,6 +97,31 @@ try {
     $result = museum_bild_verkleinern($opaquePath, 'image/png'); $outputs[] = $result['path'];
     assertImage($result['mime'] === 'image/jpeg', 'Opaque PNG was not converted to JPEG');
 
+    // Die Qualitaetsschleife muss bei verfehltem Ziel wirklich bis unter die
+    // Startqualitaet gehen; nur Start- und Endergebnis zu testen wuerde einen
+    // wirkungslosen Loop nicht erkennen.
+    $noisePath = imageTemp('jpg'); $paths[] = $noisePath;
+    $noise = imagecreatetruecolor(400, 400);
+    mt_srand(12345);
+    for ($y = 0; $y < 400; $y++) {
+        for ($x = 0; $x < 400; $x++) {
+            imagesetpixel($noise, $x, $y, imagecolorallocate($noise, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255)));
+        }
+    }
+    imagejpeg($noise, $noisePath, 95); imagedestroy($noise);
+    putenv('MUSEUM_IMAGE_MAX_EDGE_PX=400');
+    putenv('MUSEUM_IMAGE_TARGET_BYTES=1000');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_START=82');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_MIN=82');
+    $startOnly = museum_bild_verkleinern($noisePath, 'image/jpeg'); $outputs[] = $startOnly['path'];
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_MIN=60');
+    $qualityLoop = museum_bild_verkleinern($noisePath, 'image/jpeg'); $outputs[] = $qualityLoop['path'];
+    assertImage($startOnly['bytes'] > 1000 && $qualityLoop['bytes'] < $startOnly['bytes'], 'JPEG quality loop did not reduce an oversized encoding');
+    putenv('MUSEUM_IMAGE_MAX_EDGE_PX=120');
+    putenv('MUSEUM_IMAGE_TARGET_BYTES=819200');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_START');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_MIN');
+
     // Zwei Bildbloecke: die Datei ist animiert und muss bytegleich bleiben.
     $gifPath = imageTemp('gif'); $paths[] = $gifPath;
     $frame = "\x21\xf9\x04\x00\x0a\x00\x00\x00\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00";
@@ -179,5 +204,7 @@ try {
     putenv('MUSEUM_IMAGE_MEMORY_BUDGET_BYTES');
     putenv('MUSEUM_IMAGE_COMPRESSION');
     putenv('MUSEUM_MAX_UPLOAD_BYTES');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_START');
+    putenv('MUSEUM_IMAGE_JPEG_QUALITY_MIN');
     removeImages(array_merge($paths, $outputs));
 }

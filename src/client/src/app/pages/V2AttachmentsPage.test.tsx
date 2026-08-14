@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { V2AttachmentsPage } from './V2AttachmentsPage';
+import { ApiError } from '../../lib/api';
+import { attachmentFehlerText, V2AttachmentsPage } from './V2AttachmentsPage';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), upload: vi.fn(), update: vi.fn(), reorder: vi.fn(), remove: vi.fn(), error: vi.fn(), success: vi.fn(),
@@ -112,5 +113,13 @@ describe('V2AttachmentsPage', () => {
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining('notiz.txt')));
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('attachmentFehlerText', () => {
+  it('uebersetzt Fehler der serverseitigen Bildverarbeitung', () => {
+    expect(attachmentFehlerText(new ApiError('image_memory_limit', 413, null))).toContain('Arbeitsspeicher');
+    expect(attachmentFehlerText(new ApiError('image_decode_failed', 422, null))).toContain('beschaedigt');
+    expect(attachmentFehlerText(new ApiError('image_processing_unavailable', 503, null))).toContain('nicht vollstaendig');
   });
 });

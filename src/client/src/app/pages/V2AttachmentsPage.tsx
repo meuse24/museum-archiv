@@ -31,9 +31,16 @@ import { useToast } from '../hooks/useToast';
 
 const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
 
-function message(error: unknown): string {
+export function attachmentFehlerText(error: unknown): string {
   if (error instanceof ApiError && error.message === 'duplicate_titelbild') return 'Es gibt bereits ein aktives Titelbild.';
   if (error instanceof ApiError && error.message === 'duplicate_attachment') return 'Diese Datei wurde bereits hochgeladen.';
+  if (error instanceof ApiError && error.message === 'request_too_large') return 'Die Originaldatei ist zu gross.';
+  if (error instanceof ApiError && error.message === 'image_too_many_pixels') return 'Das Bild hat zu viele Bildpunkte und kann nicht sicher verarbeitet werden.';
+  if (error instanceof ApiError && error.message === 'image_memory_limit') return 'Das Bild benoetigt fuer die Verarbeitung zu viel Arbeitsspeicher.';
+  if (error instanceof ApiError && error.message === 'image_decode_failed') return 'Die Bilddatei ist beschaedigt oder kann nicht gelesen werden.';
+  if (error instanceof ApiError && error.message === 'image_processing_unavailable') return 'Die Bildverarbeitung ist auf dem Server nicht vollstaendig verfuegbar.';
+  if (error instanceof ApiError && ['image_processing_failed', 'image_encode_failed'].includes(error.message)) return 'Das Bild konnte nicht verarbeitet werden.';
+  if (error instanceof ApiError && error.message === 'image_temp_unavailable') return 'Der Server kann derzeit keine temporaere Bilddatei anlegen.';
   return error instanceof Error ? error.message : 'Unbekannter Fehler';
 }
 
@@ -100,14 +107,14 @@ export function V2AttachmentsPage() {
           // Was bereits liegt, bleibt liegen - der Fehler nennt die Stelle.
           throw new Error(
             hochgeladen === 0
-              ? message(fehler)
-              : `${hochgeladen} von ${files.length} hochgeladen, dann ${file.name}: ${message(fehler)}`,
+              ? attachmentFehlerText(fehler)
+              : `${hochgeladen} von ${files.length} hochgeladen, dann ${file.name}: ${attachmentFehlerText(fehler)}`,
           );
         }
       }
     },
     onSuccess: () => toast.success('Beilage hochgeladen'),
-    onError: (error) => toast.error(message(error)),
+    onError: (error) => toast.error(attachmentFehlerText(error)),
     // Immer neu laden: Auch ein Abbruch mitten in der Reihe hat die bereits
     // gespeicherten Dateien angelegt, und die muessen sichtbar werden.
     onSettled: () => refresh(),
@@ -115,17 +122,17 @@ export function V2AttachmentsPage() {
   const update = useMutation({
     mutationFn: ({ item, changes }: { item: Attachment; changes: Partial<Attachment> }) => updateAttachment(id, item.id, changes),
     onSuccess: async () => { await refresh(); toast.success('Beilage aktualisiert'); },
-    onError: (error) => toast.error(message(error)),
+    onError: (error) => toast.error(attachmentFehlerText(error)),
   });
   const remove = useMutation({
     mutationFn: (item: Attachment) => deleteAttachment(id, item.id),
     onSuccess: async () => { await refresh(); toast.success('Beilage entfernt'); },
-    onError: (error) => toast.error(message(error)),
+    onError: (error) => toast.error(attachmentFehlerText(error)),
   });
   const reorder = useMutation({
     mutationFn: (order: number[]) => reorderAttachments(id, order),
     onSuccess: async () => { await refresh(); },
-    onError: (error) => toast.error(message(error)),
+    onError: (error) => toast.error(attachmentFehlerText(error)),
   });
   const items = list.data ?? [];
   const accept = (files: FileList | File[]) => upload.mutate(Array.from(files));

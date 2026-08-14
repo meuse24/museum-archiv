@@ -23,7 +23,7 @@ try {
 }
 
 $webp = function_exists('imagecreatefromwebp') && function_exists('imagewebp');
-$ok = $database && $missing === [] && $webp;
+$ok = $database && $missing === [];
 http_response_code($ok ? 200 : 503);
 echo json_encode([
     'ok' => $ok,

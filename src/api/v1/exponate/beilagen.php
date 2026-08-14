@@ -133,39 +133,39 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
     $processedSource = $processed['path'];
     $mime = $processed['mime'];
     $size = $processed['bytes'];
-    $checksum = hash_file('sha256', $processedSource);
-    if ($checksum === false || !isset($extensions[$mime])) {
-        if ($processedSource !== $source) { @unlink($processedSource); }
-        museum_send_error('invalid_upload', 400);
-    }
-    $duplicate = $pdo->prepare('SELECT id FROM exponat_beilage WHERE exponat_id = :exponat_id AND pruefsumme = :pruefsumme AND deleted_at IS NULL LIMIT 1');
-    $duplicate->execute(['exponat_id' => $exponatId, 'pruefsumme' => $checksum]);
-    if ($duplicate->fetchColumn()) {
-        if ($processedSource !== $source) { @unlink($processedSource); }
-        museum_send_error('duplicate_attachment', 409);
-    }
-    $isTitle = museum_beilage_bool($_POST['ist_titelbild'] ?? false);
-    if ($isTitle) {
-        $title = $pdo->prepare('SELECT 1 FROM exponat_beilage WHERE exponat_id = :id AND ist_titelbild = 1 AND deleted_at IS NULL');
-        $title->execute(['id' => $exponatId]);
-        if ($title->fetchColumn()) {
-            if ($processedSource !== $source) { @unlink($processedSource); }
-            museum_send_error('duplicate_titelbild', 409);
-        }
-    }
-
-    $uuid = museum_uuid_v4();
-    $storedName = $uuid . '.' . $extensions[$mime];
-    $directory = museum_beilage_directory($exponatId);
-    $finalPath = $directory . '/' . $storedName;
-    $tempPath = $finalPath . '.tmp';
-    $handle = @fopen($processedSource, 'ab');
-    if (is_resource($handle)) {
-        fflush($handle);
-        if (function_exists('fsync')) { @fsync($handle); }
-        fclose($handle);
-    }
     try {
+        $checksum = hash_file('sha256', $processedSource);
+        if ($checksum === false || !isset($extensions[$mime])) {
+            if ($processedSource !== $source) { @unlink($processedSource); }
+            museum_send_error('invalid_upload', 400);
+        }
+        $duplicate = $pdo->prepare('SELECT id FROM exponat_beilage WHERE exponat_id = :exponat_id AND pruefsumme = :pruefsumme AND deleted_at IS NULL LIMIT 1');
+        $duplicate->execute(['exponat_id' => $exponatId, 'pruefsumme' => $checksum]);
+        if ($duplicate->fetchColumn()) {
+            if ($processedSource !== $source) { @unlink($processedSource); }
+            museum_send_error('duplicate_attachment', 409);
+        }
+        $isTitle = museum_beilage_bool($_POST['ist_titelbild'] ?? false);
+        if ($isTitle) {
+            $title = $pdo->prepare('SELECT 1 FROM exponat_beilage WHERE exponat_id = :id AND ist_titelbild = 1 AND deleted_at IS NULL');
+            $title->execute(['id' => $exponatId]);
+            if ($title->fetchColumn()) {
+                if ($processedSource !== $source) { @unlink($processedSource); }
+                museum_send_error('duplicate_titelbild', 409);
+            }
+        }
+
+        $uuid = museum_uuid_v4();
+        $storedName = $uuid . '.' . $extensions[$mime];
+        $directory = museum_beilage_directory($exponatId);
+        $finalPath = $directory . '/' . $storedName;
+        $tempPath = $finalPath . '.tmp';
+        $handle = @fopen($processedSource, 'ab');
+        if (is_resource($handle)) {
+            fflush($handle);
+            if (function_exists('fsync')) { @fsync($handle); }
+            fclose($handle);
+        }
         $storage = museum_storage($projectRoot);
         museum_beilage_journal($projectRoot, 'put-temp', [
             'path' => $tempPath,
@@ -178,8 +178,10 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
         ]);
         $storage->putFile($tempPath, $processedSource, $mime);
     } finally {
-        // LocalStorage verschiebt die Datei, WebDAV kopiert sie. In beiden
-        // Faellen darf unser eigenes Kompressions-Tempfile nicht liegenbleiben.
+        // Der Schutz beginnt unmittelbar nach der Kompression. Damit bleibt
+        // das Tempfile auch bei unerwarteten DB-, UUID-, Journal- oder
+        // Storage-Exceptions nicht liegen. Bekannte API-Abbrueche raeumen vor
+        // museum_send_error() auf, weil PHP bei exit kein finally ausfuehrt.
         if ($processedSource !== $source && is_file($processedSource)) {
             @unlink($processedSource);
         }

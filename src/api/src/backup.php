@@ -342,6 +342,8 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
             $relativePath === '.wartung-cursor.json'
             || $relativePath === '.wartung-cursor.lock'
             || preg_match('/^\.wartung-cursor\.json\.[0-9a-f]+\.tmp$/', $relativePath)
+            || $relativePath === '.wartung-cursor.progress.json'
+            || preg_match('/^\.wartung-cursor\.progress\.json\.[0-9a-f]+\.tmp$/', $relativePath)
         ) {
             continue;
         }

@@ -15,11 +15,19 @@ require_once __DIR__ . '/../src/BeilagenPruefer.php';
 
 $apply = in_array('--apply', $argv, true);
 $projectRoot = museum_project_root(dirname(__DIR__, 2));
-$pruefer = new BeilagenPruefer(museum_pdo(), museum_storage($projectRoot), $projectRoot);
-$findings = $pruefer->pruefen($apply);
-echo json_encode([
-    'command' => 'beilagen:pruefen',
-    'mode' => $apply ? 'apply' : 'dry-run',
-    'count' => count($findings),
-    'findings' => $findings,
-], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+try {
+    $pruefer = new BeilagenPruefer(museum_pdo(), museum_storage($projectRoot), $projectRoot);
+    $findings = $pruefer->pruefen($apply);
+    echo json_encode([
+        'command' => 'beilagen:pruefen',
+        'mode' => $apply ? 'apply' : 'dry-run',
+        'count' => count($findings),
+        'findings' => $findings,
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+} catch (Throwable $e) {
+    fwrite(STDERR, json_encode([
+        'command' => 'beilagen:pruefen',
+        'error' => $e->getMessage(),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL);
+    exit(1);
+}

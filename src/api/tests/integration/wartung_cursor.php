@@ -35,6 +35,36 @@ final class DelayedCursorStorage implements MuseumStorage
     }
 }
 
+final class ChunkedCursorStorage implements MuseumStorage
+{
+    /** @var array<string, int> */
+    public array $checksumCalls = [];
+    /** @param list<array{path: string, modified_at: int}> $firstBatch */
+    public function __construct(private MuseumStorage $inner, private array $firstBatch) {}
+    public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
+    public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
+    public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
+    public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
+    public function checksum(string $relativePath): ?string
+    {
+        $this->checksumCalls[$relativePath] = ($this->checksumCalls[$relativePath] ?? 0) + 1;
+        if (str_starts_with($relativePath, 'beilagen/cursor-orphans/')) { usleep(600_000); }
+        return $this->inner->checksum($relativePath);
+    }
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
+    {
+        if (($cursor['step'] ?? null) === 1) {
+            return ['files' => [], 'complete' => true, 'cursor' => null];
+        }
+        // Ein absichtlich grosser Traversalzustand macht sichtbar, falls er
+        // doch wieder bei jedem Datei-Fortschritt serialisiert wird.
+        $visited = [];
+        foreach (range(1, 5000) as $number) { $visited[] = 'beilagen/' . $number; }
+        return ['files' => $this->firstBatch, 'complete' => false, 'cursor' => ['step' => 1, 'visited' => $visited]];
+    }
+}
+
 function cursorTemp(string $contents): string
 {
     $path = tempnam(sys_get_temp_dir(), 'museum_cursor_file_');
@@ -128,6 +158,56 @@ try {
         assertCursor(($delayed->checksumCalls[$path] ?? 0) === 1, 'A resumed run checked an already completed attachment again');
     }
 
+    // Der schwierigere Zweig: listFiles liefert einen unvollstaendigen
+    // Storage-Batch, dessen Dateien nicht mehr in dasselbe Zeitbudget passen.
+    $orphanFiles = [];
+    foreach (range(1, 3) as $number) {
+        $path = 'beilagen/cursor-orphans/' . $number . '.pdf';
+        $storage->putFile($path, cursorTemp('%PDF-orphan-' . $suffix . '-' . $number), 'application/pdf');
+        $orphanFiles[] = ['path' => $path, 'modified_at' => time() - 90000];
+    }
+    $chunked = new ChunkedCursorStorage($storage, $orphanFiles);
+    $storageFirst = new BeilagenPruefer($pdo, $chunked, $root);
+    $storageFirst->pruefen(true, null, 1);
+    assertCursor($storageFirst->warAbgebrochen(), 'Incomplete storage listing unexpectedly completed');
+    $mainCursor = (string) file_get_contents($root . '/uploads/.wartung-cursor.json');
+    $mainState = json_decode($mainCursor, true, 512, JSON_THROW_ON_ERROR);
+    $progressState = json_decode((string) file_get_contents($root . '/uploads/.wartung-cursor.progress.json'), true, 512, JSON_THROW_ON_ERROR);
+    assertCursor(count($mainState['pending_files']) === 3, 'Storage batch was not persisted');
+    assertCursor($mainState['pending_index'] === 0 && $progressState['pending_index'] > 0 && $progressState['pending_index'] < 3, 'Per-file progress was not separated from the large cursor');
+    $mainHash = hash('sha256', $mainCursor);
+
+    $storageSecond = new BeilagenPruefer($pdo, $chunked, $root);
+    $storageSecond->pruefen(true, null, 1);
+    assertCursor($storageSecond->warAbgebrochen(), 'Drained pending batch hid the still-open directory cursor');
+    assertCursor(hash_file('sha256', $root . '/uploads/.wartung-cursor.json') === $mainHash, 'Pending-file progress rewrote the large traversal cursor');
+
+    $storageThird = new BeilagenPruefer($pdo, $chunked, $root);
+    $storageThird->pruefen(true, null, 1);
+    assertCursor(!$storageThird->warAbgebrochen(), 'Storage traversal cursor did not complete on the next call');
+    assertCursor(!is_file($root . '/uploads/.wartung-cursor.json') && !is_file($root . '/uploads/.wartung-cursor.progress.json'), 'Completed storage cycle kept cursor files');
+    foreach ($orphanFiles as $file) {
+        assertCursor(($chunked->checksumCalls[$file['path']] ?? 0) === 1, 'Pending storage file was processed more than once');
+    }
+
+    // Ein expliziter CLI-Vollauf darf einen alten Storage-Cursor nicht als
+    // Vorwand nehmen, die Datenbankphase aus seinem Bericht auszulassen.
+    $absoluteMismatch = $root . '/uploads/' . $paths[0];
+    file_put_contents($absoluteMismatch, 'changed-after-cursor');
+    $stale = new WartungsCursor($root);
+    $stale->save([
+        'phase' => 'storage', 'last_id' => $ids[2], 'storage_cursor' => ['after' => 'beilagen/zzz'],
+        'pending_files' => [], 'pending_index' => 0, 'batch_id' => null, 'storage_complete' => false,
+    ]);
+    unset($stale);
+    $fullRun = new BeilagenPruefer($pdo, $storage, $root);
+    $fullFindings = $fullRun->pruefen(true);
+    assertCursor(
+        count(array_filter($fullFindings, static fn (array $finding): bool => ($finding['typ'] ?? null) === 'pruefsummenabweichung' && ($finding['path'] ?? null) === $paths[0])) === 1,
+        'Unbudgeted full run silently skipped the database phase'
+    );
+    assertCursor(!is_file($root . '/uploads/.wartung-cursor.json'), 'Unbudgeted full run kept a stale cursor');
+
     // Expliziter Listenvertrag: ein sofortiger Abbruch ist als unvollstaendig
     // erkennbar und sein Cursor kann anschliessend abgeschlossen werden.
     $partial = $storage->listFiles('beilagen', microtime(true) - 1);
@@ -138,6 +218,8 @@ try {
     file_put_contents($root . '/uploads/.wartung-cursor.json', '{}');
     file_put_contents($root . '/uploads/.wartung-cursor.lock', '');
     file_put_contents($root . '/uploads/.wartung-cursor.json.aabbcc.tmp', '{}');
+    file_put_contents($root . '/uploads/.wartung-cursor.progress.json', '{}');
+    file_put_contents($root . '/uploads/.wartung-cursor.progress.json.aabbcc.tmp', '{}');
     $zipPath = $root . '/cursor-backup.zip';
     $zip = new ZipArchive();
     assertCursor($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 'Could not create cursor backup fixture');
@@ -148,6 +230,8 @@ try {
     assertCursor($zip->locateName('uploads/.wartung-cursor.json') === false, 'Backup contains maintenance cursor');
     assertCursor($zip->locateName('uploads/.wartung-cursor.lock') === false, 'Backup contains maintenance lock');
     assertCursor($zip->locateName('uploads/.wartung-cursor.json.aabbcc.tmp') === false, 'Backup contains cursor temp file');
+    assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json') === false, 'Backup contains cursor progress file');
+    assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json.aabbcc.tmp') === false, 'Backup contains progress temp file');
     $zip->close();
 
     echo "Maintenance cursor integration checks passed\n";

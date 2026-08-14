@@ -39,12 +39,18 @@ final class BeilagenPruefer
             : null;
 
         // Nur schreibende Laeufe fuehren einen Cursor. Ein Bericht per GET
-        // bleibt garantiert lesend. Auch die CLI nimmt einen begonnenen
-        // Weblauf auf, statt parallel einen zweiten Zyklus zu starten.
+        // bleibt garantiert lesend. Ein unbudgetierter CLI-Lauf ist dagegen
+        // ein ausdruecklicher Vollauf und beginnt nach dem Lock immer bei der
+        // Datenbank; sonst koennte sein Bericht einen alten Web-Teilzyklus
+        // still als vollstaendige Pruefung ausgeben.
         $cursorStore = $apply ? new WartungsCursor($this->projectRoot) : null;
+        if ($cursorStore !== null && $frist === null) {
+            $cursorStore->clear();
+        }
         $cursor = $cursorStore?->load() ?? [
             'phase' => 'database', 'last_id' => 0, 'storage_cursor' => null,
-            'pending_files' => [], 'storage_complete' => false,
+            'pending_files' => [], 'pending_index' => 0, 'batch_id' => null,
+            'storage_complete' => false,
         ];
 
         $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
@@ -122,6 +128,8 @@ final class BeilagenPruefer
             $cursor['phase'] = 'storage';
             $cursor['storage_cursor'] = null;
             $cursor['pending_files'] = [];
+            $cursor['pending_index'] = 0;
+            $cursor['batch_id'] = null;
             $cursor['storage_complete'] = false;
             $cursorStore?->save($cursor);
         }
@@ -150,12 +158,13 @@ final class BeilagenPruefer
             $jetzt = microtime(true);
             $listenFrist = $jetzt + ($frist - $jetzt) * 0.6;
         }
-        if ($cursorStore !== null && is_array($cursor['pending_files']) && $cursor['pending_files'] !== []) {
+        $pendingIndex = (int) ($cursor['pending_index'] ?? 0);
+        if ($cursorStore !== null && is_array($cursor['pending_files']) && $pendingIndex < count($cursor['pending_files'])) {
             // Die Auflistung schreitet ihren Verzeichnis-Cursor bereits vor,
             // bevor die gefundenen Dateien verarbeitet sind. Deshalb werden
             // diese Dateien zuerst dauerhaft gepuffert und beim Folgeaufruf
             // abgearbeitet, bevor erneut gelistet wird.
-            $dateien = $cursor['pending_files'];
+            $dateien = array_slice($cursor['pending_files'], $pendingIndex);
             if (!$cursor['storage_complete']) { $this->abgebrochen = true; }
         } else {
             $auflistung = $this->storage->listFiles('beilagen', $listenFrist, is_array($cursor['storage_cursor']) ? $cursor['storage_cursor'] : null);
@@ -164,6 +173,8 @@ final class BeilagenPruefer
             if ($cursorStore !== null) {
                 $cursor['storage_cursor'] = $auflistung['cursor'];
                 $cursor['pending_files'] = $dateien;
+                $cursor['pending_index'] = 0;
+                $cursor['batch_id'] = bin2hex(random_bytes(8));
                 $cursor['storage_complete'] = $auflistung['complete'];
                 $cursorStore->save($cursor);
             }
@@ -174,69 +185,67 @@ final class BeilagenPruefer
                 $this->abgebrochen = true;
                 break;
             }
-            $path = $file['path'];
-            if (isset($byPath[$path])) {
-                if ($cursorStore !== null) {
-                    array_shift($cursor['pending_files']);
-                    $cursorStore->save($cursor);
-                }
-                continue;
-            }
-            // Eine Dateioperation kann erfolgreich gewesen sein, waehrend
-            // der Prozess vor dem Cursor-Write abbrach. Ein nicht mehr
-            // vorhandener Quellpfad ist dann bereits erledigt, kein Fehler.
-            if (!$this->storage->exists($path)) {
-                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
-                continue;
-            }
-            if (str_ends_with($path, '.tmp')) {
-                // Ein fehlgeschlagener MOVE laesst genau diesen Zustand
-                // zurueck: Die Datei traegt noch den Temporaernamen, der
-                // Eintrag zeigt schon auf den Endnamen und ist als fehlend
-                // markiert. Wer hier nur die 24-Stunden-Regel anwendet,
-                // loescht das einzige Exemplar einer Beilage, die die
-                // Datenbank noch erwartet.
-                if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply)) {
-                    if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
-                    continue;
-                }
-                if ($file['modified_at'] <= $now - 86400) {
-                    $findings[] = ['typ' => 'alte_tempdatei', 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
-                    if ($apply) {
-                        museum_beilage_journal($this->projectRoot, 'delete-old-temp', ['path' => $path]);
-                        $this->storage->delete($path);
-                    }
-                }
-                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
-                continue;
-            }
-            $checksum = $this->storage->checksum($path);
-            $match = $checksum !== null && !empty($missingByChecksum[$checksum]) ? array_shift($missingByChecksum[$checksum]) : null;
-            if (is_array($match)) {
-                $target = (string) $match['relativer_pfad'] . (string) $match['dateiname'];
-                $findings[] = ['typ' => 'verwaiste_datei', 'path' => $path, 'checksum_treffer' => (int) $match['id'], 'aktion' => $apply ? 'wiederhergestellt' : 'wiederherstellen'];
-                if ($apply) {
-                    museum_beilage_journal($this->projectRoot, 'restore-by-checksum', ['from' => $path, 'to' => $target, 'beilage_id' => (int) $match['id']]);
-                    $this->storage->move($path, $target);
-                    $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $match['id']]);
-                }
-                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
-                continue;
-            }
-            $target = '.verwaist/' . date('Ymd', $now) . '/' . museum_uuid_v4() . '.' . (pathinfo($path, PATHINFO_EXTENSION) ?: 'bin');
-            $findings[] = ['typ' => 'verwaiste_datei', 'path' => $path, 'aktion' => $apply ? 'verschoben' : 'verschieben', 'ziel' => $target];
-            if ($apply) {
-                museum_beilage_journal($this->projectRoot, 'quarantine-orphan', ['from' => $path, 'to' => $target]);
-                $this->storage->move($path, $target);
-            }
-            if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
+            $this->pruefeStorageDatei($file, $byPath, $missingByChecksum, $findings, $apply, $now);
+            // Genau eine Fortschrittsbewegung je vollstaendig behandelter
+            // Datei. Neue Zweige in pruefeStorageDatei koennen das nicht
+            // versehentlich vergessen oder doppelt ausfuehren.
+            $cursorStore?->advancePending($cursor);
         }
 
-        if ($cursorStore !== null && $cursor['storage_complete'] && $cursor['pending_files'] === [] && !$this->abgebrochen) {
+        if ($cursorStore !== null && $cursor['storage_complete'] && (int) $cursor['pending_index'] === count($cursor['pending_files']) && !$this->abgebrochen) {
             $cursorStore->clear();
         }
 
         return $findings;
+    }
+
+    /**
+     * @param array{path: string, modified_at: int} $file
+     * @param array<string, array<string, mixed>> $byPath
+     * @param array<string, list<array<string, mixed>>> $missingByChecksum
+     * @param list<array<string, mixed>> $findings
+     */
+    private function pruefeStorageDatei(array $file, array $byPath, array &$missingByChecksum, array &$findings, bool $apply, int $now): void
+    {
+        $path = $file['path'];
+        if (isset($byPath[$path])) { return; }
+
+        // Eine Dateioperation kann erfolgreich gewesen sein, waehrend der
+        // Prozess vor dem Cursor-Write abbrach. Der fehlende Quellpfad ist
+        // dann bereits erledigt, kein neuer Verlust.
+        if (!$this->storage->exists($path)) { return; }
+
+        if (str_ends_with($path, '.tmp')) {
+            if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply)) { return; }
+            if ($file['modified_at'] <= $now - 86400) {
+                $findings[] = ['typ' => 'alte_tempdatei', 'path' => $path, 'aktion' => $apply ? 'geloescht' : 'loeschen'];
+                if ($apply) {
+                    museum_beilage_journal($this->projectRoot, 'delete-old-temp', ['path' => $path]);
+                    $this->storage->delete($path);
+                }
+            }
+            return;
+        }
+
+        $checksum = $this->storage->checksum($path);
+        $match = $checksum !== null && !empty($missingByChecksum[$checksum]) ? array_shift($missingByChecksum[$checksum]) : null;
+        if (is_array($match)) {
+            $target = (string) $match['relativer_pfad'] . (string) $match['dateiname'];
+            $findings[] = ['typ' => 'verwaiste_datei', 'path' => $path, 'checksum_treffer' => (int) $match['id'], 'aktion' => $apply ? 'wiederhergestellt' : 'wiederherstellen'];
+            if ($apply) {
+                museum_beilage_journal($this->projectRoot, 'restore-by-checksum', ['from' => $path, 'to' => $target, 'beilage_id' => (int) $match['id']]);
+                $this->storage->move($path, $target);
+                $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $match['id']]);
+            }
+            return;
+        }
+
+        $target = '.verwaist/' . date('Ymd', $now) . '/' . museum_uuid_v4() . '.' . (pathinfo($path, PATHINFO_EXTENSION) ?: 'bin');
+        $findings[] = ['typ' => 'verwaiste_datei', 'path' => $path, 'aktion' => $apply ? 'verschoben' : 'verschieben', 'ziel' => $target];
+        if ($apply) {
+            museum_beilage_journal($this->projectRoot, 'quarantine-orphan', ['from' => $path, 'to' => $target]);
+            $this->storage->move($path, $target);
+        }
     }
 
     /**

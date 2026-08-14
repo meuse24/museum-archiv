@@ -1,4 +1,15 @@
 import type { WartungsBericht } from '../../api/wartung';
+import { ApiError } from '../../../lib/api';
+
+export function wartungsFehlerText(error: unknown): string {
+  if (error instanceof ApiError && error.message === 'maintenance_in_progress') {
+    return 'Ein anderer Wartungslauf ist bereits aktiv. Bitte kurz warten und erneut versuchen.';
+  }
+  if (error instanceof ApiError && error.message === 'storage_unavailable') {
+    return 'Der Beilagenspeicher ist derzeit nicht erreichbar.';
+  }
+  return error instanceof Error ? error.message : 'Das Aufraeumen ist fehlgeschlagen';
+}
 
 export function formatiereBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

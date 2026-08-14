@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WartungsBericht } from '../../api/wartung';
-import { befundText, bewerteWartung, formatiereBytes } from './wartungUtils';
+import { ApiError } from '../../../lib/api';
+import { befundText, bewerteWartung, formatiereBytes, wartungsFehlerText } from './wartungUtils';
 
 function bericht(overrides: Partial<WartungsBericht> = {}): WartungsBericht {
   return {
@@ -21,6 +22,13 @@ describe('formatiereBytes', () => {
   it('rechnet in KB und MB um', () => {
     expect(formatiereBytes(114708)).toBe('112.0 KB');
     expect(formatiereBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+  });
+});
+
+describe('wartungsFehlerText', () => {
+  it('uebersetzt einen parallelen Lauf und einen Speicherausfall', () => {
+    expect(wartungsFehlerText(new ApiError('maintenance_in_progress', 409, null))).toContain('bereits aktiv');
+    expect(wartungsFehlerText(new ApiError('storage_unavailable', 503, null))).toContain('nicht erreichbar');
   });
 });
 

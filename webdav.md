@@ -155,6 +155,15 @@ explizit unvollständige lokale Auflistung mit Fortsetzung und Backup-Ausschluss
 Die reale WebDAV-Warteschlange ist implementiert, der gezielte Abbruchtest
 gegen World4You bleibt vor Abschluss von Phase 0 offen.
 
+**Nachschärfung nach Review:** Der Test erzwingt jetzt zusätzlich einen
+unvollständigen `listFiles()`-Batch und verteilt dessen `pending_files` über
+drei vollständige `pruefen()`-Aufrufe. Der große Traversalzustand wird nur
+einmal je Listen-Batch gespeichert; pro behandelter Datei wird separat nur
+`{batch_id, pending_index}` atomar fortgeschrieben. Ein unbudgetierter
+CLI-Vollauf verwirft nach dem Lock einen alten Web-Cursor und prüft garantiert
+wieder ab der ersten Datenbankzeile. Auch dieser Fall sowie das genau einmalige
+Fortschalten jeder offenen Datei sind lokal getestet.
+
 **Race beim Befördern.** Zwischen `exists($ziel)` und dem `move()` können zwei
 gleichzeitige Läufe (zwei Admins, oder Oberfläche und Kommandozeile) dieselbe
 `.tmp` finden. Geprüft: Überschrieben wird dabei **nichts** — WebDAV wehrt den
@@ -252,6 +261,16 @@ Kompressions-Notschalter; `MUSEUM_MAX_UPLOAD_BYTES=0` deaktiviert die
 Originalgroessengrenze nun tatsaechlich, statt wegen PHPs falsy-String
 unbemerkt auf 25 MiB zurueckzufallen. Beide Faelle sind als Regressionstest
 festgehalten.
+
+Eine zweite Review-Runde hat vier kleinere Phase-2-Luecken geschlossen: Die
+JPEG-Qualitaetsschleife wird jetzt mit einem detailreichen Bild und erzwungen
+kleinem Ziel gegen eine reine Startqualitaets-Kodierung getestet;
+Bildverarbeitungsfehler erscheinen in der Beilagenoberflaeche auf Deutsch;
+die Dockerdiagnose weist fehlendes WebP weiterhin aus, setzt den Gesamtstatus
+aber nicht mehr auf Fehler, weil der festgelegte Rueckfall WebP unveraendert
+durchreicht; und der Tempfile-`finally` beginnt nun direkt nach erfolgreicher
+Kompression, sodass auch unerwartete DB-, UUID- und Journal-Exceptions
+aufraeumen.
 
 Neue Datei `src/api/src/bildkompression.php`:
 

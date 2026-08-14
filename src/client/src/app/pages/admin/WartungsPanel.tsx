@@ -19,7 +19,7 @@ import { Link } from 'react-router-dom';
 
 import { fuehreWartungAus, ladeWartungsbericht, type WartungsLauf } from '../../api/wartung';
 import { checkLabel } from '../reportUtils';
-import { befundText, bewerteWartung } from './wartungUtils';
+import { befundText, bewerteWartung, wartungsFehlerText } from './wartungUtils';
 
 /**
  * Zeigt den Befund des Wartungslaufs und fuehrt ihn auf Wunsch aus.
@@ -176,9 +176,7 @@ export function WartungsPanel() {
 
           {aufraeumen.isError && (
             <Alert severity="error" onClose={() => aufraeumen.reset()}>
-              {aufraeumen.error instanceof Error
-                ? aufraeumen.error.message
-                : 'Das Aufraeumen ist fehlgeschlagen'}
+              {wartungsFehlerText(aufraeumen.error)}
             </Alert>
           )}
 
