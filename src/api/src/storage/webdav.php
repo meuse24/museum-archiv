@@ -207,6 +207,58 @@ final class WebDavStorage implements MuseumStorage
         throw new RuntimeException($message);
     }
 
+    public function copyToFile(string $relativePath, string $localPath): bool
+    {
+        $relativePath = $this->normalizePath($relativePath);
+        $buffer = @fopen($localPath, 'w+b');
+        if (!is_resource($buffer)) {
+            throw new RuntimeException('webdav_download_target_unwritable');
+        }
+
+        $attempts = $this->retries + 1;
+        $lastStatus = 0;
+        $lastError = '';
+        try {
+            for ($attempt = 0; $attempt < $attempts; $attempt++) {
+                if ($attempt > 0) {
+                    $this->sleepBeforeRetry();
+                    if (!ftruncate($buffer, 0) || rewind($buffer) === false) {
+                        throw new RuntimeException('webdav_download_target_unwritable');
+                    }
+                }
+
+                $ch = $this->initCurl($this->buildUrl($relativePath));
+                curl_setopt($ch, CURLOPT_FILE, $buffer);
+                $result = curl_exec($ch);
+                $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $error = $result === false ? curl_error($ch) : '';
+                curl_close($ch);
+                $lastStatus = $status;
+                $lastError = $error;
+
+                if ($result !== false && $status >= 200 && $status < 300) {
+                    if (!fflush($buffer)) {
+                        throw new RuntimeException('webdav_download_target_unwritable');
+                    }
+                    return true;
+                }
+                if ($status === 404) {
+                    return false;
+                }
+                if (!$this->shouldRetry($status, $error) || $attempt === $attempts - 1) {
+                    break;
+                }
+            }
+        } finally {
+            fclose($buffer);
+            if ($lastStatus === 404 || $lastStatus < 200 || $lastStatus >= 300) {
+                @unlink($localPath);
+            }
+        }
+
+        throw new RuntimeException($lastError !== '' ? $lastError : 'webdav_download_failed_' . $lastStatus);
+    }
+
     public function exists(string $relativePath): bool
     {
         $relativePath = $this->normalizePath($relativePath);

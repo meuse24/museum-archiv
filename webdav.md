@@ -46,7 +46,7 @@ gueltig.
 Die letzte Zeile ist die wichtigste Zahl im ganzen Dokument: **rund 0,5 s je
 Verzeichnis.** Ein Bestand mit 200 Exponaten braucht über 200 Anfragen allein
 zum Auflisten — deshalb hat jede Auflistung eine Frist, und deshalb ist der
-Lesecache in Phase 5 keine Kür.
+Lesecache in Phase 4 keine Kür.
 
 Die Zugangsdaten stehen in `src/config/webdav.remote.php`. `cloud.txt` ist
 inzwischen in `.gitignore` aufgenommen; die Datei gehört nach der Umstellung
@@ -434,7 +434,13 @@ Der Gesamt-Healthstatus war wegen des separaten WebDAV-401 dennoch 503.
 
 ### Phase 4 · Auslieferung entlasten
 
-- [ ] **Cache-first statt Durchreichen.** Die Datei wird in eine temporäre
+**Umgesetzt am 14.08.2026.** Die empfohlene Strategie ist verbindlich:
+`Cache-Control: private, no-cache` mit starkem SHA-256-ETag und einem
+serverseitigen Lesecache. Der Browser validiert jeden Abruf, waehrend der
+Webserver bei unveraendertem Inhalt mit 304 antwortet und bei einem erneuten
+200 die Bytes aus dem lokalen Cache liefert.
+
+- [x] **Cache-first statt Durchreichen.** Die Datei wird in eine temporäre
       Datei beziehungsweise den Lesecache geladen und **erst danach**
       ausgeliefert. Direktes Streamen per `CURLOPT_WRITEFUNCTION` verbietet
       sich: Sobald das erste Byte beim Client ist, lässt sich der HTTP-Status
@@ -443,10 +449,10 @@ Der Gesamt-Healthstatus war wegen des separaten WebDAV-401 dennoch 503.
       Puffer in `php://temp` wartet zwar auf den vollständigen Download und ist
       auch nicht zwingend im RAM — er kostet aber jedes Mal die volle
       Übertragung.
-- [ ] Lesecache unter `uploads/.cache/`, begrenzt durch
+- [x] Lesecache unter `uploads/.cache/`, begrenzt durch
       `MUSEUM_MEDIA_CACHE_BYTES` (Vorschlag 512 MB, `0` = aus), älteste
       Einträge zuerst. Reine Kopie: gehört in `.gitignore`, nicht ins Backup.
-- [ ] Caching-Strategie **eindeutig festlegen** — die beiden Wege schließen
+- [x] Caching-Strategie **eindeutig festlegen** — die beiden Wege schließen
       einander aus:
       - `private, no-cache` + ETag: Der Browser fragt jedes Mal nach und
         bekommt ein 304. Die Anfrage kostet Latenz, aber keine Bytes, und eine
@@ -457,8 +463,27 @@ Der Gesamt-Healthstatus war wegen des separaten WebDAV-401 dennoch 503.
         Dauer der Frist sichtbar.
       Empfehlung: `no-cache` mit ETag, dazu der serverseitige Lesecache. Das
       hält die Anzeige aktuell und spart trotzdem jede Übertragung.
-- [ ] ETags korrekt quoten und `If-None-Match` vollständig auswerten: Listen
+- [x] ETags korrekt quoten und `If-None-Match` vollständig auswerten: Listen
       mehrerer Tags, schwache Tags (`W/"…"`) und `*`.
+
+Der Storage-Vertrag kann Dateien jetzt vollstaendig in ein lokales Ziel
+kopieren. WebDAV wiederholt fehlgeschlagene GETs wie die uebrigen lesenden
+Operationen; erst ein kompletter erfolgreicher Download wird atomar im Cache
+sichtbar. Ein Cacheeintrag ist ueber die gespeicherte SHA-256-Pruefsumme
+adressiert und wird vor jeder Auslieferung validiert. Beschaedigte Kopien
+werden verworfen und neu geladen. Das Defaultbudget betraegt 512 MiB;
+`MUSEUM_MEDIA_CACHE_BYTES=0` deaktiviert nur die dauerhafte Kopie, nicht das
+sichere vollstaendige Zwischenspeichern vor dem ersten Response-Byte. Die
+aeltesten Eintraege werden unter Lock zuerst entfernt. `.cache/` ist rein
+technisch und aus Vollbackups ausgeschlossen.
+
+**Abnahme:** Der isolierte Integrationstest prueft Miss, Hit ohne zweiten
+Storage-Zugriff, Reparatur einer beschaedigten Cachekopie, LRU-Verdraengung,
+den deaktivierten Cache sowie starke, schwache, listenfoermige und Wildcard-
+ETags. Im HTTP-Durchstich wird nach dem ersten Download die Storage-Quelldatei
+absichtlich entfernt: Ein zweiter unbedingter Abruf liefert weiter 200 aus dem
+Cache; `If-None-Match` als Liste mit schwachem Treffer und als `*` liefert 304
+mit leerem Body. Sicherungs- und Wartungstests belegen den Cache-Ausschluss.
 
 ### Phase 5 · Umschalten
 

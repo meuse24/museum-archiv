@@ -62,6 +62,18 @@ final class LocalStorage implements MuseumStorage
         return true;
     }
 
+    public function copyToFile(string $relativePath, string $localPath): bool
+    {
+        $source = $this->absolutePath($relativePath);
+        if (!is_file($source)) {
+            return false;
+        }
+        if (!@copy($source, $localPath)) {
+            throw new RuntimeException('local_storage_read_failed');
+        }
+        return true;
+    }
+
     public function exists(string $relativePath): bool
     {
         return is_file($this->absolutePath($relativePath));

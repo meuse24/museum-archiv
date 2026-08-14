@@ -21,6 +21,7 @@
 - `MUSEUM_IMAGE_JPEG_QUALITY_START` / `MUSEUM_IMAGE_JPEG_QUALITY_MIN` (optional; Defaults `82` / `60`)
 - `MUSEUM_IMAGE_MAX_PIXELS` (optional; Default `40000000`, Schutz gegen Dekompressionsbomben)
 - `MUSEUM_IMAGE_MEMORY_BUDGET_BYTES` (optional; Default `0` = aus `memory_limit` ableiten; hauptsaechlich fuer restriktive Hosting-Umgebungen und Tests)
+- `MUSEUM_MEDIA_CACHE_BYTES` (optional; Default `536870912` = 512 MiB; `0` deaktiviert den dauerhaften Lesecache, Downloads bleiben trotzdem Cache-first ueber eine Tempdatei)
 - `MUSEUM_LOG_FILE` (optional; Pfad zu JSONL-Logfile, z. B. `C:\xampp\htdocs\museum\logs\api.jsonl`)
 - `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; z. B. `120`, `0` = aus)
 - `MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE` (optional; z. B. `30`, `0` = aus)

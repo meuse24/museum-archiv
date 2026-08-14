@@ -339,7 +339,9 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
         // Bestandteil eines fachlichen Backups. Insbesondere die Lockdatei
         // darf bei einem Restore keinen scheinbar laufenden Job hinterlassen.
         if (
-            $relativePath === '.wartung-cursor.json'
+            $relativePath === '.cache'
+            || str_starts_with($relativePath, '.cache/')
+            || $relativePath === '.wartung-cursor.json'
             || $relativePath === '.wartung-cursor.lock'
             || preg_match('/^\.wartung-cursor\.json\.[0-9a-f]+\.tmp$/', $relativePath)
             || $relativePath === '.wartung-cursor.progress.json'

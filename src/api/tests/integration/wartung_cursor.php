@@ -21,6 +21,7 @@ final class DelayedCursorStorage implements MuseumStorage
     public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
     public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
     public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
     public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
     public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
     public function checksum(string $relativePath): ?string
@@ -44,6 +45,7 @@ final class ChunkedCursorStorage implements MuseumStorage
     public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void { $this->inner->putFile($relativePath, $localPath, $contentType); }
     public function delete(string $relativePath): void { $this->inner->delete($relativePath); }
     public function stream(string $relativePath): bool { return $this->inner->stream($relativePath); }
+    public function copyToFile(string $relativePath, string $localPath): bool { return $this->inner->copyToFile($relativePath, $localPath); }
     public function exists(string $relativePath): bool { return $this->inner->exists($relativePath); }
     public function move(string $sourcePath, string $targetPath): void { $this->inner->move($sourcePath, $targetPath); }
     public function checksum(string $relativePath): ?string
@@ -220,6 +222,8 @@ try {
     file_put_contents($root . '/uploads/.wartung-cursor.json.aabbcc.tmp', '{}');
     file_put_contents($root . '/uploads/.wartung-cursor.progress.json', '{}');
     file_put_contents($root . '/uploads/.wartung-cursor.progress.json.aabbcc.tmp', '{}');
+    mkdir($root . '/uploads/.cache/aa', 0775, true);
+    file_put_contents($root . '/uploads/.cache/aa/cache.bin', 'cache');
     $zipPath = $root . '/cursor-backup.zip';
     $zip = new ZipArchive();
     assertCursor($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 'Could not create cursor backup fixture');
@@ -232,6 +236,7 @@ try {
     assertCursor($zip->locateName('uploads/.wartung-cursor.json.aabbcc.tmp') === false, 'Backup contains cursor temp file');
     assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json') === false, 'Backup contains cursor progress file');
     assertCursor($zip->locateName('uploads/.wartung-cursor.progress.json.aabbcc.tmp') === false, 'Backup contains progress temp file');
+    assertCursor($zip->locateName('uploads/.cache/aa/cache.bin') === false, 'Backup contains media cache');
     $zip->close();
 
     echo "Maintenance cursor integration checks passed\n";

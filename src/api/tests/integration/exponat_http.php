@@ -66,10 +66,12 @@ function exponatHttpUpload(string $url, string $cookieJar, string $file, string 
 }
 
 /** @return array{status: int, headers: string, body: string} */
-function exponatHttpDownload(string $url, string $cookieJar): array
+function exponatHttpDownload(string $url, string $cookieJar, array $headers = []): array
 {
     $handle = curl_init($url);
-    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEFILE => $cookieJar, CURLOPT_TIMEOUT => 10]);
+    $requestHeaders = [];
+    foreach ($headers as $name => $value) { $requestHeaders[] = $name . ': ' . $value; }
+    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $requestHeaders, CURLOPT_COOKIEFILE => $cookieJar, CURLOPT_TIMEOUT => 10]);
     $raw = curl_exec($handle);
     $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
     $headerSize = (int) curl_getinfo($handle, CURLINFO_HEADER_SIZE);
@@ -103,6 +105,7 @@ $iniLimitFile = tempnam(sys_get_temp_dir(), 'museum-http-ini-limit-');
 $postLimitFile = tempnam(sys_get_temp_dir(), 'museum-http-post-limit-');
 $limitServerLog = tempnam(sys_get_temp_dir(), 'museum-http-limit-server-');
 $attachmentPaths = [];
+$cacheTestPath = null;
 $previousNumber = (int) $pdo->query(
     "SELECT letzter_wert FROM nummernkreis WHERE kreis = CONCAT('objekt-', YEAR(CURDATE()))"
 )->fetchColumn();
@@ -333,6 +336,24 @@ try {
     $download = exponatHttpDownload($downloadUrl, $cookieJar);
     assertExponatHttp($download['status'] === 200 && str_contains($download['headers'], $created['body']['objektnummer'] . '_Vorderansicht.pdf'), 'Download name does not use current object number');
     assertExponatHttp(!preg_match('/[0-9a-f]{8}-[0-9a-f-]{27}/i', $download['headers']), 'Download exposed UUID');
+    assertExponatHttp((bool) preg_match('/^Cache-Control:\s*private,\s*no-cache/im', $download['headers']), 'Download cache policy is missing');
+    assertExponatHttp((bool) preg_match('/^ETag:\s*("sha256-[0-9a-f]{64}")/im', $download['headers'], $etagMatch), 'Download ETag is missing or invalid');
+    $downloadEtag = $etagMatch[1];
+    // Nach dem ersten Abruf darf selbst eine nicht mehr erreichbare Quelle
+    // keinen zweiten Storage-Zugriff erzwingen: Die vollstaendige Cachekopie
+    // reicht fuer eine erneute 200-Antwort.
+    $storedPdf = $pdo->prepare('SELECT CONCAT(relativer_pfad, dateiname) AS path, pruefsumme FROM exponat_beilage WHERE id = :id');
+    $storedPdf->execute(['id' => $uploaded['body']['id']]);
+    $storedPdf = $storedPdf->fetch();
+    $storedPdfPath = dirname(__DIR__, 4) . '/uploads/' . (string) $storedPdf['path'];
+    $cacheTestPath = dirname(__DIR__, 4) . '/uploads/.cache/' . substr((string) $storedPdf['pruefsumme'], 0, 2) . '/' . $storedPdf['pruefsumme'] . '.bin';
+    @unlink($storedPdfPath);
+    $cachedDownload = exponatHttpDownload($downloadUrl, $cookieJar);
+    assertExponatHttp($cachedDownload['status'] === 200 && $cachedDownload['body'] === $download['body'], 'Second download missed the server cache');
+    $conditional = exponatHttpDownload($downloadUrl, $cookieJar, ['If-None-Match' => '"unrelated", W/' . $downloadEtag]);
+    assertExponatHttp($conditional['status'] === 304 && $conditional['body'] === '', 'Weak/list If-None-Match did not return 304');
+    $wildcard = exponatHttpDownload($downloadUrl, $cookieJar, ['If-None-Match' => '*']);
+    assertExponatHttp($wildcard['status'] === 304 && $wildcard['body'] === '', 'Wildcard If-None-Match did not return 304');
     $correctedNumber = 'HTTP-CORR-' . strtoupper($suffix);
     $pdo->prepare('UPDATE exponat SET objektnummer = :nummer WHERE id = :id')->execute(['nummer' => $correctedNumber, 'id' => $exponatId]);
     $renamedDownload = exponatHttpDownload($downloadUrl, $cookieJar);
@@ -429,6 +450,10 @@ try {
     if (is_string($imageAttachmentFile)) { @unlink($imageAttachmentFile); }
     if (is_string($iniLimitFile)) { @unlink($iniLimitFile); }
     if (is_string($postLimitFile)) { @unlink($postLimitFile); }
+    if (is_string($cacheTestPath)) {
+        @unlink($cacheTestPath);
+        @rmdir(dirname($cacheTestPath));
+    }
     putenv('MUSEUM_IMAGE_MAX_EDGE_PX');
     foreach ($attachmentPaths as $attachmentPath) {
         $absolute = dirname(__DIR__, 4) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
@@ -436,4 +461,4 @@ try {
     }
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list/search, create, attachment upload/download, PHP upload limits, duplicate, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list/search, create, cached attachment/ETag, PHP upload limits, duplicate, conflict and soft delete\n");

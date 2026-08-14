@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/bildkompression.php';
+require_once __DIR__ . '/../../src/MedienCache.php';
 
 function museum_beilage_url(int $exponatId, int $beilageId, bool $inline = false): string
 {
@@ -308,10 +309,63 @@ function museum_exponat_beilage_file(PDO $pdo, int $exponatId, int $beilageId, s
     $label = trim((string) ($row['beschriftung'] ?? '')) ?: pathinfo((string) ($row['originalname'] ?? 'Beilage'), PATHINFO_FILENAME);
     $safe = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '_', $number . '_' . $label), '_');
     $downloadName = $safe . ($extension === '' ? '' : '.' . $extension);
-    museum_apply_security_headers();
-    header('Content-Type: ' . ((string) ($row['mime_typ'] ?? '') ?: 'application/octet-stream'));
     $inline = ($_GET['inline'] ?? null) === '1';
-    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes($downloadName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
-    if (!museum_storage($projectRoot)->stream((string) $row['relativer_pfad'] . (string) $row['dateiname'])) { museum_send_error('not_found', 404); }
+    $etag = museum_media_etag((string) ($row['pruefsumme'] ?? ''));
+    if ($etag !== null && museum_media_if_none_match($_SERVER['HTTP_IF_NONE_MATCH'] ?? null, $etag)) {
+        museum_apply_security_headers();
+        header('Cache-Control: private, no-cache');
+        header('ETag: ' . $etag);
+        http_response_code(304);
+        exit;
+    }
+
+    $cache = new MuseumMedienCache($projectRoot, museum_storage($projectRoot));
+    $cached = $cache->fetch(
+        (string) $row['relativer_pfad'] . (string) $row['dateiname'],
+        (string) ($row['pruefsumme'] ?? '')
+    );
+    if ($cached === null) {
+        museum_send_error('not_found', 404);
+    }
+    try {
+        $size = filesize($cached['path']);
+        if ($size === false) {
+            throw new RuntimeException('media_cache_read_failed');
+        }
+        if ($etag === null) {
+            $actualChecksum = hash_file('sha256', $cached['path']);
+            if (!is_string($actualChecksum)) {
+                throw new RuntimeException('media_cache_read_failed');
+            }
+            $etag = museum_media_etag($actualChecksum);
+        }
+
+        museum_apply_security_headers();
+        header('Cache-Control: private, no-cache');
+        if ($etag !== null) { header('ETag: ' . $etag); }
+        header('Content-Type: ' . ((string) ($row['mime_typ'] ?? '') ?: 'application/octet-stream'));
+        header('Content-Length: ' . $size);
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes($downloadName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+
+        $handle = @fopen($cached['path'], 'rb');
+        if (!is_resource($handle)) {
+            throw new RuntimeException('media_cache_read_failed');
+        }
+        try {
+            while (!feof($handle)) {
+                $chunk = fread($handle, 8192);
+                if ($chunk === false) {
+                    throw new RuntimeException('media_cache_read_failed');
+                }
+                echo $chunk;
+            }
+        } finally {
+            fclose($handle);
+        }
+    } finally {
+        if ($cached['temporary']) {
+            @unlink($cached['path']);
+        }
+    }
     exit;
 }

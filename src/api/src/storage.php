@@ -9,6 +9,8 @@ interface MuseumStorage
     public function putFile(string $relativePath, string $localPath, ?string $contentType = null): void;
     public function delete(string $relativePath): void;
     public function stream(string $relativePath): bool;
+    /** Kopiert eine Datei vollstaendig in einen lokalen Pfad. false = 404. */
+    public function copyToFile(string $relativePath, string $localPath): bool;
     public function exists(string $relativePath): bool;
     public function move(string $sourcePath, string $targetPath): void;
     public function checksum(string $relativePath): ?string;
