@@ -38,6 +38,12 @@ try {
     mkdir($foreign, 0775, true);
     file_put_contents($foreign . '/manifest.json', '{}');
     touch($foreign, time() - 120 * 86400);
+    $oldLog = $backupRoot . '/snapshot-lauf-20200101-000000-deadbeef.json';
+    file_put_contents($oldLog, '{"format":1,"status":"ok"}');
+    touch($oldLog, time() - 120 * 86400);
+    $corruptLog = $backupRoot . '/snapshot-lauf-20200102-000000-deadbeef.json';
+    file_put_contents($corruptLog, 'not-json');
+    touch($corruptLog, time() - 120 * 86400);
 
     $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Snapshot-Test', 'erfasser')")
         ->execute(['name' => 'snapshot_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
@@ -74,6 +80,9 @@ try {
     $snapshot = $result['path'];
     assertSnapshot(is_dir($snapshot) && is_file($snapshot . '/manifest.json'), 'Snapshot was not published atomically');
     assertSnapshot(!is_dir($old) && is_dir($corrupt) && is_dir($foreign), 'Retention removed the wrong directory');
+    assertSnapshot(!is_file($oldLog) && is_file($corruptLog), 'Retention removed the wrong run log');
+    $successLog = json_decode((string) file_get_contents($result['protokoll']), true, 512, JSON_THROW_ON_ERROR);
+    assertSnapshot(($successLog['status'] ?? null) === 'ok' && ($successLog['beilagen'] ?? 0) >= 2, 'Successful snapshot run was not logged');
     assertSnapshot(count(glob($backupRoot . '/.*.partial-*', GLOB_ONLYDIR) ?: []) === 0, 'Published snapshot left a partial directory');
     $manifest = museum_snapshot_pruefen($snapshot);
     $fixtureEntries = array_values(array_filter($manifest['beilagen'], static fn (array $file): bool => in_array($file['beilage_id'], $ids, true)));
@@ -89,6 +98,25 @@ try {
     $blocked = false;
     try { museum_snapshot_bereitstellen($snapshot, $restoreRoot); } catch (RuntimeException $e) { $blocked = $e->getMessage() === 'restore_ziel_nicht_leer'; }
     assertSnapshot($blocked, 'Restore accepted a non-empty target');
+
+    // Auch ein abgebrochener Lauf muss sichtbar bleiben. Dazu wird genau eine
+    // bereits im Dump referenzierte Datei nach dem erfolgreichen Teststand
+    // absichtlich beschaedigt.
+    $brokenPath = $paths[0];
+    $brokenTemp = tempnam(sys_get_temp_dir(), 'snapshot-broken-');
+    file_put_contents($brokenTemp, 'broken');
+    $storage->putFile($brokenPath, $brokenTemp);
+    @unlink($brokenTemp);
+    $failed = false;
+    try { museum_snapshot_erstellen($pdo, $storage, $backupRoot, time() + 1, 90); } catch (RuntimeException $e) { $failed = str_starts_with($e->getMessage(), 'snapshot_beilage_'); }
+    assertSnapshot($failed, 'Corrupt attachment did not abort the snapshot');
+    $errorLogs = [];
+    foreach (glob($backupRoot . '/snapshot-lauf-*.json') ?: [] as $log) {
+        try { $entry = json_decode((string) file_get_contents($log), true, 512, JSON_THROW_ON_ERROR); } catch (Throwable) { continue; }
+        if (($entry['status'] ?? null) === 'error') { $errorLogs[] = $entry; }
+    }
+    assertSnapshot(count($errorLogs) === 1 && str_starts_with((string) ($errorLogs[0]['error'] ?? ''), 'snapshot_beilage_'), 'Failed snapshot run was not logged');
+    assertSnapshot(count(glob($backupRoot . '/.*.partial-*', GLOB_ONLYDIR) ?: []) === 0, 'Failed snapshot left a partial directory');
 
     // Der entscheidende Restore-Nachweis: database.sql wird nicht nur auf
     // Textmuster geprueft, sondern in eine wirklich leere MariaDB importiert.

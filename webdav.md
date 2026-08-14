@@ -641,6 +641,11 @@ korrekten Einheiten KiB, MiB und GiB.
   nur ein leeres Ziel und prüft alle Dateien erneut. Der Integrationstest hat
   `database.sql` tatsächlich in eine leere MariaDB importiert und ein PNG sowie
   ein PDF anhand der wiederhergestellten Datenbankprüfsummen verifiziert.
+  Jeder gestartete Lauf schreibt vor der eigentlichen Arbeit ein eigenes
+  `snapshot-lauf-*.json` und aktualisiert es atomar mit `ok` oder `error`;
+  dadurch bleiben auch verworfene Versuche sichtbar. Erfolgs- und Fehlerlogs
+  unterliegen derselben sicheren 90-Tage-Rotation. Einen gar nicht gestarteten
+  Termin kann nur die noch festzulegende externe Erinnerung erkennen.
 - [x] Konsistenzlauf für den Fernspeicher: im Regellauf Vorhandensein und
       Größe über `PROPFIND` vergleichen. Das erkennt fehlende Dateien, aber
       **keine stillen Inhaltsänderungen bei gleicher Länge** — deshalb
@@ -656,6 +661,10 @@ korrekten Einheiten KiB, MiB und GiB.
       80 % von 10 GiB.
 - [x] `webdav-health` ins Wartungspanel aufnehmen.
 - [ ] `uploads/` bleibt schreibbar — dort liegen Journal und Lesecache.
+- [x] Direkter HTTP-Zugriff auf `uploads/` ist im Docker-Apache mit
+      `Require all denied` gesperrt. Ein Integrationstest legt dort eine
+      Klartextprobe ab und weist über den echten VHost HTTP 403 nach; Beilagen
+      bleiben ausschließlich über die authentifizierte API erreichbar.
 - [ ] **Die Quarantäne braucht eine Aufräumregel.** Verwaiste Dateien landen
       unter `.verwaist/<datum>/` und werden danach von niemandem mehr
       angefasst: Der Prüfer listet nur `beilagen/` auf, findet den Ordner also

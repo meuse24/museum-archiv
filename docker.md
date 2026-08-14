@@ -167,6 +167,7 @@ docker compose exec -T backend php /var/www/html/src/api/tests/integration/php_l
 docker compose exec -T backend php /var/www/html/src/api/tests/integration/mediencache.php
 docker compose exec -T backend php /var/www/html/src/api/tests/integration/webdav_download.php
 docker compose exec -T backend php /var/www/html/src/api/tests/integration/speicherstatus.php
+docker compose exec -T backend php /var/www/html/src/api/tests/integration/apache_uploads.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_liste.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_suche.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wert_bericht.php
@@ -215,6 +216,13 @@ Die Rotation entfernt ausschließlich entsprechend benannte Snapshots mit
 gültigem Manifest. Das Ziel muss auf einem gesicherten Datenträger außerhalb
 des Webservers liegen.
 
+Jeder gestartete Versuch schreibt daneben sofort ein
+`snapshot-lauf-<zeitstempel>-<id>.json` und aktualisiert es atomar auf `ok`
+oder `error`. Damit bleiben auch abgebrochene Läufe sichtbar. Ein gar nicht
+gestarteter Wochenlauf kann naturgemäß kein eigenes Protokoll schreiben; das
+muss der betriebliche Kalender beziehungsweise eine externe Erinnerung
+erkennen.
+
 Vor einer Wiederherstellung wird ein Snapshot in ein neues, leeres Ziel
 bereitgestellt und dabei erneut vollständig geprüft:
 
@@ -250,6 +258,12 @@ Dagegen wirken zwei Dinge. Erstens zieht der Backend-Entrypoint (`docker/backend
 ```powershell
 docker compose exec -T backend sh -lc 'chown -R www-data:www-data /var/www/html/uploads && find /var/www/html/uploads -exec chmod g+w {} +'
 ```
+
+`uploads/` ist im Docker-VHost vollständig per `Require all denied` gesperrt.
+Die Anwendung liefert Beilagen ausschließlich über die authentifizierte API
+aus; Journal, Cache und insbesondere Klartext-Dumps unter `.nachtlauf/` dürfen
+niemals direkt per URL erreichbar sein. `apache_uploads.php` legt eine geheime
+Probe ab und verlangt für den echten Apache-Abruf HTTP 403.
 
 Stand nach D7 und Review: Die lokale `.env` steht auf `museum_v2`, der regulaere Stack antwortet ohne Override. 18 Frontend-Testdateien mit 74 Tests und 20 v2-Integrationstests sind grün, ebenso der PHP-Syntaxcheck über alle Dateien und der Produktionsbuild. Der D1-Test prüft die EXPLAIN-Pläne aller Filtergruppen und weist für jede beteiligte Tabelle einen Indexzugriff ohne `type=ALL` nach. Der D2-Test belegt den FULLTEXT-Zugriffsplan und den escaped `LIKE`-Fallback für Komposita. Der D3-Test rechnet den Versicherungsreport gegen eine von Hand gebildete Kontrollsumme, der D4-Test prüft Einzelblatt, gefilterte Liste und CSV, der D5-Test erzeugt einen Konsistenzbefund und lässt ihn wieder verschwinden, der D6-Test verifiziert Report und Dump einschließlich aller 50 Tabellen und 4 Views, und der D7-Test schreibt ein gelesenes Formular verlustfrei zurück. Der repo-weite ESLint-Lauf ist ohne Befund; die frühere Meldung `react-hooks/set-state-in-effect` ist mit `UploadMediaDialog.tsx` entfallen.
 

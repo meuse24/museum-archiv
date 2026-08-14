@@ -214,6 +214,9 @@ Aufruf, die 90-Tage-Aufbewahrung und der Restore-Test mit leerer MariaDB, PNG
 und PDF stehen in `docker.md`. Ein Snapshot gilt nur dann als erfolgreich,
 wenn `manifest.json` vorhanden ist und der Lauf mit `status: ok` endet. Das
 Backupziel muss außerhalb des Webservers liegen und selbst gesichert werden.
+Jeder gestartete Versuch hinterlässt zusätzlich ein atomar aktualisiertes
+`snapshot-lauf-*.json`, auch bei einem Fehler. Das Ausbleiben eines geplanten
+Laufs muss weiterhin organisatorisch oder extern überwacht werden.
 
 **Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/` und `api/`
 hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das

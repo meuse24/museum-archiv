@@ -28,6 +28,7 @@ try {
     $result = museum_snapshot_erstellen(museum_pdo(), museum_storage($projectRoot), $ziel, null, $tage);
     echo json_encode([
         'status' => 'ok', 'snapshot' => $result['path'],
+        'protokoll' => $result['protokoll'],
         'beilagen' => count($result['manifest']['beilagen']),
         'datenbank_sha256' => $result['manifest']['datenbank']['sha256'],
         'aufbewahrung_tage' => $tage,

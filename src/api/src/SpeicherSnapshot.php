@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/backup.php';
 require_once __DIR__ . '/storage.php';
 
-/** @return array{path: string, manifest: array<string, mixed>} */
+/** @return array{path: string, manifest: array<string, mixed>, protokoll: string} */
 function museum_snapshot_erstellen(
     PDO $pdo,
     MuseumStorage $storage,
@@ -21,12 +21,16 @@ function museum_snapshot_erstellen(
     $name = 'museum-snapshot-' . date('Ymd-His', $now);
     $final = $zielRoot . DIRECTORY_SEPARATOR . $name;
     $temp = $zielRoot . DIRECTORY_SEPARATOR . '.' . $name . '.partial-' . bin2hex(random_bytes(5));
-    if (file_exists($final)) { throw new RuntimeException('snapshot_existiert_bereits'); }
-    if (!mkdir($temp . DIRECTORY_SEPARATOR . 'beilagen', 0775, true)) {
-        throw new RuntimeException('snapshot_temp_unverfuegbar');
-    }
+    $laufId = date('Ymd-His', $now) . '-' . bin2hex(random_bytes(4));
+    $protokoll = $zielRoot . DIRECTORY_SEPARATOR . 'snapshot-lauf-' . $laufId . '.json';
+    $lauf = ['format' => 1, 'lauf_id' => $laufId, 'gestartet' => date(DATE_ATOM, $now), 'status' => 'running', 'snapshot' => $name];
+    museum_snapshot_protokoll_schreiben($protokoll, $lauf);
 
     try {
+        if (file_exists($final)) { throw new RuntimeException('snapshot_existiert_bereits'); }
+        if (!mkdir($temp . DIRECTORY_SEPARATOR . 'beilagen', 0775, true)) {
+            throw new RuntimeException('snapshot_temp_unverfuegbar');
+        }
         [$sql, $beilagen] = museum_backup_mit_snapshot(
             $pdo,
             static function (PDO $snapshotPdo): array {
@@ -95,10 +99,26 @@ function museum_snapshot_erstellen(
             throw new RuntimeException('snapshot_veroeffentlichen_fehler');
         }
         museum_snapshot_aufbewahrung($zielRoot, $now, $aufbewahrungTage, $final);
-        return ['path' => $final, 'manifest' => $manifest];
+        $lauf = [...$lauf, 'status' => 'ok', 'beendet' => date(DATE_ATOM), 'pfad' => $final, 'beilagen' => count($dateien), 'datenbank_sha256' => $manifest['datenbank']['sha256']];
+        museum_snapshot_protokoll_schreiben($protokoll, $lauf);
+        return ['path' => $final, 'manifest' => $manifest, 'protokoll' => $protokoll];
     } catch (Throwable $e) {
         museum_snapshot_entfernen($temp);
+        try {
+            museum_snapshot_protokoll_schreiben($protokoll, [...$lauf, 'status' => 'error', 'beendet' => date(DATE_ATOM), 'error' => $e->getMessage()]);
+        } catch (Throwable) {}
         throw $e;
+    }
+}
+
+/** @param array<string, mixed> $inhalt */
+function museum_snapshot_protokoll_schreiben(string $path, array $inhalt): void
+{
+    $json = json_encode($inhalt, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $temp = $path . '.tmp-' . bin2hex(random_bytes(4));
+    if (!is_string($json) || file_put_contents($temp, $json . PHP_EOL, LOCK_EX) === false || !@rename($temp, $path)) {
+        @unlink($temp);
+        throw new RuntimeException('snapshot_protokoll_fehler');
     }
 }
 
@@ -171,6 +191,11 @@ function museum_snapshot_aufbewahrung(string $root, int $now, int $tage, string 
         if (is_array($manifest) && ($manifest['format'] ?? null) === 1) {
             museum_snapshot_entfernen($dir);
         }
+    }
+    foreach (glob($root . DIRECTORY_SEPARATOR . 'snapshot-lauf-*.json') ?: [] as $log) {
+        if (!is_file($log) || filemtime($log) >= $grenze || preg_match('/^snapshot-lauf-\d{8}-\d{6}-[0-9a-f]{8}\.json$/', basename($log)) !== 1) { continue; }
+        try { $inhalt = json_decode((string) file_get_contents($log), true, 512, JSON_THROW_ON_ERROR); } catch (Throwable) { continue; }
+        if (is_array($inhalt) && ($inhalt['format'] ?? null) === 1 && in_array($inhalt['status'] ?? null, ['ok', 'error'], true)) { @unlink($log); }
     }
 }
 
