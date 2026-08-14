@@ -17,12 +17,7 @@ final class MuseumBildException extends RuntimeException
 
 function museum_bild_env_int(string $name, int $default, int $minimum = 1): int
 {
-    $raw = getenv($name);
-    if ($raw === false || trim((string) $raw) === '') {
-        return $default;
-    }
-    $value = filter_var($raw, FILTER_VALIDATE_INT);
-    return $value !== false && (int) $value >= $minimum ? (int) $value : $default;
+    return museum_php_env_int($name, $default, $minimum);
 }
 
 function museum_bild_kompression_aktiv(): bool

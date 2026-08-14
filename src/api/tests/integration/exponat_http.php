@@ -93,11 +93,15 @@ $port = random_int(18100, 18999);
 $baseUrl = 'http://127.0.0.1:' . $port . '/api/v1';
 $documentRoot = dirname(__DIR__, 3);
 $process = null;
+$limitProcess = null;
 $exponatId = null;
 $duplicateId = null;
 $attachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
 $secondAttachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
 $imageAttachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-image-');
+$iniLimitFile = tempnam(sys_get_temp_dir(), 'museum-http-ini-limit-');
+$postLimitFile = tempnam(sys_get_temp_dir(), 'museum-http-post-limit-');
+$limitServerLog = tempnam(sys_get_temp_dir(), 'museum-http-limit-server-');
 $attachmentPaths = [];
 $previousNumber = (int) $pdo->query(
     "SELECT letzter_wert FROM nummernkreis WHERE kreis = CONCAT('objekt-', YEAR(CURDATE()))"
@@ -166,6 +170,79 @@ try {
     ], $csrfHeaders);
     assertExponatHttp($created['status'] === 201 && (int) $created['body']['version'] === 1, 'HTTP create failed');
     $exponatId = (int) $created['body']['id'];
+
+    // Eigener Server mit kleinen Grenzen: So prueft der Durchstich die beiden
+    // PHP-Ablehnungen real, ohne die regulaeren Uploadtests zu verkleinern.
+    $limitPort = random_int(19000, 19899);
+    $limitBaseUrl = 'http://127.0.0.1:' . $limitPort . '/api/v1';
+    assertExponatHttp(is_string($limitServerLog), 'Limit server log fixture failed');
+    $limitDescriptors = [
+        0 => ['pipe', 'r'],
+        1 => ['file', $limitServerLog, 'a'],
+        2 => ['file', $limitServerLog, 'a'],
+    ];
+    $limitProcess = proc_open([
+        PHP_BINARY,
+        '-d', 'post_max_size=1M',
+        '-d', 'upload_max_filesize=512K',
+        '-S', '127.0.0.1:' . $limitPort,
+        '-t', $documentRoot,
+    ], $limitDescriptors, $limitPipes);
+    assertExponatHttp(is_resource($limitProcess), 'Limit HTTP server could not be started');
+    fclose($limitPipes[0]);
+    $limitReady = false;
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        usleep(100_000);
+        try {
+            $limitHealth = exponatHttpRequest($limitBaseUrl . '/admin/index.php?_path=webdav-health', $cookieJar);
+            $limitReady = $limitHealth['status'] === 200;
+        } catch (Throwable) {
+            $limitReady = false;
+        }
+        if ($limitReady) {
+            break;
+        }
+    }
+    assertExponatHttp($limitReady, 'Limit HTTP server did not become ready');
+    assertExponatHttp(
+        ($limitHealth['body']['php_limits']['effective_upload_max_bytes'] ?? null) === 512 * 1024,
+        'Health check did not report the effective PHP upload limit'
+    );
+    assertExponatHttp(
+        is_string($iniLimitFile) && file_put_contents($iniLimitFile, str_repeat('i', 700 * 1024)) !== false,
+        'INI limit fixture failed'
+    );
+    $iniRejected = exponatHttpUpload(
+        $limitBaseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen',
+        $cookieJar,
+        $iniLimitFile,
+        $csrf['body']['csrf_token']
+    );
+    assertExponatHttp(
+        $iniRejected['status'] === 413
+        && ($iniRejected['body']['error'] ?? null) === 'request_too_large'
+        && ($iniRejected['body']['max_bytes'] ?? null) === 512 * 1024
+        && ($iniRejected['body']['php_upload_error'] ?? null) === UPLOAD_ERR_INI_SIZE,
+        'upload_max_filesize rejection was not translated end to end'
+    );
+    assertExponatHttp(
+        is_string($postLimitFile) && file_put_contents($postLimitFile, str_repeat('p', 2 * 1024 * 1024)) !== false,
+        'POST limit fixture failed'
+    );
+    $postRejected = exponatHttpUpload(
+        $limitBaseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen',
+        $cookieJar,
+        $postLimitFile,
+        $csrf['body']['csrf_token']
+    );
+    assertExponatHttp(
+        $postRejected['status'] === 413
+        && ($postRejected['body']['error'] ?? null) === 'request_too_large'
+        && ($postRejected['body']['max_bytes'] ?? null) === 1024 * 1024
+        && ($postRejected['body']['limit_source'] ?? null) === 'post_max_size'
+        && (int) ($postRejected['body']['received_bytes'] ?? 0) > 1024 * 1024,
+        'post_max_size rejection was not translated end to end'
+    );
 
     $listed = exponatHttpRequest(
         $baseUrl . '/exponate/index.php?detailtyp_id=' . $detailtypId . '&erfassungs_status=entwurf&page=1&pageSize=20',
@@ -319,6 +396,10 @@ try {
     $check = $pdo->query('SELECT version, deleted_at FROM exponat WHERE id = ' . $exponatId)->fetch();
     assertExponatHttp(is_array($check) && (int) $check['version'] === 3 && $check['deleted_at'] !== null, 'Soft delete was not persisted');
 } finally {
+    if (is_resource($limitProcess)) {
+        proc_terminate($limitProcess);
+        proc_close($limitProcess);
+    }
     if (is_resource($process)) {
         proc_terminate($process);
         proc_close($process);
@@ -342,9 +423,12 @@ try {
     $restoreNumber->execute(['previous' => $previousNumber, 'consumed' => $previousNumber + 2]);
     @unlink($cookieJar);
     @unlink($serverLog);
+    if (is_string($limitServerLog)) { @unlink($limitServerLog); }
     if (is_string($attachmentFile)) { @unlink($attachmentFile); }
     if (is_string($secondAttachmentFile)) { @unlink($secondAttachmentFile); }
     if (is_string($imageAttachmentFile)) { @unlink($imageAttachmentFile); }
+    if (is_string($iniLimitFile)) { @unlink($iniLimitFile); }
+    if (is_string($postLimitFile)) { @unlink($postLimitFile); }
     putenv('MUSEUM_IMAGE_MAX_EDGE_PX');
     foreach ($attachmentPaths as $attachmentPath) {
         $absolute = dirname(__DIR__, 4) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
@@ -352,4 +436,4 @@ try {
     }
 }
 
-fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list/search, create, attachment upload/download, duplicate, conflict and soft delete\n");
+fwrite(STDOUT, "Exhibit HTTP integration OK: login, CSRF, indexed list/search, create, attachment upload/download, PHP upload limits, duplicate, conflict and soft delete\n");

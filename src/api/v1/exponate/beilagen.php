@@ -137,7 +137,7 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
     }
     // Anders als `getenv(...) ?: default` respektiert der Parser den bewusst
     // gesetzten Wert "0" und schaltet die Grenze damit wie dokumentiert aus.
-    $max = museum_bild_env_int('MUSEUM_MAX_UPLOAD_BYTES', 25 * 1024 * 1024, 0);
+    $max = museum_php_application_upload_limit();
     if ($max > 0 && $originalSize > $max) {
         museum_send_error('request_too_large', 413, ['max_bytes' => $max]);
     }

@@ -19,6 +19,15 @@ assertPhpLimits(museum_php_post_exceeds_limit('2049', 2048), 'Oversized POST bod
 assertPhpLimits(!museum_php_post_exceeds_limit('2048', 2048), 'POST body at the limit must be allowed');
 assertPhpLimits(!museum_php_post_exceeds_limit('invalid', 2048), 'Invalid content length must not be treated as oversized');
 
+$originalApplicationLimit = getenv('MUSEUM_MAX_UPLOAD_BYTES');
+putenv('MUSEUM_MAX_UPLOAD_BYTES=invalid');
+assertPhpLimits(museum_php_application_upload_limit() === 25 * 1024 * 1024, 'Invalid application limit must use the default');
+putenv('MUSEUM_MAX_UPLOAD_BYTES=0');
+assertPhpLimits(museum_php_application_upload_limit() === 0, 'Zero must disable the application upload limit');
+$originalApplicationLimit === false
+    ? putenv('MUSEUM_MAX_UPLOAD_BYTES')
+    : putenv('MUSEUM_MAX_UPLOAD_BYTES=' . $originalApplicationLimit);
+
 $limits = [
     'effective_upload_max_bytes' => 8 * 1024 * 1024,
 ];

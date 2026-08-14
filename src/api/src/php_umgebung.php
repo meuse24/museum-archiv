@@ -1,6 +1,21 @@
 <?php
 declare(strict_types=1);
 
+function museum_php_env_int(string $name, int $default, int $minimum = 1): int
+{
+    $raw = getenv($name);
+    if ($raw === false || trim((string) $raw) === '') {
+        return $default;
+    }
+    $value = filter_var($raw, FILTER_VALIDATE_INT);
+    return $value !== false && (int) $value >= $minimum ? (int) $value : $default;
+}
+
+function museum_php_application_upload_limit(): int
+{
+    return museum_php_env_int('MUSEUM_MAX_UPLOAD_BYTES', 25 * 1024 * 1024, 0);
+}
+
 function museum_php_ini_bytes(string $value): ?int
 {
     $value = trim($value);
@@ -47,14 +62,7 @@ function museum_php_runtime_limits(): array
     $uploadRaw = (string) ini_get('upload_max_filesize');
     $postRaw = (string) ini_get('post_max_size');
     $memoryRaw = (string) ini_get('memory_limit');
-    $applicationRaw = getenv('MUSEUM_MAX_UPLOAD_BYTES');
-    $applicationLimit = 25 * 1024 * 1024;
-    if ($applicationRaw !== false && trim((string) $applicationRaw) !== '') {
-        $validated = filter_var(trim((string) $applicationRaw), FILTER_VALIDATE_INT);
-        if ($validated !== false && (int) $validated >= 0) {
-            $applicationLimit = (int) $validated;
-        }
-    }
+    $applicationLimit = museum_php_application_upload_limit();
     $applicationLimit = $applicationLimit > 0 ? $applicationLimit : null;
     $uploadLimit = museum_php_ini_bytes($uploadRaw);
     $postLimit = museum_php_ini_bytes($postRaw);

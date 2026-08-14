@@ -391,8 +391,12 @@ Providerwerte ohne SSH und ohne oeffentliches `phpinfo()` feststellen.
 **Lokale Abnahme:** Parser fuer PHP-Groessen, effektive Mindestgrenze,
 POST-Grenzfall und alle relevanten `UPLOAD_ERR_*`-Zweige sind isoliert
 getestet. Der HTTP-Durchstich prueft, dass der nur fuer Admins erreichbare
-Health-Endpunkt die PHP-Limits tatsaechlich ausliefert. Offen bleibt nur die
-Messung der konkreten Providerwerte.
+Health-Endpunkt die PHP-Limits tatsaechlich ausliefert. Ein zweiter temporaerer
+PHP-Server mit `post_max_size=1M` und `upload_max_filesize=512K` weist zudem
+beide 413-Zweige mit echten Multipart-Uploads von 2 MiB beziehungsweise
+700 KiB end-to-end nach. Diagnose und Durchsetzung lesen den
+`MUSEUM_MAX_UPLOAD_BYTES`-Default aus derselben zentralen Funktion. Offen
+bleibt nur die Messung der konkreten Providerwerte.
 
 ### Phase 4 · Auslieferung entlasten
 
