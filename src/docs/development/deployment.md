@@ -135,6 +135,14 @@ Den **Inhalt** von `dist/` nach `/archiv/` auf dem Webspace übertragen.
 > unausgefüllten Fassung legt die Anwendung still. Ebenso `uploads/` nicht
 > überschreiben — dort liegen die hochgeladenen Beilagen.
 
+> **Einmalige Ausnahme für Installationen von vor dem getrennten
+> Speicherprofil:** Fehlt auf dem Webspace noch `config/storage.profile.php`,
+> würde die Ablage aus Kompatibilitätsgründen dem Remote-Datenbankprofil folgen.
+> Deshalb genau einmal nur `dist/config/storage.profile.php` gezielt nach
+> `/archiv/config/storage.profile.php` übertragen. Die Datei muss bis zur
+> bewussten WebDAV-Umschaltung `return 'local';` enthalten. Danach gilt wieder
+> uneingeschränkt: `config/` bei Aktualisierungen auslassen.
+
 ---
 
 ## 5 · Erstes Admin-Konto anlegen

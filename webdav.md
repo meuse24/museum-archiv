@@ -26,11 +26,22 @@ Der komplette Upload-Ablauf der Anwendung (PUT auf `.tmp` → MOVE auf den
 Endnamen) läuft damit gegen World4You. Alle Statuscodes decken sich mit dem,
 was `src/api/src/storage/webdav.php` erwartet.
 
-**Aktueller Gegencheck am 14.08.2026 nach dem Phase-3-Deployment:** Der
-produktive `webdav-health` erreicht die Cloud, erhaelt aber HTTP 401. Die
-Zugangsdaten beziehungsweise deren Gueltigkeit sind deshalb vor Phase 5 neu zu
-pruefen. Die unten gemessenen PHP-Grenzen und Bildfunktionen stammen aus
-derselben Live-Antwort und sind davon unabhaengig gueltig.
+**Aktueller Gegencheck am 14.08.2026 nach dem Phase-3-Deployment:** Die
+Live-Antwort enthielt `mode: remote` und einen WebDAV-Status 401. Damit war die
+Ablage bereits vor Phase 5 unbeabsichtigt auf den Fernspeicher geschaltet:
+Auf der Bestandsinstallation fehlte `storage.profile.php`, sodass der
+Kompatibilitaetsrueckfall dem produktiven DB-Profil `remote` folgte. Bis zur
+Korrektur scheitern Uploads und Vollbackups lassen lokale Beilagen aus. Als
+Sofortmassnahme ist einmalig die vom Build erzeugte
+`config/storage.profile.php` mit `return 'local';` gezielt hochzuladen. Danach
+muss `webdav-health` `mode: local` und HTTP 200 liefern. Die Deployment-Doku
+weist diese Ausnahme fuer Bestandsinstallationen nun ausdruecklich aus.
+
+Der 401 ist erst nach diesem Rueckschalten wieder ein reiner Phase-5-Befund:
+Vor der bewussten Remote-Umschaltung sind die Zugangsdaten beziehungsweise
+deren Gueltigkeit neu zu pruefen. Die unten gemessenen PHP-Grenzen und
+Bildfunktionen stammen aus derselben Live-Antwort und sind davon unabhaengig
+gueltig.
 
 Die letzte Zeile ist die wichtigste Zahl im ganzen Dokument: **rund 0,5 s je
 Verzeichnis.** Ein Bestand mit 200 Exponaten braucht über 200 Anfragen allein
