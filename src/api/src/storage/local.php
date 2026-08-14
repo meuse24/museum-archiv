@@ -91,30 +91,38 @@ final class LocalStorage implements MuseumStorage
         return $checksum;
     }
 
-    public function listFiles(string $prefix, ?float $deadline = null): array
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
     {
         $base = $this->absolutePath(rtrim($prefix, '/') . '/.scan-root');
         $base = dirname($base);
         if (!is_dir($base)) {
-            return [];
+            return ['files' => [], 'complete' => true, 'cursor' => null];
         }
-        $result = [];
+        $all = [];
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
-            // Lokal ist die Auflistung schnell genug, dass die Frist praktisch
-            // nie greift - geprueft wird sie trotzdem, damit beide Speicher
-            // sich gleich verhalten und Tests nicht am Profil haengen.
-            if ($deadline !== null && microtime(true) >= $deadline) {
-                break;
-            }
             if (!$file->isFile()) {
                 continue;
             }
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($this->root) + 1));
-            $result[] = ['path' => $relative, 'modified_at' => $file->getMTime()];
+            $all[] = ['path' => $relative, 'modified_at' => $file->getMTime()];
         }
-        usort($result, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
-        return $result;
+        usort($all, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+
+        $after = is_string($cursor['after'] ?? null) ? $cursor['after'] : '';
+        $result = [];
+        $last = $after;
+        foreach ($all as $file) {
+            if ($after !== '' && strcmp($file['path'], $after) <= 0) {
+                continue;
+            }
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                return ['files' => $result, 'complete' => false, 'cursor' => ['after' => $last]];
+            }
+            $result[] = $file;
+            $last = $file['path'];
+        }
+        return ['files' => $result, 'complete' => true, 'cursor' => null];
     }
 
     private function absolutePath(string $relativePath): string

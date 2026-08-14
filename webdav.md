@@ -114,36 +114,46 @@ POST ohne Anmeldung 401, POST ohne CSRF-Token 403, POST auf den lesenden Pfad
 gemeldet und blieb liegen, im Lauf als „geloescht“ gemeldet und war weg; der
 Vorgang steht im Journal.
 
-### Offener Blocker: die Läufe setzen nicht fort
+### Phase 0 begonnen: die Läufe setzen fort
 
-Ein budgetierter Lauf beginnt beim nächsten Klick wieder bei der ersten
-Datenbankzeile und beim Wurzelverzeichnis — es gibt keinen Fortschrittszeiger.
-Solange der Bestand innerhalb eines Budgets zu schaffen ist, fällt das nicht
-auf. Reicht die Zeit dauerhaft nicht, wiederholt jeder Klick dieselbe erste
-Portion, und spätere Verzeichnisse werden **nie** erreicht. „Einfach noch
-einmal drücken“ hilft dann nicht.
+Der frühere Blocker ist im ersten Phase-0-Schnitt beseitigt: Schreibende Läufe
+sichern ihren Zustand atomar in `uploads/.wartung-cursor.json`. Die
+Datenbankphase merkt sich die letzte vollständig bearbeitete Beilagen-ID. Die
+Storagephase hält sowohl die offene Verzeichniswarteschlange als auch bereits
+gelistete, aber noch nicht bearbeitete Dateien fest. Der nächste Klick setzt
+dort fort; nach einem vollständigen Zyklus wird die Cursor-Datei entfernt.
+Ein Verlust der Datei ist unkritisch und startet den sicheren Zyklus von vorn.
 
 Erschwerend: Der teuerste Schritt je Zeile ist `checksum()`, bei WebDAV ein
 vollständiger Download. Bei 100 Beilagen à 0,7 s ist ein 60-Sekunden-Budget
 bereits ausgeschöpft.
 
-Zu tun, bevor der Bestand nennenswert wächst:
+Umgesetzt:
 
-- `listFiles()` gibt statt einer stillschweigend gekürzten Liste explizit
+- [x] `listFiles()` gibt statt einer stillschweigend gekürzten Liste explizit
   `{files, complete, cursor}` zurück.
-- Der Lauf merkt sich den Fortschritt — letzte geprüfte Beilagen-ID und
+- [x] Der Lauf merkt sich den Fortschritt — letzte geprüfte Beilagen-ID und
   offenes Verzeichnis — und setzt dort auf.
-- Alternativ deterministische Batches über den ID-Bereich.
-- Unabhängig davon: im Regellauf `PROPFIND`-Größenvergleich statt Volldownload
+- [x] Gleichzeitige schreibende Läufe werden über eine Lockdatei abgewiesen;
+  der Admin-Endpunkt antwortet dann mit `maintenance_in_progress` (409).
+- [x] Cursor und Lock sind technische Dateien und werden nicht ins lokale
+  Vollbackup aufgenommen.
+- [ ] Unabhängig davon: im Regellauf `PROPFIND`-Größenvergleich statt Volldownload
   (Befund 4 unten), das senkt die Kosten je Zeile um ein Vielfaches.
 
-**Wo der Cursor leben soll.** Im Schema gibt es keine allgemeine
-Zustandstabelle, und eine neue anzulegen hieße, beim Provider eine
-Vorwärtsmigration über phpMyAdmin nachzuziehen. Empfohlen ist stattdessen eine
-Datei neben dem bestehenden Journal, etwa `uploads/.wartung-cursor.json`: Der
-Fortschritt ist kein Fachdatum, gehört nicht ins Backup, und geht er verloren,
-beginnt der Lauf eben von vorn — also genau der heutige Zustand. `uploads/`
-bleibt auch im Cloud-Betrieb schreibbar.
+**Cursor-Ablage.** Wie geplant liegt der Zustand neben dem Journal unter
+`uploads/.wartung-cursor.json`; geschrieben wird über eine temporäre Datei und
+atomisches Umbenennen. `uploads/.wartung-cursor.lock` verhindert parallele
+Läufe. Beides sind keine Fachdaten und beide Dateien bleiben aus dem Backup.
+`uploads/` muss deshalb auch im Cloud-Betrieb schreibbar bleiben.
+
+**Bisherige Abnahme:** Ein Integrationstest erzwingt mit drei Beilagen und
+verzögerten Prüfsummen ein zu kleines Ein-Sekunden-Budget. Der erste Lauf endet
+mit einer mittleren ID, der zweite beendet den Zyklus, und jede Datei wurde
+genau einmal geprüft. Zusätzlich geprüft: paralleler Lock, atomare Datei,
+explizit unvollständige lokale Auflistung mit Fortsetzung und Backup-Ausschluss.
+Die reale WebDAV-Warteschlange ist implementiert, der gezielte Abbruchtest
+gegen World4You bleibt vor Abschluss von Phase 0 offen.
 
 **Race beim Befördern.** Zwischen `exists($ziel)` und dem `move()` können zwei
 gleichzeitige Läufe (zwei Admins, oder Oberfläche und Kommandozeile) dieselbe

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/WartungsCursor.php';
+
 final class BeilagenPruefer
 {
     private bool $abgebrochen = false;
@@ -36,6 +38,15 @@ final class BeilagenPruefer
             ? microtime(true) + $zeitbudgetSekunden
             : null;
 
+        // Nur schreibende Laeufe fuehren einen Cursor. Ein Bericht per GET
+        // bleibt garantiert lesend. Auch die CLI nimmt einen begonnenen
+        // Weblauf auf, statt parallel einen zweiten Zyklus zu starten.
+        $cursorStore = $apply ? new WartungsCursor($this->projectRoot) : null;
+        $cursor = $cursorStore?->load() ?? [
+            'phase' => 'database', 'last_id' => 0, 'storage_cursor' => null,
+            'pending_files' => [], 'storage_complete' => false,
+        ];
+
         $stmt = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id');
         $rows = $stmt->fetchAll();
 
@@ -52,7 +63,11 @@ final class BeilagenPruefer
         $missingByChecksum = [];
         $findings = [];
 
-        foreach ($rows as $row) {
+        $databasePhase = $cursor['phase'] === 'database';
+        foreach ($databasePhase ? $rows : [] as $row) {
+            if ((int) $row['id'] <= (int) $cursor['last_id']) {
+                continue;
+            }
             if ($frist !== null && microtime(true) >= $frist) {
                 $this->abgebrochen = true;
                 break;
@@ -67,6 +82,8 @@ final class BeilagenPruefer
                         $this->storage->delete($path);
                     }
                 }
+                $cursor['last_id'] = (int) $row['id'];
+                $cursorStore?->save($cursor);
                 continue;
             }
             $actual = $this->storage->checksum($path);
@@ -78,6 +95,8 @@ final class BeilagenPruefer
                 if ($apply && !(bool) $row['datei_fehlt']) {
                     $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 1 WHERE id = :id')->execute(['id' => $row['id']]);
                 }
+                $cursor['last_id'] = (int) $row['id'];
+                $cursorStore?->save($cursor);
                 continue;
             }
             if ((bool) $row['datei_fehlt'] && $apply) {
@@ -86,6 +105,8 @@ final class BeilagenPruefer
             if (is_string($row['pruefsumme']) && $row['pruefsumme'] !== '' && !hash_equals($row['pruefsumme'], $actual)) {
                 $findings[] = ['typ' => 'pruefsummenabweichung', 'beilage_id' => (int) $row['id'], 'path' => $path, 'erwartet' => $row['pruefsumme'], 'tatsaechlich' => $actual, 'aktion' => 'melden'];
             }
+            $cursor['last_id'] = (int) $row['id'];
+            $cursorStore?->save($cursor);
         }
 
         // Wurde oben abgebrochen, ist $missingByChecksum unvollstaendig. Eine
@@ -97,6 +118,29 @@ final class BeilagenPruefer
             return $findings;
         }
 
+        if ($databasePhase) {
+            $cursor['phase'] = 'storage';
+            $cursor['storage_cursor'] = null;
+            $cursor['pending_files'] = [];
+            $cursor['storage_complete'] = false;
+            $cursorStore?->save($cursor);
+        }
+
+        // Bei einem fortgesetzten Lauf stammt die Menge der vermissten
+        // Dateien aus den im abgeschlossenen DB-Schritt gesetzten Markern.
+        if ($apply && $cursorStore !== null) {
+            $missingByChecksum = [];
+            // Marker, die im gerade abgeschlossenen Teil gesetzt wurden,
+            // stehen im urspruenglichen SELECT noch nicht. Neu lesen, bevor
+            // die Storage-Phase daraus Wiederherstellungen ableitet.
+            $rows = $this->pdo->query('SELECT id, exponat_id, relativer_pfad, dateiname, pruefsumme, deleted_at, datei_fehlt FROM exponat_beilage ORDER BY id')->fetchAll();
+            foreach ($rows as $row) {
+                if ($row['deleted_at'] === null && (bool) $row['datei_fehlt'] && is_string($row['pruefsumme']) && $row['pruefsumme'] !== '') {
+                    $missingByChecksum[$row['pruefsumme']][] = $row;
+                }
+            }
+        }
+
         // Die Auflistung bekommt nur einen Teil der Restzeit: Sie liefert
         // nichts, solange sie laeuft, und was sie findet, will danach noch
         // geprueft werden. Ohne diesen Vorbehalt verbraucht das Auflisten das
@@ -106,11 +150,23 @@ final class BeilagenPruefer
             $jetzt = microtime(true);
             $listenFrist = $jetzt + ($frist - $jetzt) * 0.6;
         }
-        $dateien = $this->storage->listFiles('beilagen', $listenFrist);
-        if ($listenFrist !== null && microtime(true) >= $listenFrist) {
-            // Abgebrochene Auflistung: Was fehlt, wurde nicht falsch bewertet,
-            // sondern gar nicht angesehen. Der naechste Lauf holt es nach.
-            $this->abgebrochen = true;
+        if ($cursorStore !== null && is_array($cursor['pending_files']) && $cursor['pending_files'] !== []) {
+            // Die Auflistung schreitet ihren Verzeichnis-Cursor bereits vor,
+            // bevor die gefundenen Dateien verarbeitet sind. Deshalb werden
+            // diese Dateien zuerst dauerhaft gepuffert und beim Folgeaufruf
+            // abgearbeitet, bevor erneut gelistet wird.
+            $dateien = $cursor['pending_files'];
+            if (!$cursor['storage_complete']) { $this->abgebrochen = true; }
+        } else {
+            $auflistung = $this->storage->listFiles('beilagen', $listenFrist, is_array($cursor['storage_cursor']) ? $cursor['storage_cursor'] : null);
+            $dateien = $auflistung['files'];
+            if (!$auflistung['complete']) { $this->abgebrochen = true; }
+            if ($cursorStore !== null) {
+                $cursor['storage_cursor'] = $auflistung['cursor'];
+                $cursor['pending_files'] = $dateien;
+                $cursor['storage_complete'] = $auflistung['complete'];
+                $cursorStore->save($cursor);
+            }
         }
 
         foreach ($dateien as $file) {
@@ -120,6 +176,17 @@ final class BeilagenPruefer
             }
             $path = $file['path'];
             if (isset($byPath[$path])) {
+                if ($cursorStore !== null) {
+                    array_shift($cursor['pending_files']);
+                    $cursorStore->save($cursor);
+                }
+                continue;
+            }
+            // Eine Dateioperation kann erfolgreich gewesen sein, waehrend
+            // der Prozess vor dem Cursor-Write abbrach. Ein nicht mehr
+            // vorhandener Quellpfad ist dann bereits erledigt, kein Fehler.
+            if (!$this->storage->exists($path)) {
+                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
                 continue;
             }
             if (str_ends_with($path, '.tmp')) {
@@ -130,6 +197,7 @@ final class BeilagenPruefer
                 // loescht das einzige Exemplar einer Beilage, die die
                 // Datenbank noch erwartet.
                 if ($this->tempdateiBefoerdern($path, $byPath, $findings, $apply)) {
+                    if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
                     continue;
                 }
                 if ($file['modified_at'] <= $now - 86400) {
@@ -139,6 +207,7 @@ final class BeilagenPruefer
                         $this->storage->delete($path);
                     }
                 }
+                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
                 continue;
             }
             $checksum = $this->storage->checksum($path);
@@ -151,6 +220,7 @@ final class BeilagenPruefer
                     $this->storage->move($path, $target);
                     $this->pdo->prepare('UPDATE exponat_beilage SET datei_fehlt = 0 WHERE id = :id')->execute(['id' => $match['id']]);
                 }
+                if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
                 continue;
             }
             $target = '.verwaist/' . date('Ymd', $now) . '/' . museum_uuid_v4() . '.' . (pathinfo($path, PATHINFO_EXTENSION) ?: 'bin');
@@ -159,6 +229,11 @@ final class BeilagenPruefer
                 museum_beilage_journal($this->projectRoot, 'quarantine-orphan', ['from' => $path, 'to' => $target]);
                 $this->storage->move($path, $target);
             }
+            if ($cursorStore !== null) { array_shift($cursor['pending_files']); $cursorStore->save($cursor); }
+        }
+
+        if ($cursorStore !== null && $cursor['storage_complete'] && $cursor['pending_files'] === [] && !$this->abgebrochen) {
+            $cursorStore->clear();
         }
 
         return $findings;

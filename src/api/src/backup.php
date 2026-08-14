@@ -335,6 +335,17 @@ function museum_backup_add_directory_to_zip(ZipArchive $zip, string $sourcePath,
         $relativePath = substr($itemPath, strlen($sourcePath) + 1);
         $relativePath = str_replace('\\', '/', $relativePath);
 
+        // Technischer, jederzeit neu erzeugbarer Wartungsfortschritt ist kein
+        // Bestandteil eines fachlichen Backups. Insbesondere die Lockdatei
+        // darf bei einem Restore keinen scheinbar laufenden Job hinterlassen.
+        if (
+            $relativePath === '.wartung-cursor.json'
+            || $relativePath === '.wartung-cursor.lock'
+            || preg_match('/^\.wartung-cursor\.json\.[0-9a-f]+\.tmp$/', $relativePath)
+        ) {
+            continue;
+        }
+
         if ($item->isDir()) {
             $zip->addEmptyDir($zipPath . $relativePath);
             continue;

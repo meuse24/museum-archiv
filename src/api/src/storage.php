@@ -14,13 +14,16 @@ interface MuseumStorage
     public function checksum(string $relativePath): ?string;
     /**
      * @param float|null $deadline Zeitpunkt aus microtime(true), ab dem die
-     *   Auflistung abbricht und zurueckgibt, was sie bis dahin hat. Gedacht
-     *   fuer den Fernspeicher: Dort kostet jedes Verzeichnis eine eigene
-     *   Anfrage, und ein Webrequest hat nur begrenzt Zeit. Eine so gekuerzte
-     *   Liste ist unvollstaendig, aber nie falsch.
-     * @return list<array{path: string, modified_at: int}>
+     *   Auflistung kontrolliert abbricht.
+     * @param array<string, mixed>|null $cursor Vom vorigen Aufruf gelieferter
+     *   Fortschritt. Ein unbekannter/ungueltiger Cursor beginnt von vorn.
+     * @return array{
+     *   files: list<array{path: string, modified_at: int}>,
+     *   complete: bool,
+     *   cursor: array<string, mixed>|null
+     * }
      */
-    public function listFiles(string $prefix, ?float $deadline = null): array;
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array;
 }
 
 /**

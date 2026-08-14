@@ -182,6 +182,9 @@ try {
         try {
             $befunde = $pruefer->pruefen(true, null, $budget);
         } catch (Throwable $e) {
+            if ($e->getMessage() === 'wartung_already_running') {
+                museum_send_error('maintenance_in_progress', 409);
+            }
             // Ein Ausfall des Fernspeichers ist kein Programmfehler. Was bis
             // dahin ausgefuehrt wurde, steht im Journal und bleibt gueltig.
             museum_log_event('error', 'wartung_abgebrochen', [

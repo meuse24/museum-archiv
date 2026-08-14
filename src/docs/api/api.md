@@ -217,6 +217,8 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
   - Fehler: `storage_unavailable` (503), wenn der Speicher waehrend des Laufs
     ausfaellt. Bereits ausgefuehrte Schritte stehen im Journal
     `uploads/.beilagen-operations.jsonl`.
+  - Fehler: `maintenance_in_progress` (409), wenn bereits ein schreibender
+    Wartungslauf aktiv ist.
   - Nur fuer Admins, **benoetigt CSRF-Token**
 
 - `GET /api/v1/admin/full-backup`

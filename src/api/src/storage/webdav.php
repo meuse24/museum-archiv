@@ -305,17 +305,21 @@ final class WebDavStorage implements MuseumStorage
      * Hand ist daher kein Umweg, sondern der einzige Weg, der dort ueberhaupt
      * eine Liste liefert.
      */
-    public function listFiles(string $prefix, ?float $deadline = null): array
+    public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array
     {
         $prefix = $this->normalizePath($prefix);
         $rootPath = rtrim(rawurldecode((string) parse_url($this->buildUrl(''), PHP_URL_PATH)), '/');
 
         $files = [];
-        $offen = [$prefix];
+        $offen = isset($cursor['queue']) && is_array($cursor['queue'])
+            ? array_values(array_filter($cursor['queue'], 'is_string'))
+            : [$prefix];
         // Ein Verzeichnis, das sich selbst enthaelt, gaebe es nur bei einer
         // fehlerhaften Gegenstelle - eine Endlosschleife im Wartungslauf waere
         // aber teuer genug, um sie auszuschliessen.
-        $besucht = [];
+        $besucht = isset($cursor['visited']) && is_array($cursor['visited'])
+            ? array_fill_keys(array_values(array_filter($cursor['visited'], 'is_string')), true)
+            : [];
 
         while ($offen !== []) {
             // Jedes Verzeichnis kostet eine eigene Anfrage. Ein Bestand mit
@@ -364,7 +368,14 @@ final class WebDavStorage implements MuseumStorage
         }
 
         usort($files, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
-        return $files;
+        if ($offen === []) {
+            return ['files' => $files, 'complete' => true, 'cursor' => null];
+        }
+        return [
+            'files' => $files,
+            'complete' => false,
+            'cursor' => ['queue' => array_values($offen), 'visited' => array_keys($besucht)],
+        ];
     }
 
     /**
