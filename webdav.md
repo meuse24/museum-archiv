@@ -654,6 +654,17 @@ korrekten Einheiten KiB, MiB und GiB.
       `--vollpruefung`.
 - [ ] Betrieblichen Zeitplan fuer den vollstaendigen Prüflauf zusammen mit
       der Sicherungsplanung festlegen und den ersten Lauf protokollieren.
+      **Zeitplan und Runner sind vorbereitet:** Samstag 20:00 Uhr wird ein
+      versionierter Snapshot erzeugt; am ersten Samstag des Monats folgt
+      zusätzlich `--vollpruefung`. Der wöchentlich geplante `-Mode auto`
+      wählt beide Varianten überschneidungsfrei.
+      `run-storage-maintenance.ps1` schreibt für jeden gestarteten Ablauf
+      atomar `backups/betrieb/speicherbetrieb-*.json`
+      und liefert bei einem fehlgeschlagenen Schritt Exit-Code 1 sowie bei
+      vollständig geprüften, aber auffälligen Beilagen Exit-Code 2. `-PlanOnly`
+      zeigt die exakten Docker-Kommandos ohne externen Zugriff. Offen bleibt
+      bewusst der erste echte, protokollierte Remote-Lauf nach Rotation der
+      Zugangsdaten und Freigabe des Bestands.
 - [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf

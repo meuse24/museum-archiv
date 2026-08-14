@@ -223,6 +223,39 @@ gestarteter Wochenlauf kann naturgemäß kein eigenes Protokoll schreiben; das
 muss der betriebliche Kalender beziehungsweise eine externe Erinnerung
 erkennen.
 
+Der betriebliche Runner fasst diese Kommandos mit einem auswertbaren Exit-Code
+und einem eigenen atomaren Laufprotokoll unter `backups/betrieb/` zusammen.
+`weekly` erstellt den vollständig geprüften Snapshot; `monthly` führt danach
+zusätzlich die explizite Vollprüfung aller aktiven Beilagen aus. Der Planmodus
+kontaktiert weder Datenbank noch WebDAV:
+
+```powershell
+pwsh -File src/scripts/run-storage-maintenance.ps1 -Mode weekly -PlanOnly
+pwsh -File src/scripts/run-storage-maintenance.ps1 -Mode auto
+pwsh -File src/scripts/run-storage-maintenance.ps1 -Mode monthly
+```
+
+Exit-Code 0 bedeutet einen fehlerfreien Lauf ohne Befund. Exit-Code 1 steht
+für einen fehlgeschlagenen Snapshot oder Prüfschritt; Exit-Code 2 bedeutet,
+dass die Vollprüfung korrekt beendet wurde, aber mindestens einen Befund
+enthält. Das Laufprotokoll trägt dann `status: warning` und nennt die Anzahl.
+
+Festgelegter Zeitplan für die Windows-Aufgabenplanung: jeden Samstag um 20:00
+Uhr `-Mode auto`. Der Runner wählt am ersten Samstag eines Monats `monthly`,
+sonst `weekly`; dadurch laufen nicht versehentlich beide Varianten. Der Rechner
+muss laufen und Docker Desktop muss bereit sein. Ein Exit-Code ungleich null
+oder ein fehlendes neues `speicherbetrieb-*.json` wird am folgenden Arbeitstag
+geprüft. Exit-Code 2 ist dabei kein technischer Abbruch, verlangt aber eine
+fachliche Sichtung. Der erste echte Lauf erfolgt erst nach der
+Zugangsdatenrotation und der fachlichen Bestandsfreigabe aus Phase 5; bis
+dahin ausschließlich `-PlanOnly` verwenden.
+
+In der Aufgabenplanung genügt eine wöchentlich samstags gestartete Aktion:
+Programm `pwsh.exe`, Argumente
+`-NoProfile -File D:\projects\archiv\src\scripts\run-storage-maintenance.ps1 -Mode auto`.
+Nach einem Umzug des Repositories muss nur dieser absolute Pfad angepasst
+werden; der Runner bestimmt Arbeits- und Backupverzeichnis selbst.
+
 Vor einer Wiederherstellung wird ein Snapshot in ein neues, leeres Ziel
 bereitgestellt und dabei erneut vollständig geprüft:
 
