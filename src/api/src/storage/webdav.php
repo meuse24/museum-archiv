@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-final class WebDavStorage implements MuseumStorage
+final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
 {
     private string $baseUrl;
     private string $root;
@@ -489,6 +489,53 @@ final class WebDavStorage implements MuseumStorage
             'error' => $error,
             'duration_ms' => $duration,
         ];
+    }
+
+    /** @return array{used_bytes: int, available_bytes: int, capacity_bytes: int}|null */
+    public function quota(): ?array
+    {
+        $ch = $this->initCurl($this->buildUrl(''));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PROPFIND');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Depth: 0', 'Content-Type: application/xml']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><quota-used-bytes/><quota-available-bytes/></prop></propfind>');
+        curl_setopt($ch, CURLOPT_FAILONERROR, false);
+        $body = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = $body === false ? curl_error($ch) : '';
+        curl_close($ch);
+
+        if (!is_string($body) || $status !== 207) {
+            throw new RuntimeException($error !== '' ? $error : 'webdav_quota_failed_' . $status);
+        }
+        $xml = @simplexml_load_string($body);
+        if ($xml === false) {
+            throw new RuntimeException('webdav_quota_invalid_xml');
+        }
+        $xml->registerXPathNamespace('d', 'DAV:');
+        $used = $this->quotaValue($xml, 'quota-used-bytes');
+        $available = $this->quotaValue($xml, 'quota-available-bytes');
+        if ($used === null || $available === null || $used > PHP_INT_MAX - $available) {
+            return null;
+        }
+        return [
+            'used_bytes' => $used,
+            'available_bytes' => $available,
+            'capacity_bytes' => $used + $available,
+        ];
+    }
+
+    private function quotaValue(SimpleXMLElement $xml, string $property): ?int
+    {
+        $values = $xml->xpath('//d:propstat[contains(d:status, " 200 ")]/d:prop/d:' . $property);
+        if ($values === false || !isset($values[0])) {
+            return null;
+        }
+        $value = trim((string) $values[0]);
+        if (!preg_match('/^[0-9]+$/', $value)) {
+            return null;
+        }
+        $integer = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        return is_int($integer) ? $integer : null;
     }
 
     private function ensureDirectory(string $relativeDir): void

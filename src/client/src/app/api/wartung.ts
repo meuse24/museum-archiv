@@ -32,6 +32,52 @@ export type WartungsBericht = {
   };
 };
 
+const SpeicherstatusSchema = z.object({
+  mode: z.string(),
+  used_bytes: z.number(),
+  available_bytes: z.number(),
+  capacity_bytes: z.number(),
+  usage_ratio: z.number(),
+  warning: z.boolean(),
+  source: z.string(),
+  estimated: z.boolean(),
+  quota_error: z.string().optional(),
+});
+
+export type Speicherstatus = z.infer<typeof SpeicherstatusSchema>;
+
+export type SpeicherHealth = {
+  ok: boolean;
+  mode: string;
+  status?: number;
+  duration_ms?: number;
+  error?: string;
+};
+
+export function ladeSpeicherstatus(): Promise<Speicherstatus> {
+  return apiFetch<Speicherstatus>('/admin/speicher', { schema: SpeicherstatusSchema });
+}
+
+/** Auch ein 503 enthaelt den gewollten Diagnosebefund und ist Anzeigedaten. */
+export async function ladeSpeicherHealth(): Promise<SpeicherHealth> {
+  const res = await fetch(buildApiUrl('/admin/webdav-health'), {
+    credentials: 'include',
+    cache: 'no-cache',
+    headers: { Accept: 'application/json' },
+  });
+  const text = await res.text();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new ApiError(`Speicherstatus fehlgeschlagen (${res.status})`, res.status, text);
+  }
+  if (typeof payload === 'object' && payload !== null && 'mode' in payload && 'ok' in payload) {
+    return payload as SpeicherHealth;
+  }
+  throw new ApiError(`Speicherstatus fehlgeschlagen (${res.status})`, res.status, text);
+}
+
 export async function ladeWartungsbericht(): Promise<WartungsBericht> {
   const res = await fetch(buildApiUrl('/admin/wartung'), {
     credentials: 'include',

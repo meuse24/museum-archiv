@@ -114,7 +114,7 @@ try {
 
     // Eine Sicherung enthaelt jeden Datensatz und jeden Passwort-Hash. Ohne
     // Sitzung darf keine der Routen etwas herausgeben.
-    foreach (['db-export', 'full-backup', 'wartung'] as $route) {
+    foreach (['db-export', 'full-backup', 'wartung', 'speicher'] as $route) {
         $anonymous = sicherungRequest($baseUrl . '/admin/index.php?_path=' . $route, $anonymousJar);
         assertSicherung(
             $anonymous['status'] === 401,
@@ -131,7 +131,7 @@ try {
         $login['status'] === 200,
         'Login as erfasser failed with status ' . $login['status'] . ': ' . substr($login['body'], 0, 300)
     );
-    foreach (['db-export', 'full-backup', 'wartung'] as $route) {
+    foreach (['db-export', 'full-backup', 'wartung', 'speicher'] as $route) {
         $verwehrt = sicherungRequest($baseUrl . '/admin/index.php?_path=' . $route, $erfasserJar);
         assertSicherung(
             $verwehrt['status'] === 403,
@@ -398,6 +398,16 @@ try {
     sicherungRequest($baseUrl . '/admin/index.php?_path=wartung', $adminJar);
     $nachher = (int) $pdo->query('SELECT COUNT(*) FROM exponat_beilage')->fetchColumn();
     assertSicherung($vorher === $nachher, 'wartung report changed attachment rows');
+
+    // --- Speicherbelegung ----------------------------------------------
+    $speicher = sicherungRequest($baseUrl . '/admin/index.php?_path=speicher', $adminJar);
+    assertSicherung($speicher['status'] === 200, 'speicher failed with status ' . $speicher['status']);
+    $speicher = json_decode($speicher['body'], true, 512, JSON_THROW_ON_ERROR);
+    foreach (['mode', 'used_bytes', 'available_bytes', 'capacity_bytes', 'usage_ratio', 'warning', 'source', 'estimated'] as $schluessel) {
+        assertSicherung(array_key_exists($schluessel, $speicher), 'storage status lacks ' . $schluessel);
+    }
+    assertSicherung($speicher['mode'] === 'local' && $speicher['source'] === 'local_filesystem', 'local storage status has the wrong source');
+    assertSicherung($speicher['capacity_bytes'] > $speicher['used_bytes'], 'local storage capacity is invalid');
 
     // Der Export liest aus einem festgehaltenen Stand. Nachweis: waehrend
     // zwei Exporten hintereinander wird geschrieben - der zweite muss die

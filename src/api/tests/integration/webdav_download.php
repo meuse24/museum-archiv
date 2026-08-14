@@ -17,9 +17,15 @@ $process = null;
 
 try {
     assertWebDavDownload(mkdir($directory, 0775, true), 'Could not create WebDAV test directory');
-    $routerCode = <<<'PHP'
+$routerCode = <<<'PHP'
 <?php
 $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'PROPFIND' && $path === '/museum') {
+    http_response_code(207);
+    header('Content-Type: application/xml');
+    echo '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:quota-used-bytes>2147483648</d:quota-used-bytes><d:quota-available-bytes>8589934592</d:quota-available-bytes></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+    return;
+}
 if ($path === '/museum/good.bin') {
     header('Content-Type: application/octet-stream');
     echo 'webdav-good';
@@ -72,8 +78,14 @@ PHP;
     assertWebDavDownload($storage->copyToFile('flaky.bin', $target), 'Retryable WebDAV download failed');
     assertWebDavDownload(file_get_contents($target) === 'webdav-after-retry', 'Retry kept bytes from the failed response');
     assertWebDavDownload((int) file_get_contents($counter) === 2, 'WebDAV download was not retried exactly once');
+    $quota = $storage->quota();
+    assertWebDavDownload($quota === [
+        'used_bytes' => 2147483648,
+        'available_bytes' => 8589934592,
+        'capacity_bytes' => 10737418240,
+    ], 'WebDAV quota properties were not parsed correctly');
 
-    fwrite(STDOUT, "WebDAV download integration checks passed\n");
+    fwrite(STDOUT, "WebDAV download and quota integration checks passed\n");
 } finally {
     if (is_resource($process)) {
         proc_terminate($process);

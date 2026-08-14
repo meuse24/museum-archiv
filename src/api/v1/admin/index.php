@@ -8,6 +8,7 @@ require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/csrf.php';
 require __DIR__ . '/../../src/backup.php';
 require __DIR__ . '/../../src/storage.php';
+require __DIR__ . '/../../src/Speicherstatus.php';
 require __DIR__ . '/../../src/bildkompression.php';
 require __DIR__ . '/../../src/BeilagenPruefer.php';
 require __DIR__ . '/../../src/PruefRepository.php';
@@ -83,6 +84,11 @@ try {
         }
 
         museum_send_error('webdav_unavailable', 500);
+    }
+
+    if ($pathInfo === 'speicher') {
+        $mode = museum_storage_profile($projectRoot);
+        museum_send_json(museum_speicherstatus($pdo, museum_storage($projectRoot), $mode, $projectRoot));
     }
 
     if ($pathInfo === 'full-backup') {

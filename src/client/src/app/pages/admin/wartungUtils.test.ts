@@ -23,6 +23,10 @@ describe('formatiereBytes', () => {
     expect(formatiereBytes(114708)).toBe('112.0 KB');
     expect(formatiereBytes(5 * 1024 * 1024)).toBe('5.0 MB');
   });
+
+  it('weist grosse Speicherwerte in GiB aus', () => {
+    expect(formatiereBytes(8 * 1024 * 1024 * 1024)).toBe('8.00 GiB');
+  });
 });
 
 describe('wartungsFehlerText', () => {

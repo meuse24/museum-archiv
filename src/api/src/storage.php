@@ -28,6 +28,12 @@ interface MuseumStorage
     public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array;
 }
 
+interface MuseumStorageQuota
+{
+    /** @return array{used_bytes: int, available_bytes: int, capacity_bytes: int}|null */
+    public function quota(): ?array;
+}
+
 /**
  * Normalisiert die Projektwurzel.
  *

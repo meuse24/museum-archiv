@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fuehreWartungAus, ladeSicherung, ladeWartungsbericht } from './wartung';
+import { fuehreWartungAus, ladeSicherung, ladeSpeicherHealth, ladeSpeicherstatus, ladeWartungsbericht } from './wartung';
 
 const echterFetch = global.fetch;
 
@@ -98,6 +98,29 @@ describe('ladeWartungsbericht', () => {
     ) as unknown as typeof fetch;
 
     await expect(ladeWartungsbericht()).rejects.toThrow('forbidden');
+  });
+});
+
+describe('Speicherstatus', () => {
+  afterEach(() => {
+    global.fetch = echterFetch;
+  });
+
+  it('validiert die Belegungsdaten', async () => {
+    global.fetch = vi.fn(async () => antwort(JSON.stringify({
+      mode: 'remote', used_bytes: 8, available_bytes: 2, capacity_bytes: 10,
+      usage_ratio: 0.8, warning: true, source: 'webdav_quota', estimated: false,
+    }), { headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+
+    await expect(ladeSpeicherstatus()).resolves.toMatchObject({ source: 'webdav_quota', warning: true });
+  });
+
+  it('zeigt den Diagnosebefund auch bei HTTP 503 an', async () => {
+    global.fetch = vi.fn(async () => antwort(JSON.stringify({
+      ok: false, mode: 'remote', status: 401, error: '', duration_ms: 81,
+    }), { status: 503 })) as unknown as typeof fetch;
+
+    await expect(ladeSpeicherHealth()).resolves.toMatchObject({ mode: 'remote', status: 401, ok: false });
   });
 });
 

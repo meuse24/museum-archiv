@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  LinearProgress,
   Paper,
   Stack,
   Typography,
@@ -17,9 +18,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { fuehreWartungAus, ladeWartungsbericht, type WartungsLauf } from '../../api/wartung';
+import {
+  fuehreWartungAus,
+  ladeSpeicherHealth,
+  ladeSpeicherstatus,
+  ladeWartungsbericht,
+  type WartungsLauf,
+} from '../../api/wartung';
 import { checkLabel } from '../reportUtils';
-import { befundText, bewerteWartung, wartungsFehlerText } from './wartungUtils';
+import { befundText, bewerteWartung, formatiereBytes, wartungsFehlerText } from './wartungUtils';
 
 /**
  * Zeigt den Befund des Wartungslaufs und fuehrt ihn auf Wunsch aus.
@@ -38,6 +45,8 @@ export function WartungsPanel() {
     queryFn: ladeWartungsbericht,
     staleTime: 60_000,
   });
+  const speicher = useQuery({ queryKey: ['speicher'], queryFn: ladeSpeicherstatus, staleTime: 60_000 });
+  const health = useQuery({ queryKey: ['speicher-health'], queryFn: ladeSpeicherHealth, staleTime: 60_000 });
 
   const aufraeumen = useMutation({
     mutationFn: fuehreWartungAus,
@@ -45,6 +54,7 @@ export function WartungsPanel() {
       setErgebnis(lauf);
       setFrageOffen(false);
       void queryClient.invalidateQueries({ queryKey: ['wartung'] });
+      void queryClient.invalidateQueries({ queryKey: ['speicher'] });
     },
   });
 
@@ -59,7 +69,15 @@ export function WartungsPanel() {
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
         <Typography variant="h6">Wartung</Typography>
-        <Button size="small" onClick={() => void refetch()} disabled={isFetching}>
+        <Button
+          size="small"
+          onClick={() => {
+            void refetch();
+            void speicher.refetch();
+            void health.refetch();
+          }}
+          disabled={isFetching || speicher.isFetching || health.isFetching}
+        >
           Neu pruefen
         </Button>
       </Stack>
@@ -80,6 +98,44 @@ export function WartungsPanel() {
       {data && (
         <Stack spacing={1.5}>
           <Alert severity={bewerteWartung(data).severity}>{bewerteWartung(data).text}</Alert>
+
+          <Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+              Beilagenspeicher
+            </Typography>
+            {speicher.isLoading && <LinearProgress />}
+            {speicher.isError && <Alert severity="error">Die Speicherbelegung konnte nicht geladen werden.</Alert>}
+            {speicher.data && (
+              <Stack spacing={0.5}>
+                <Typography variant="body1">
+                  {formatiereBytes(speicher.data.used_bytes)} von {formatiereBytes(speicher.data.capacity_bytes)} belegt
+                </Typography>
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, speicher.data.usage_ratio * 100)}
+                  color={speicher.data.warning ? 'warning' : 'primary'}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  {speicher.data.source === 'webdav_quota'
+                    ? 'Direkte Quota-Angabe des WebDAV-Speichers.'
+                    : speicher.data.source === 'database_sum'
+                      ? 'Geschaetzt aus den in der Datenbank erfassten Dateigroessen.'
+                      : 'Belegung des lokalen Dateisystems.'}
+                </Typography>
+                {speicher.data.warning && <Alert severity="warning">Der Beilagenspeicher ist zu mindestens 80 % belegt.</Alert>}
+              </Stack>
+            )}
+            {health.data && (
+              <Alert severity={health.data.ok ? 'success' : 'error'} sx={{ mt: 1 }}>
+                {health.data.mode === 'local'
+                  ? 'Lokale Ablage ist aktiv.'
+                  : health.data.ok
+                    ? `WebDAV ist erreichbar${health.data.duration_ms === undefined ? '.' : ` (${health.data.duration_ms} ms).`}`
+                    : `WebDAV ist nicht erreichbar${health.data.status ? ` (Status ${health.data.status})` : ''}.`}
+              </Alert>
+            )}
+            {health.isError && <Alert severity="error" sx={{ mt: 1 }}>Der Speicher-Healthcheck ist fehlgeschlagen.</Alert>}
+          </Box>
 
           <Box>
             <Typography variant="body2" color="text.secondary">

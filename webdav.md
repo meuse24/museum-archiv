@@ -539,6 +539,17 @@ Wartungslauf stehen zu lassen.
 
 **Vor Phase 5, nicht danach.**
 
+**Begonnen am 14.08.2026.** Der erste Betriebsschnitt liefert unter
+`admin/speicher` die Belegung und bindet sie zusammen mit `webdav-health` in
+das Wartungspanel ein. Im Remote-Modus werden `quota-used-bytes` und
+`quota-available-bytes` gemaess RFC 4331 direkt per `PROPFIND Depth: 0`
+gelesen. Fehlen die Werte, sind sie ungueltig oder ist WebDAV nicht
+erreichbar, faellt die Anzeige auf `SUM(exponat_beilage.dateigroesse)` und
+standardmaessig 10 GiB Kapazitaet zurueck. Dieser Wert ist sichtbar als
+Schaetzung gekennzeichnet, weil er verwaiste Dateien, temporaere Uploads und
+Quarantaene nicht kennen kann. Die Warnschwelle liegt in beiden Faellen bei
+80 Prozent.
+
 - [ ] Richtige Sicherungsstrategie statt einfachem Spiegel. Ein wöchentliches
       `rclone sync` überträgt Löschungen und Beschädigungen ins Backup und ist
       damit keine Sicherung. Verlangt sind:
@@ -556,12 +567,12 @@ Wartungslauf stehen zu lassen.
       **keine stillen Inhaltsänderungen bei gleicher Länge** — deshalb
       zusätzlich eine Stichprobe voller Prüfsummen je Lauf und ein
       vollständiger Prüflauf in größerem Abstand.
-- [ ] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
+- [x] Belegungsanzeige im Admin-Bereich (`_path=speicher`) aus den echten
       Quota-Werten, ausgewiesen in **GiB**. Für den Fall fehlender oder
       widersprüchlicher RFC-4331-Werte einen definierten Rückfall auf
       `SUM(dateigroesse)` festlegen und als solchen kennzeichnen. Warnung ab
       80 % von 10 GiB.
-- [ ] `webdav-health` ins Wartungspanel aufnehmen.
+- [x] `webdav-health` ins Wartungspanel aufnehmen.
 - [ ] `uploads/` bleibt schreibbar — dort liegen Journal und Lesecache.
 - [ ] **Die Quarantäne braucht eine Aufräumregel.** Verwaiste Dateien landen
       unter `.verwaist/<datum>/` und werden danach von niemandem mehr
