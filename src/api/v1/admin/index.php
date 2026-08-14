@@ -8,6 +8,7 @@ require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/csrf.php';
 require __DIR__ . '/../../src/backup.php';
 require __DIR__ . '/../../src/storage.php';
+require __DIR__ . '/../../src/bildkompression.php';
 require __DIR__ . '/../../src/BeilagenPruefer.php';
 require __DIR__ . '/../../src/PruefRepository.php';
 
@@ -60,17 +61,21 @@ try {
     $projectRoot = museum_project_root(dirname(__DIR__, 3));
 
     if ($pathInfo === 'webdav-health') {
+        $imageProcessing = museum_bild_umgebung();
         if (museum_storage_profile($projectRoot) !== 'remote') {
             museum_send_json([
-                'ok' => true,
+                'ok' => $imageProcessing['ready'],
                 'mode' => 'local',
-            ]);
+                'image_processing' => $imageProcessing,
+            ], $imageProcessing['ready'] ? 200 : 503);
         }
 
         $storage = museum_storage($projectRoot);
         if ($storage instanceof WebDavStorage) {
             $result = $storage->healthCheck();
             $result['mode'] = 'remote';
+            $result['image_processing'] = $imageProcessing;
+            $result['ok'] = (bool) $result['ok'] && $imageProcessing['ready'];
             museum_send_json($result, $result['ok'] ? 200 : 503);
         }
 

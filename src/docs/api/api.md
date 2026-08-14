@@ -13,9 +13,13 @@
 - `MUSEUM_CORS_ORIGINS` (Comma-separiert, z. B. `http://localhost:8080,http://localhost` oder `*`)
 - `MUSEUM_CORS_CREDENTIALS=1` (optional; wenn gesetzt, sendet die API `Access-Control-Allow-Credentials: true`)
 - `MUSEUM_MAX_JSON_BYTES` (z. B. `262144` für 256 KiB; `0` = aus)
-- `MUSEUM_MAX_UPLOAD_BYTES` (z. B. `10485760` für 10 MiB; `0` = aus)
-- `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` (optional; Default `2048`)
-- `MUSEUM_MAX_IMAGE_BYTES` (optional; Default `768000`)
+- `MUSEUM_MAX_UPLOAD_BYTES` (Default `26214400`; Grenze fuer die unverarbeitete Originaldatei, `0` = aus)
+- `MUSEUM_IMAGE_COMPRESSION` (optional; Default `1`, Notschalter fuer die serverseitige Bildverarbeitung)
+- `MUSEUM_IMAGE_MAX_EDGE_PX` (optional; Default `2400`, harte Grenze der laengeren Bildkante)
+- `MUSEUM_IMAGE_TARGET_BYTES` (optional; Default `819200`, weiches JPEG-/WebP-Ziel)
+- `MUSEUM_IMAGE_JPEG_QUALITY_START` / `MUSEUM_IMAGE_JPEG_QUALITY_MIN` (optional; Defaults `82` / `60`)
+- `MUSEUM_IMAGE_MAX_PIXELS` (optional; Default `40000000`, Schutz gegen Dekompressionsbomben)
+- `MUSEUM_IMAGE_MEMORY_BUDGET_BYTES` (optional; Default `0` = aus `memory_limit` ableiten; hauptsaechlich fuer restriktive Hosting-Umgebungen und Tests)
 - `MUSEUM_LOG_FILE` (optional; Pfad zu JSONL-Logfile, z. B. `C:\xampp\htdocs\museum\logs\api.jsonl`)
 - `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; z. B. `120`, `0` = aus)
 - `MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE` (optional; z. B. `30`, `0` = aus)
@@ -146,7 +150,7 @@ Mit `wert: { betrag_eur, bewertungsjahr, schaetzer_id?, anmerkung? }` kann POST 
 
 `POST /api/v1/exponate/{id}/duplizieren` legt für die Serienerfassung einen neuen Entwurf mit frischer Objektnummer an. Detailtyp, Standortkaskade, Herkunft und Epochen werden übernommen; Bezeichnung, Detailfelder, Bewertung und sonstige objektspezifische Angaben bleiben leer. Die Mutation verlangt Login und CSRF und liefert 201 samt `Location`.
 
-Die v2-Beilagen liegen unter `/api/v1/exponate/{id}/beilagen`. GET listet aktive Einträge ohne UUID, Storage-Pfad und Prüfsumme. POST akzeptiert Bilder oder PDF als Multipart-Upload; SHA-256-Dubletten und ein zweites aktives Titelbild werden mit HTTP 409 abgewiesen. PATCH aktualisiert `beschriftung`, `urheber`, `aufnahmedatum`, `sortierung` und `ist_titelbild`, `PATCH .../order` sortiert die vollständige aktive Liste, DELETE ist ein Soft-Delete. Der Datei-Endpunkt `GET .../{beilage_id}/file` baut den sichtbaren Downloadnamen bei jeder Anfrage aus der aktuellen Objektnummer; `inline=1` wird von der Vorschau verwendet.
+Die v2-Beilagen liegen unter `/api/v1/exponate/{id}/beilagen`. GET listet aktive Einträge ohne UUID, Storage-Pfad und Prüfsumme. POST akzeptiert Bilder oder PDF als Multipart-Upload. JPEG und undurchsichtige PNG werden auf maximal 2400 px begrenzt und als JPEG kodiert; transparente PNG bleiben PNG, WebP bleibt bei vorhandener GD-Unterstuetzung WebP, GIF und PDF bleiben unveraendert. EXIF-Orientierung wird vor dem Skalieren angewendet. Erst danach berechnet die API MIME, Endung, Groesse und SHA-256, sodass SHA-256-Dubletten und ein zweites aktives Titelbild mit HTTP 409 abgewiesen werden. Zu grosse Pixel- oder Arbeitsspeicheranforderungen liefern 413, unlesbare Bilddaten 422 und eine fehlende GD-/EXIF-Umgebung 503. PATCH aktualisiert `beschriftung`, `urheber`, `aufnahmedatum`, `sortierung` und `ist_titelbild`, `PATCH .../order` sortiert die vollständige aktive Liste, DELETE ist ein Soft-Delete. Der Datei-Endpunkt `GET .../{beilage_id}/file` baut den sichtbaren Downloadnamen bei jeder Anfrage aus der aktuellen Objektnummer; `inline=1` wird von der Vorschau verwendet.
 
 Die Oberfläche `/exponate/{id}/beilagen` bietet Dropzone, Bildvorschau/PDF-Kennzeichnung, Metadatenpflege, Sortierung, Titelbild und Löschen. Sie ist nach dem Abschluss des v2-Wizards direkt erreichbar.
 
@@ -189,8 +193,8 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
   - Nur fuer Admins
 
 - `GET /api/v1/admin/webdav-health`
-  - Beschreibung: WebDAV-Health-Check (Status + Antwortzeit)
-  - Response: JSON mit `ok`, `status`, `duration_ms`
+  - Beschreibung: Storage- und Bildverarbeitungs-Health-Check
+  - Response: JSON mit `ok`, `mode`, bei WebDAV `status` und `duration_ms`, sowie `image_processing` mit `compression_enabled`, `gd`, `exif`, `webp` und `ready`
   - Nur fuer Admins
 
 - `GET /api/v1/admin/wartung`

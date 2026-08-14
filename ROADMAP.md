@@ -1,6 +1,6 @@
 # Museum-Archiv - Roadmap
 
-**Stand:** 2026-08-12
+**Stand:** 2026-08-14
 **Status:** Produktivbetrieb bei World4You; lokale Entwicklung vollständig über Docker Desktop
 
 ---
@@ -82,7 +82,8 @@
 
 **Aufgaben:**
 - [x] Storage-Abstraktion (`local`/`webdav`) und lokale Provider-Konfiguration
-- [x] Upload-Flow: Resize -> Tempfile -> WebDAV PUT; max. 2048px und Bildgroessenlimit
+- [x] Upload-Flow: EXIF-Korrektur -> Resize -> Tempfile -> Storage PUT; max. 2400 px und weiches 800-KiB-Ziel
+- [x] Ressourcenpruefung vor GD-Decode, Pixelobergrenze, Alpha-Erhalt und WebP-Unterstuetzung
 - [x] API-Proxy fuer Mediendateien und `media_url` in Responses
 - [x] WebDAV-Delete und DB-only-Backup fuer Remote-Betrieb
 - [x] Frontend/Print bevorzugt `media_url`
@@ -91,7 +92,7 @@
 - [ ] Kompromittierte Provider-Zugangsdaten rotieren
 - [ ] WebDAV-Healthcheck und Medienfluss nach Rotation am Produktivsystem abnehmen
 
-**Status:** Code abgeschlossen; produktive Abnahme wartet auf die Zugangsdatenrotation.
+**Status:** Bildkompression am 14.08.2026 implementiert und lokal ueber Funktions-, Storage- und HTTP-Integrationstests abgenommen. Die produktive WebDAV-Abnahme wartet auf die Zugangsdatenrotation und die weiteren Blocker aus [`webdav.md`](webdav.md).
 
 ---
 
@@ -263,6 +264,11 @@
 ---
 
 ## Changelog
+
+**2026-08-14:**
+- Serverseitige Bildkompression mit EXIF-Ausrichtung, Alpha-Erhalt, Pixel-/Speicherschutz und WebP-Unterstuetzung umgesetzt
+- Upload-Metadaten und Dublettenpruefung auf die tatsaechlich gespeicherte Datei umgestellt
+- Storage-Health-Check um GD-, EXIF- und WebP-Faehigkeiten erweitert
 
 **2026-08-12:**
 - Lokale Drei-Container-Entwicklungsumgebung umgesetzt und abgenommen

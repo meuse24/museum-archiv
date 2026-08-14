@@ -46,10 +46,10 @@ function exponatHttpRequest(string $url, string $cookieJar, string $method = 'GE
 }
 
 /** @return array{status: int, body: mixed} */
-function exponatHttpUpload(string $url, string $cookieJar, string $file, string $csrf, array $fields = []): array
+function exponatHttpUpload(string $url, string $cookieJar, string $file, string $csrf, array $fields = [], string $mime = 'application/pdf', string $name = 'Inventarkarte.pdf'): array
 {
     $handle = curl_init($url);
-    $fields['file'] = new CURLFile($file, 'application/pdf', 'Inventarkarte.pdf');
+    $fields['file'] = new CURLFile($file, $mime, $name);
     curl_setopt_array($handle, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST => true,
@@ -97,12 +97,16 @@ $exponatId = null;
 $duplicateId = null;
 $attachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
 $secondAttachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-attachment-');
+$imageAttachmentFile = tempnam(sys_get_temp_dir(), 'museum-http-image-');
 $attachmentPaths = [];
 $previousNumber = (int) $pdo->query(
     "SELECT letzter_wert FROM nummernkreis WHERE kreis = CONCAT('objekt-', YEAR(CURDATE()))"
 )->fetchColumn();
 
 try {
+    // Der temporaere PHP-Server erbt die Einstellung. So prueft der HTTP-Test
+    // mit einer kleinen Fixture trotzdem die harte Kantenbegrenzung.
+    putenv('MUSEUM_IMAGE_MAX_EDGE_PX=120');
     $pdo->prepare(
         "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'HTTP-Test', 'admin')"
     )->execute(['name' => $username, 'hash' => password_hash($password, PASSWORD_DEFAULT)]);
@@ -139,6 +143,16 @@ try {
     $csrf = exponatHttpRequest($baseUrl . '/auth/index.php?_path=csrf-token', $cookieJar);
     assertExponatHttp($csrf['status'] === 200 && is_string($csrf['body']['csrf_token'] ?? null), 'CSRF request failed');
     $csrfHeaders = ['X-CSRF-Token' => $csrf['body']['csrf_token']];
+    $environmentHealth = exponatHttpRequest($baseUrl . '/admin/index.php?_path=webdav-health', $cookieJar);
+    assertExponatHttp(
+        $environmentHealth['status'] === 200
+        && $environmentHealth['body']['mode'] === 'local'
+        && $environmentHealth['body']['image_processing']['gd'] === true
+        && $environmentHealth['body']['image_processing']['exif'] === true
+        && $environmentHealth['body']['image_processing']['webp'] === true
+        && $environmentHealth['body']['image_processing']['ready'] === true,
+        'Image-processing health check failed'
+    );
 
     $detailtypId = (int) $pdo->query("SELECT id FROM katalog_detailtyp WHERE code = 'dt_abzeichen'")->fetchColumn();
     $created = exponatHttpRequest($baseUrl . '/exponate/index.php', $cookieJar, 'POST', [
@@ -200,6 +214,40 @@ try {
     assertExponatHttp(!array_key_exists('dateiname', $uploaded['body']) && !array_key_exists('relativer_pfad', $uploaded['body']) && !array_key_exists('pruefsumme', $uploaded['body']), 'HTTP attachment response leaked internal storage data');
     $duplicateUpload = exponatHttpUpload($baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen', $cookieJar, $attachmentFile, $csrf['body']['csrf_token']);
     assertExponatHttp($duplicateUpload['status'] === 409 && $duplicateUpload['body']['error'] === 'duplicate_attachment', 'Duplicate checksum was not rejected');
+
+    assertExponatHttp(is_string($imageAttachmentFile), 'Image attachment fixture failed');
+    $image = imagecreatetruecolor(600, 300);
+    imagefilledrectangle($image, 0, 0, 599, 299, imagecolorallocate($image, 40, 100, 180));
+    imagepng($image, $imageAttachmentFile); imagedestroy($image);
+    $imageUpload = exponatHttpUpload(
+        $baseUrl . '/exponate/index.php?_path=' . $exponatId . '/beilagen',
+        $cookieJar,
+        $imageAttachmentFile,
+        $csrf['body']['csrf_token'],
+        [],
+        'image/png',
+        'grosses-bild.png'
+    );
+    assertExponatHttp(
+        $imageUpload['status'] === 201
+        && $imageUpload['body']['mime_typ'] === 'image/jpeg'
+        && (int) $imageUpload['body']['dateigroesse'] > 0,
+        'HTTP image compression failed'
+    );
+    $storedImage = $pdo->prepare('SELECT relativer_pfad, dateiname, mime_typ, dateigroesse, pruefsumme FROM exponat_beilage WHERE id = :id');
+    $storedImage->execute(['id' => $imageUpload['body']['id']]);
+    $storedImage = $storedImage->fetch();
+    $storedImagePath = dirname(__DIR__, 4) . '/uploads/' . $storedImage['relativer_pfad'] . $storedImage['dateiname'];
+    $storedDimensions = getimagesize($storedImagePath);
+    assertExponatHttp(
+        str_ends_with($storedImage['dateiname'], '.jpg')
+        && $storedImage['mime_typ'] === 'image/jpeg'
+        && (int) $storedImage['dateigroesse'] === filesize($storedImagePath)
+        && hash_file('sha256', $storedImagePath) === $storedImage['pruefsumme']
+        && $storedDimensions[0] === 120
+        && $storedDimensions[1] === 60,
+        'Stored image metadata/checksum do not describe the compressed file'
+    );
     $downloadUrl = 'http://127.0.0.1:' . $port . $uploaded['body']['download_url'];
     $download = exponatHttpDownload($downloadUrl, $cookieJar);
     assertExponatHttp($download['status'] === 200 && str_contains($download['headers'], $created['body']['objektnummer'] . '_Vorderansicht.pdf'), 'Download name does not use current object number');
@@ -292,6 +340,8 @@ try {
     @unlink($serverLog);
     if (is_string($attachmentFile)) { @unlink($attachmentFile); }
     if (is_string($secondAttachmentFile)) { @unlink($secondAttachmentFile); }
+    if (is_string($imageAttachmentFile)) { @unlink($imageAttachmentFile); }
+    putenv('MUSEUM_IMAGE_MAX_EDGE_PX');
     foreach ($attachmentPaths as $attachmentPath) {
         $absolute = dirname(__DIR__, 4) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
         if (is_file($absolute)) { @unlink($absolute); }

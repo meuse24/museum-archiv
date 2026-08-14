@@ -160,6 +160,7 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
+docker compose exec -T backend php /var/www/html/src/api/tests/integration/bildkompression.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_liste.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_suche.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wert_bericht.php

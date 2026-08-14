@@ -165,19 +165,19 @@ Backup-Teil ist durch die Sicherungen im Adminbereich abgedeckt.
 
 ---
 
-## 3 · Was im Code noch fehlt
+## 3 · Befunde und aktueller Status
 
 | Nr. | Befund | Ort | Folge |
 |---|---|---|---|
 | 1 | Der Speicher hat keinen eigenen Schalter | `storage.php:33` | Folgt zwangsweise `MUSEUM_DB_PROFILE`. WebDAV lässt sich nicht erproben, ohne zugleich auf die Produktivdatenbank zu zeigen, und es gibt keinen schnellen Rückweg. |
-| 2 | Keine Bildverarbeitung | `beilagen.php:107` | Die Datei geht unverändert in den Speicher; nur `MUSEUM_MAX_UPLOAD_BYTES` (25 MiB) begrenzt sie. Ein Handyfoto mit 8 MB belegt 8 MB Cloud. |
+| 2 | **Erledigt in Phase 2:** serverseitige Bildverarbeitung | `bildkompression.php`, `beilagen.php` | Abmessungen, Zielgröße, EXIF, Alpha sowie Pixel- und Speichergrenzen werden vor der Ablage behandelt. |
 | 3 | Jeder Bildaufruf ist ein voller Roundtrip | `beilagen.php:247` | Kein `Cache-Control`, kein ETag, kein Conditional GET. Bei ~0,7 s je Datei summiert sich eine Detailseite mit acht Fotos zu mehreren Sekunden. |
 | 4 | Konsistenzlauf lädt jede aktive Datei vollständig | `BeilagenPruefer.php:36` | `checksum()` ist bei WebDAV ein kompletter Download. Bei gefülltem Speicher zieht jeder Lauf den gesamten Bestand. |
 | 5 | **`move()` hat als einzige Operation keine Wiederholung** | `webdav.php:255` | PUT und DELETE wiederholen, MOVE nicht — ausgerechnet der Schritt, der den Upload abschließt. |
 | 9 | Das Zeitbudget ist keine harte Grenze | `webdav.php` | Die Frist wird nur **zwischen** den Anfragen geprüft. Eine Anfrage, die knapp davor startet, kann um bis zu `timeout` (15 s) überziehen. Der cURL-Timeout gehört auf die verbleibende Restzeit begrenzt. |
 | 6 | Vollbackup enthält im Remote-Betrieb keine Dateien | `admin/index.php:54`, `backup.php` | Richtig so, aber die Benutzerhilfe verspricht weiterhin „Datenbank, Beilagen und eine Anleitung“ (`helpContent.tsx`). Die Aussage wird mit der Umstellung falsch. |
-| 7 | GD im Entwicklungscontainer kann kein WebP | `docker/backend/Dockerfile` | Gebaut ohne `libwebp-dev`, der Upload erlaubt aber `image/webp`. |
-| 8 | Doku nennt Variablen, die es nicht gibt | `src/docs/api/api.md:17` | `MUSEUM_MAX_IMAGE_LONG_SIDE_PX` und `MUSEUM_MAX_IMAGE_BYTES` sind Leichen aus der Zeit vor v2. Auch die ROADMAP behauptet, das Verkleinern sei umgesetzt — es ist es nicht. |
+| 7 | **Erledigt in Phase 2:** GD kann WebP | `docker/backend/Dockerfile` | Container mit `libwebp-dev` und `--with-webp` gebaut und getestet. |
+| 8 | **Erledigt in Phase 2:** Konfiguration und Doku bereinigt | `src/docs/api/api.md`, `ROADMAP.md` | Nur die tatsächlich implementierten `MUSEUM_IMAGE_*`-Variablen sind dokumentiert. |
 
 ---
 
@@ -207,6 +207,41 @@ echten Erfassung stehen.
 - [ ] Buildschritt und `docker-compose.yml` nachziehen, Default `local`.
 
 ### Phase 2 · Bildkompression beim Upload
+
+**Umgesetzt am 14.08.2026.** `bildkompression.php` verarbeitet Bilder jetzt
+vor der Ablage und liefert den tatsaechlichen Pfad, MIME-Typ, die Bytegroesse,
+Abmessungen und den Aenderungsstatus zurueck. Der Upload berechnet Endung,
+Pruefsumme, Dublette und Datenbankwerte erst aus diesem Ergebnis. Das eigene
+Tempfile liegt sowohl bei lokalem Verschieben als auch bei WebDAV-Kopieren in
+einem `finally`-geschuetzten Abschnitt; Decode-/Encode-/Storage-Fehler lassen
+keine Kompressionsdatei in `/tmp` zurueck.
+
+Die Schutzschicht liest Abmessungen vor GD, lehnt mehr als 40 Millionen Pixel
+ab und vergleicht eine konservative Arbeitsspeicherschaetzung mit dem noch
+freien `memory_limit`. Fuer Hosting-Sonderfaelle ist das Budget mit
+`MUSEUM_IMAGE_MEMORY_BUDGET_BYTES` enger einstellbar. EXIF-Orientierung wird
+vor dem Skalieren angewandt. JPEG und undurchsichtige PNG werden JPEG,
+transparente PNG bleiben PNG, WebP bleibt inklusive Alpha WebP, GIF und PDF
+bleiben bytegleich. Ohne GD beziehungsweise EXIF lehnt die API bei aktiver
+Kompression betroffene Uploads sichtbar ab; fehlendes WebP wird gemaess dem
+festgelegten Rueckfall unveraendert durchgereicht. `webdav-health` weist alle
+drei Faehigkeiten auch im lokalen Modus aus.
+
+**Verifiziert:** PHP-Lint fuer alle geaenderten Dateien; neuer isolierter Test
+fuer Querformat, EXIF-Drehung, Alpha-PNG, PNG-zu-JPEG, transparentes WebP,
+animiertes GIF, PDF, defekte Daten sowie Pixel- und Speichergrenze; bestehender
+Beilagen-Integrationstest; echter Multipart-HTTP-Upload mit Abgleich von
+Endung, MIME, Abmessungen, Dateigroesse und SHA-256. Der Backend-Container
+wurde mit `libwebp-dev`/`--with-webp` neu gebaut, alle genannten Tests sind
+gruen.
+
+**Nachpruefung:** Die bestaetigten Abnahme-Findings hielten stand. Beim
+zusaetzlichen Randfall-Audit wurden zwei Luecken geschlossen: Die
+Pixelobergrenze greift jetzt auch fuer unveraenderte GIFs und bei gesetztem
+Kompressions-Notschalter; `MUSEUM_MAX_UPLOAD_BYTES=0` deaktiviert die
+Originalgroessengrenze nun tatsaechlich, statt wegen PHPs falsy-String
+unbemerkt auf 25 MiB zurueckzufallen. Beide Faelle sind als Regressionstest
+festgehalten.
 
 Neue Datei `src/api/src/bildkompression.php`:
 
@@ -268,11 +303,11 @@ Prüfsumme, Endung und MIME müssen **nach** der Kompression bestimmt werden,
 sonst passen die Werte in `exponat_beilage` nicht zur abgelegten Datei und der
 Konsistenzlauf meldet ab dem ersten Upload `pruefsummenabweichung`.
 
-- [ ] `docker/backend/Dockerfile`: `libwebp-dev` und `--with-webp`.
-- [ ] Tests: Querformat, EXIF-Drehung, PNG mit Alpha, animiertes GIF, bereits
+- [x] `docker/backend/Dockerfile`: `libwebp-dev` und `--with-webp`.
+- [x] Tests: Querformat, EXIF-Drehung, PNG mit Alpha, animiertes GIF, bereits
       kleines aber großformatiges Bild, PDF, beschädigte Datei, Bild jenseits
       der Speichergrenze.
-- [ ] `src/docs/api/api.md` und ROADMAP von den toten Variablen bereinigen.
+- [x] `src/docs/api/api.md` und ROADMAP von den toten Variablen bereinigen.
 
 **Kein stilles Durchreichen bei fehlendem GD.** Wenn Speichersparen ein
 Betriebsziel ist, darf ein Webspace ohne GD nicht unbemerkt unkomprimierte

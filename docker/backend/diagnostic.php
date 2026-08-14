@@ -22,11 +22,13 @@ try {
     $database = false;
 }
 
-$ok = $database && $missing === [];
+$webp = function_exists('imagecreatefromwebp') && function_exists('imagewebp');
+$ok = $database && $missing === [] && $webp;
 http_response_code($ok ? 200 : 503);
 echo json_encode([
     'ok' => $ok,
     'service' => 'museum-archiv-backend',
     'database' => $database ? 'connected' : 'unavailable',
     'missing_extensions' => $missing,
+    'gd_webp' => $webp,
 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

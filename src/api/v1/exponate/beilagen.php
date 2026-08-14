@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../../src/bildkompression.php';
+
 function museum_beilage_url(int $exponatId, int $beilageId, bool $inline = false): string
 {
     $path = $exponatId . '/beilagen/' . $beilageId . '/file';
@@ -113,18 +115,33 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
     if (!isset($extensions[$mime])) {
         museum_send_error('unsupported_file_type', 415, ['allowed' => array_keys($extensions)]);
     }
-    $size = filesize($source);
-    $checksum = hash_file('sha256', $source);
-    if ($size === false || $checksum === false) {
+    $originalSize = filesize($source);
+    if ($originalSize === false) {
         museum_send_error('invalid_upload', 400);
     }
-    $max = (int) (getenv('MUSEUM_MAX_UPLOAD_BYTES') ?: 25 * 1024 * 1024);
-    if ($max > 0 && $size > $max) {
+    // Anders als `getenv(...) ?: default` respektiert der Parser den bewusst
+    // gesetzten Wert "0" und schaltet die Grenze damit wie dokumentiert aus.
+    $max = museum_bild_env_int('MUSEUM_MAX_UPLOAD_BYTES', 25 * 1024 * 1024, 0);
+    if ($max > 0 && $originalSize > $max) {
         museum_send_error('request_too_large', 413, ['max_bytes' => $max]);
+    }
+    try {
+        $processed = museum_bild_verkleinern($source, $mime);
+    } catch (MuseumBildException $e) {
+        museum_send_error($e->error, $e->httpStatus, $e->details);
+    }
+    $processedSource = $processed['path'];
+    $mime = $processed['mime'];
+    $size = $processed['bytes'];
+    $checksum = hash_file('sha256', $processedSource);
+    if ($checksum === false || !isset($extensions[$mime])) {
+        if ($processedSource !== $source) { @unlink($processedSource); }
+        museum_send_error('invalid_upload', 400);
     }
     $duplicate = $pdo->prepare('SELECT id FROM exponat_beilage WHERE exponat_id = :exponat_id AND pruefsumme = :pruefsumme AND deleted_at IS NULL LIMIT 1');
     $duplicate->execute(['exponat_id' => $exponatId, 'pruefsumme' => $checksum]);
     if ($duplicate->fetchColumn()) {
+        if ($processedSource !== $source) { @unlink($processedSource); }
         museum_send_error('duplicate_attachment', 409);
     }
     $isTitle = museum_beilage_bool($_POST['ist_titelbild'] ?? false);
@@ -132,6 +149,7 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
         $title = $pdo->prepare('SELECT 1 FROM exponat_beilage WHERE exponat_id = :id AND ist_titelbild = 1 AND deleted_at IS NULL');
         $title->execute(['id' => $exponatId]);
         if ($title->fetchColumn()) {
+            if ($processedSource !== $source) { @unlink($processedSource); }
             museum_send_error('duplicate_titelbild', 409);
         }
     }
@@ -141,15 +159,31 @@ function museum_exponat_beilage_upload(PDO $pdo, int $exponatId, int $actorId, s
     $directory = museum_beilage_directory($exponatId);
     $finalPath = $directory . '/' . $storedName;
     $tempPath = $finalPath . '.tmp';
-    $handle = @fopen($source, 'ab');
+    $handle = @fopen($processedSource, 'ab');
     if (is_resource($handle)) {
         fflush($handle);
         if (function_exists('fsync')) { @fsync($handle); }
         fclose($handle);
     }
-    $storage = museum_storage($projectRoot);
-    museum_beilage_journal($projectRoot, 'put-temp', ['path' => $tempPath, 'exponat_id' => $exponatId]);
-    $storage->putFile($tempPath, $source, $mime);
+    try {
+        $storage = museum_storage($projectRoot);
+        museum_beilage_journal($projectRoot, 'put-temp', [
+            'path' => $tempPath,
+            'exponat_id' => $exponatId,
+            'original_bytes' => $originalSize,
+            'stored_bytes' => $size,
+            'width' => $processed['width'],
+            'height' => $processed['height'],
+            'compressed' => $processed['changed'],
+        ]);
+        $storage->putFile($tempPath, $processedSource, $mime);
+    } finally {
+        // LocalStorage verschiebt die Datei, WebDAV kopiert sie. In beiden
+        // Faellen darf unser eigenes Kompressions-Tempfile nicht liegenbleiben.
+        if ($processedSource !== $source && is_file($processedSource)) {
+            @unlink($processedSource);
+        }
+    }
     try {
         $pdo->beginTransaction();
         $stmt = $pdo->prepare('INSERT INTO exponat_beilage (exponat_id, relativer_pfad, dateiname, originalname, mime_typ, dateigroesse, pruefsumme, beschriftung, urheber, aufnahmedatum, sortierung, ist_titelbild, created_by) VALUES (:exponat_id, :pfad, :dateiname, :originalname, :mime, :groesse, :pruefsumme, :beschriftung, :urheber, :aufnahmedatum, :sortierung, :titelbild, :created_by)');
