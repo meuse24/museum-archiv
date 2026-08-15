@@ -39,7 +39,7 @@
 
 ## 1. Aufgabenstellung und Rahmenbedingungen
 
-Der fachlich verantwortliche Leiter des Polizeimuseums — Experte für Polizeihistorie, IT-Laie — hat seine Überlegungen zur elektronischen Erfassung in einem Excel-Sheet notiert (`Projekt hist. Erfassungsunterlagen 1.xlsx`), als verschachtelte Einrückstruktur, nicht als Datenmodell. Vermerke wie „Auswahl", „Freitext", „mehrfache Nennung möglich", „Untergliederung" und „???" sind seine Hinweise auf Feldtyp beziehungsweise offene Punkte.
+Der fachlich verantwortliche Leiter des Polizeimuseums — Experte für Polizeihistorie, IT-Laie — hat seine Überlegungen zur elektronischen Erfassung in einem Excel-Sheet notiert (`Projekt hist. Erfassungsunterlagen.xlsx`), als verschachtelte Einrückstruktur, nicht als Datenmodell. Vermerke wie „Auswahl", „Freitext", „mehrfache Nennung möglich", „Untergliederung" und „???" sind seine Hinweise auf Feldtyp beziehungsweise offene Punkte.
 
 Dieses Dokument überführt das Sheet in ein normalisiertes relationales Modell (Ziel 3NF, begründete Abweichungen ausgewiesen) und dient als Basis für die Weiterentwicklung der Webapplikation.
 
@@ -670,15 +670,23 @@ Alle Beträge in Euro (`betrag_eur`). Historische Fremdwährungen gehören in `e
 
 ## 11. Erfassungs-Wizard und REST-Endpunkte
 
+> **Hinweis zu diesem Kapitel.** Die folgenden Endpunktskizzen sind der
+> ursprüngliche Planungsstand. Gebaut wurde eine schlankere Variante ohne
+> separate `/detail`- und `/abschluss`-Routen — Detaildaten und der
+> Statuswechsel laufen über dasselbe `PATCH`/`PUT /exponate/{id}` wie die
+> Grunddaten, siehe Arbeitspaket B1/B3 in Kap. 16.7. Die verbindliche
+> Endpunktreferenz ist [`src/docs/api/api.md`](../api/api.md); Zellen unten,
+> die davon abweichen, sind als „geplant, nicht so gebaut" markiert.
+
 ### 11.1 Maskenaufbau
 
 | Schritt | Maske | Was passiert |
 |---|---|---|
 | **1 · Zuordnung** | Zwei Dropdowns: Zuordnung (8 Werte) → Detailtyp (gefiltert). Hat eine Zuordnung nur einen Detailtyp (Bewaffnung, Inventar, Fahrzeuge, Sonstiges), wird er automatisch gesetzt und das zweite Dropdown ausgeblendet. | `POST /exponate` legt den Entwurf an und vergibt die Objektnummer |
-| **2 · Detaildaten** | Die zum Detailtyp gehörende Maske, über `katalog_detailtyp.code` ausgewählt | `PUT /exponate/{id}/detail` schreibt in genau eine Detailtabelle |
-| **3 · Grunddaten** | Bezeichnung, Epoche (Mehrfach), Standort-Kaskade, Herkunft, Zustand + Mängel, Wert, Versicherung, Besonderheit. Vorbelegt aus dem zuletzt gespeicherten Datensatz desselben Erfassers. | `PUT /exponate/{id}` |
+| **2 · Detaildaten** | Die zum Detailtyp gehörende Maske, über `katalog_detailtyp.code` ausgewählt | *geplant, nicht so gebaut:* ~~`PUT /exponate/{id}/detail`~~ — tatsächlich schreibt `PATCH/PUT /exponate/{id}` mit dem Feld `detail` in genau eine Detailtabelle, zusammen mit den Grunddaten |
+| **3 · Grunddaten** | Bezeichnung, Epoche (Mehrfach), Standort-Kaskade, Herkunft, Zustand + Mängel, Wert, Versicherung, Besonderheit. Vorbelegt aus dem zuletzt gespeicherten Datensatz desselben Erfassers. | `PATCH/PUT /exponate/{id}` mit gelesener `version` |
 | **4 · Beilagen** | Dropzone für Fotos und PDFs, Titelbild markieren, sortieren | `POST /exponate/{id}/beilagen` |
-| **5 · Abschluss** | Prüfung, dann Status `abgeschlossen`. Bei Lücken: Feldliste statt Fehlermeldung. | `POST /exponate/{id}/abschluss` |
+| **5 · Abschluss** | Prüfung, dann Status `abgeschlossen`. Bei Lücken: Feldliste statt Fehlermeldung. | *geplant, nicht so gebaut:* ~~`POST /exponate/{id}/abschluss`~~ — tatsächlich `PATCH/PUT /exponate/{id}` mit `erfassungs_status: "abgeschlossen"` im selben Aufruf wie Schritt 3 |
 
 **Serienerfassung:** `POST /exponate/{id}/duplizieren` kopiert Zuordnung, Detailtyp, Standort, Herkunft und Epochen in einen neuen Entwurf mit frischer Objektnummer — Detailfelder bleiben leer. Für zwölf gleichartige Tellerkappen aus derselben Schenkung ist das der Unterschied zwischen zwölf und zwei Minuten Arbeit.
 
@@ -711,7 +719,7 @@ GET /api/v1/kataloge/{name}    -> generisch fuer die flachen Kataloge
                                    darstellungen, datentraegerarten)
 ```
 
-Empfehlung für TanStack Query: alle Katalog-Queries mit `staleTime: Infinity` und einer gemeinsamen Invalidierung nach Katalogpflege. Kataloge ändern sich selten; ein einmaliger Bulk-Abruf beim Anwendungsstart über `GET /api/v1/kataloge/bootstrap` spart im Wizard jede Menge Roundtrips.
+Empfehlung für TanStack Query: alle Katalog-Queries mit `staleTime: Infinity` und einer gemeinsamen Invalidierung nach Katalogpflege. Kataloge ändern sich selten. *Geplant, nicht so gebaut:* Ein hier ursprünglich vorgesehener Bulk-Endpunkt `GET /api/v1/kataloge/bootstrap` existiert nicht — die Oberfläche lädt die Filterwerte über die einzelnen Katalogendpunkte oben (Kap. 16.7, Arbeitspaket B5), was sich in der Praxis als ausreichend erwiesen hat.
 
 ### 11.3 Durchgespieltes Beispiel
 
@@ -839,24 +847,33 @@ Weil `detail_tabelle` NULL ist, entsteht keine Detailzeile. Die Erfassung läuft
 
 `katalog_detailtyp.detail_tabelle` enthält einen **Tabellennamen in einer durch Fachanwender pflegbaren Tabelle**. Tabellenbezeichner lassen sich in SQL nicht als Parameter binden — sie müssten in den Statement-Text interpoliert werden. Damit wären zwei Dinge möglich, die beide inakzeptabel sind: SQL-Injection über einen Katalogeintrag, und ein stiller Totalausfall des Detailformulars durch einen Tippfehler in der Katalogpflege.
 
-**Regel:** Der Wert wird nie interpoliert und nie an das Frontend ausgeliefert. Die Abbildung Detailtyp → Tabelle liegt als **fest einkompilierte Allowlist** im Backend:
+**Regel:** Der Wert wird nie interpoliert und nie an das Frontend ausgeliefert. Die Abbildung Detailtyp → Tabelle liegt als **fest einkompilierte Allowlist** im Backend — schlanker als ursprünglich skizziert: keine DTO-Klassen je Detailtyp, nur die Tabellennamen, `NULL` für die drei tabellenlosen Typen:
 
 ```php
-// api/src/Detailtypen.php — einzige Quelle der Wahrheit fuer den Tabellenzugriff
+// src/api/src/Detailtypen.php — einzige Quelle der Wahrheit fuer den Tabellenzugriff
 final class Detailtypen
 {
-    private const MAP = [
-        'dt_abzeichen'           => ['tabelle' => 'exponat_abzeichen',           'dto' => AbzeichenDto::class],
-        'dt_uniform'             => ['tabelle' => 'exponat_uniform',             'dto' => UniformDto::class],
-        'dt_kopfbedeckung'       => ['tabelle' => 'exponat_uniform',             'dto' => UniformDto::class],
-        'dt_dienstgradabzeichen' => ['tabelle' => 'exponat_dienstgradabzeichen', 'dto' => DienstgradabzeichenDto::class],
-        // ... alle 18 Detailtypen
+    /** @var array<string, string|null> */
+    private const TABELLEN = [
+        'dt_abzeichen'           => 'exponat_abzeichen',
+        'dt_uniform'             => 'exponat_uniform',
+        'dt_kopfbedeckung'       => 'exponat_uniform',
+        'dt_dienstgradabzeichen' => 'exponat_dienstgradabzeichen',
+        'dt_fahrzeug'            => null,
+        // ... alle 18 Detailtypen, 3 davon NULL
     ];
 
-    public static function tabelle(string $code): string
+    public static function istBekannt(string $code): bool
     {
-        return self::MAP[$code]['tabelle']
-            ?? throw new UnbekannterDetailtypException($code);   // niemals Fallback auf DB-Wert
+        return array_key_exists($code, self::TABELLEN);
+    }
+
+    public static function tabelle(string $code): ?string
+    {
+        if (!self::istBekannt($code)) {
+            throw new UnbekannterDetailtypException($code);   // niemals Fallback auf DB-Wert
+        }
+        return self::TABELLEN[$code];
     }
 }
 ```
@@ -876,7 +893,7 @@ Die Spalte `detail_tabelle` bleibt trotzdem im Schema. Sie dient zwei Zwecken, d
 
 ## 13. Mapping-Tabelle Excel → Datenbank
 
-Vollständige Ableitung aus `Projekt hist. Erfassungsunterlagen 1.xlsx`, Blatt 1. Zellbezüge beziehen sich auf das Original.
+Vollständige Ableitung aus `Projekt hist. Erfassungsunterlagen.xlsx`, Blatt 1. Zellbezüge beziehen sich auf das Original.
 
 ### Kopf und Beilagen
 
