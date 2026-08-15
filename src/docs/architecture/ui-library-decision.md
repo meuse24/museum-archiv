@@ -1,20 +1,17 @@
-# UI-Library Entscheidung
+# UI-Library-Entscheidung
 
-**Entscheidung:** MUI (Material UI)
-
-**Alternativen:** Mantine
+**Entscheidung:** Material UI (MUI), gegen die Alternative Mantine.
+Getroffen und umgesetzt am 25.12.2025 mit dem React-Rollout, seither
+unverändert in Kraft — der gesamte Client baut auf MUI auf.
 
 **Begründung:**
-- Ausgereifte Komponenten für Tabellen, Dialoge, Form Controls; gute Kombi mit React Hook Form.
-- Theming/Styling konsistent; Dark-Mode-Themen einfach anpassbar.
-- Breite Community/Docs; langfristig wartbar.
-- Icons/Date-Picker (`@mui/lab`) verfügbar.
+- Ausgereifte Komponenten für Tabellen, Dialoge, Form Controls; gute Kombi
+  mit React Hook Form.
+- Theming konsistent und einfach anpassbar.
+- Breite Community und Dokumentation, langfristig wartbar.
 
-**Risiken:**
-- Bundle-Size etwas größer; Tree-Shaking beachten.
-- Design-Flexibilität erfordert Theme-Anpassung, um nicht „MUI-Default“ zu bleiben.
-
-**Nächste Schritte:**
-- Theme anlegen (Dark, eigene Farben/Typos), Layout-Komponenten auf MUI umstellen.
-- Form Controls + RHF-Integration definieren (Input, Select, DatePicker).
-- Tabellen/List-Komponenten (Data Display) für Exponate planen.
+**In Kauf genommen:**
+- Größere Bundle-Size als bei einer leichteren Library; Tree-Shaking ist
+  deshalb im Blick zu behalten.
+- Eigenes Design erfordert bewusste Theme-Anpassung, sonst bleibt die
+  Oberfläche „MUI-Default".
