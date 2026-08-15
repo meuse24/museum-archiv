@@ -1,6 +1,6 @@
 # Museum-Archiv - Roadmap
 
-**Stand:** 2026-08-14
+**Stand:** 2026-08-15
 **Status:** Produktivbetrieb bei World4You; lokale Entwicklung vollständig über Docker Desktop
 
 ---
@@ -32,6 +32,14 @@
 - Frontendtests, TypeScript/Vite-Build, PHP-Lint, Auth/CSRF, Medien und Backup erfolgreich geprueft
 - Native PHP-Installation entfernt; Docker-Stack benoetigt kein natives PHP oder MariaDB
 - Vollstaendige Betriebsanleitung: [`docker.md`](docker.md)
+
+**E-Mail-Authentifizierung (2026-08-15):**
+- Jeder Benutzer hat eine eindeutige, verifizierte E-Mail-Adresse
+- Passwoerter vergibt ausschliesslich der Empfaenger ueber einen Einmal-Link; die Passwortvergabe durch Admins ist entfallen
+- Einladung, Adressbestaetigung und Passwort-Reset als getrennte Token-Zwecke, nur gehasht gespeichert
+- Sitzungsversion `auth_version` macht Sitzungen nach jedem Passwortwechsel ungueltig
+- Versand ueber World4You-SMTP mit PHPMailer; erstes Composer-Setup des Projekts
+- **Seit 15.08.2026 produktiv**, Rollout ueber zweistufige Vorwaertsmigration mit Snapshot
 
 ---
 
@@ -96,7 +104,28 @@
 
 ---
 
-### 3. Testing-Infrastruktur
+### 3. E-Mail-Authentifizierung (ABGESCHLOSSEN, RESTPUNKTE OFFEN)
+
+**Ziel:** Verifizierte E-Mail-Adressen, Selbstbedienung bei vergessenem Passwort, keine Passwortvergabe durch Admins
+
+**Aufgaben:**
+- [x] Schema, zweistufige Vorwaertsmigration und Migrationsjournal
+- [x] Token-Service mit drei getrennten Zwecken, nur SHA-256-Hashes gespeichert
+- [x] Admin-API ohne Passwortfelder, Einladung und Reset-Mail ausloesbar
+- [x] Oeffentliche Seiten fuer Passwort setzen, vergessen, zuruecksetzen und bestaetigen
+- [x] SMTP ueber World4You mit PHPMailer, Fake-Mailer fuer Tests
+- [x] IP-Limit und kontobezogener Cooldown fuer alle mailausloesenden Endpunkte
+- [x] Kopierbarer Einladungslink als Rueckfallweg bei gestoertem Versand
+- [x] Benutzername in Einladung, Einrichtungsdialog und Abschlussmeldung
+- [x] Produktiver Rollout mit Snapshot, Backfill und Smoke-Test
+- [ ] Benutzername auch in Reset- und Bestaetigungsmail nennen
+- [ ] Vollstaendige Bedienungsabnahme im angemeldeten Adminbereich
+
+**Status:** Am 15.08.2026 produktiv. Wer heute „Passwort vergessen" nutzt, identifiziert sich per Adresse und meldet sich anschliessend mit dem Benutzernamen an, der in dieser Mail noch fehlt. Konzept, Befunde und Rolloutprotokoll stehen in [`email.md`](email.md).
+
+---
+
+### 4. Testing-Infrastruktur
 
 **Ziel:** Automatisierte Tests für Frontend und kritische API-Endpunkte
 
@@ -110,16 +139,17 @@
   - Druckansichten
 
 **Backend-Tests:**
-- [ ] PHPUnit Setup
-- [ ] API-Endpunkt-Tests (Smoke Tests)
-- [ ] Datenbank-Integrationstests
+- [x] Datenbank-Integrationstests (rund 35 Skripte unter `src/api/tests/integration/`)
+- [x] API-Endpunkt-Tests ueber echte HTTP-Aufrufe gegen einen eingebetteten Server
 - [x] Docker-Abnahme fuer DB, Auth/CSRF, Medien, Backup und Persistenz manuell durchgefuehrt und dokumentiert
+- [ ] Gemeinsamer Runner, der alle Integrationstests in einem Lauf ausfuehrt und bilanziert
+- [ ] PHPUnit Setup (nur sinnvoll, wenn die vorhandenen Skripte davon profitieren)
 
-**Zeitrahmen:** Automatisierung der vorhandenen Smoke-Tests neu terminieren
+**Zeitrahmen:** Die Abdeckung steht; offen ist die Bequemlichkeit eines Sammellaufs
 
 ---
 
-### 4. Monitoring & Error Tracking
+### 5. Monitoring & Error Tracking
 
 **Ziel:** Produktionsfehler frühzeitig erkennen
 
@@ -133,7 +163,7 @@
 
 ---
 
-### 5. Accessibility-Audit
+### 6. Accessibility-Audit
 
 **Ziel:** WCAG 2.1 AA-Compliance sicherstellen
 
@@ -150,7 +180,7 @@
 
 ## Feature-Backlog (ab Q4 2026, neu zu priorisieren)
 
-### 6. User Feedback & UX-Verbesserungen
+### 7. User Feedback & UX-Verbesserungen
 
 **Ziel:** User Feedback sammeln und umsetzen
 
@@ -164,7 +194,7 @@
 
 ---
 
-### 7. Erweiterte Such- und Filterfunktionen
+### 8. Erweiterte Such- und Filterfunktionen
 
 **Ziel:** Effizienteres Arbeiten mit großen Datenmengen
 
@@ -179,7 +209,7 @@
 
 ---
 
-### 8. Export-Erweiterungen
+### 9. Export-Erweiterungen
 
 **Ziel:** Flexible Daten-Exports für verschiedene Anwendungsfälle
 
@@ -193,7 +223,7 @@
 
 ---
 
-### 9. Performance-Optimierung
+### 10. Performance-Optimierung
 
 **Ziel:** Schnellere Ladezeiten, bessere Mobile-Performance
 
@@ -208,7 +238,7 @@
 
 ---
 
-### 10. API-Dokumentation & Erweiterung
+### 11. API-Dokumentation & Erweiterung
 
 **Ziel:** API für externe Nutzung vorbereiten (optional)
 
@@ -216,7 +246,7 @@
 - [ ] OpenAPI/Swagger-Dokumentation
 - [ ] API-Versionierung (v2)
 - [ ] Webhook-Support für Änderungen
-- [ ] API-Rate-Limiting
+- [x] API-Rate-Limiting (IP-Bremse je Endpunktgruppe, Default 60/Minute, strengere feste Grenzen fuer Anmeldung und Mailversand)
 
 **Zeitrahmen:** Optionaler Backlog
 
@@ -264,6 +294,13 @@
 ---
 
 ## Changelog
+
+**2026-08-15:**
+- E-Mail-Authentifizierung umgesetzt und produktiv ausgerollt: Einladung, Adressbestaetigung, Passwort-Reset, Sitzungsversion und SMTP ueber World4You
+- Passwortvergabe durch Admins entfernt; Passwoerter setzt ausschliesslich der Empfaenger ueber einen Einmal-Link
+- Rate-Limit produktiv aktiviert und mit sicherem Default im Code hinterlegt
+- Vorarlberger Museumswelt Frastanz als vierter Standort im Katalog-Seed
+- README als Einstiegspunkt ergaenzt; Dokumentation unter `src/docs/` zusammengefuehrt
 
 **2026-08-14:**
 - Serverseitige Bildkompression mit EXIF-Ausrichtung, Alpha-Erhalt, Pixel-/Speicherschutz und WebP-Unterstuetzung umgesetzt
