@@ -23,4 +23,39 @@ describe('HelpToc', () => {
     expect(screen.getByText(/Bei WebDAV-Ablage sind die Beilagen nicht im ZIP/)).toBeInTheDocument();
     expect(screen.getByText(/versionierter Speicher-Snapshot/)).toBeInTheDocument();
   });
+
+  it('erklaert Recovery und sichere Benutzerverwaltung', () => {
+    const login = helpSections.find((section) => section.id === 'login');
+    const benutzer = helpSections.find((section) => section.id === 'benutzer');
+    expect(login).toBeDefined();
+    expect(benutzer).toBeDefined();
+
+    const { unmount } = render(<>{login?.body}</>);
+    expect(screen.getByText(/Einladungslinks gelten 7 Tage/)).toBeInTheDocument();
+    expect(screen.getByText(/Passwort vergessen\?/)).toBeInTheDocument();
+    unmount();
+
+    render(<>{benutzer?.body}</>);
+    expect(screen.getByText(/Einladung offen:/)).toBeInTheDocument();
+    expect(screen.getByText(/Reset-Links werden dem Admin niemals angezeigt/)).toBeInTheDocument();
+    expect(screen.getByText(/Die Mail und der Dialog nennen den Benutzernamen/)).toBeInTheDocument();
+  });
+
+  it('enthaelt aktuelle Info und Danksagung', () => {
+    const info = helpSections.find((section) => section.id === 'info');
+    const danksagung = helpSections.find((section) => section.id === 'danksagung');
+    expect(info).toBeDefined();
+    expect(danksagung).toBeDefined();
+
+    const { unmount } = render(<>{info?.body}</>);
+    expect(screen.getByText(/speziell für das Polizeimuseum Vorarlberg entwickelte Webanwendung/)).toBeInTheDocument();
+    expect(screen.getByText(/Stand der Hilfe: 15. August 2026/)).toBeInTheDocument();
+    unmount();
+
+    render(<>{danksagung?.body}</>);
+    expect(screen.getByText(/Mitarbeiterinnen und Mitarbeitern des Polizeimuseums Vorarlberg/)).toBeInTheDocument();
+    expect(screen.getByText(/OpenAI Codex/)).toBeInTheDocument();
+    expect(screen.getByText(/PHPMailer/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'www.meuse24.info' })).toHaveAttribute('href', 'https://www.meuse24.info');
+  });
 });

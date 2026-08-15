@@ -1,4 +1,4 @@
-import { Alert, Box, Divider, Stack, Typography } from '@mui/material';
+import { Alert, Box, Link, Paper, Stack, Typography } from '@mui/material';
 
 import { HelpToc } from './help/HelpToc';
 import { helpSections, tocItems } from './help/helpContent';
@@ -6,23 +6,24 @@ import { helpSections, tocItems } from './help/helpContent';
 export function HelpPage() {
   return (
     <Stack spacing={2}>
-      <Typography variant="h5">Hilfe</Typography>
+      <Typography variant="h4" component="h1">Hilfe zum Museum-Archiv</Typography>
       <Typography variant="body2" color="text.secondary">
-        {'Diese Hilfe erkl\u00e4rt die wichtigsten Funktionen f\u00fcr die Arbeit mit Exponaten, Medien und der Besucherseite.'}
+        Schritt-für-Schritt-Hinweise für Erfassung, Recherche, Beilagen, Berichte und Administration.
       </Typography>
       <Alert severity="info">
-        {'Hinweis: Im ausgeloggten Zustand ist nur der Login verf\u00fcgbar. Alle Funktionen sind nach dem Login sichtbar.'}
+        {'Ohne Anmeldung sind neben Login und Hilfe auch Einladung, E-Mail-Best\u00e4tigung und Passwort-Wiederherstellung erreichbar. Die Fachdaten bleiben gesch\u00fctzt.'}
       </Alert>
 
       <HelpToc items={tocItems} />
 
-      <Divider />
-
       {helpSections.map((section) => (
-        <Box key={section.id} id={section.id}>
-          <Typography variant="h6">{section.title}</Typography>
+        <Paper key={section.id} component="section" id={section.id} variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, scrollMarginTop: 16 }}>
+          <Typography variant="h6" component="h2">{section.title}</Typography>
           {section.body}
-        </Box>
+          <Box sx={{ mt: 2 }}>
+            <Link href="#toc" variant="caption" color="text.secondary">Zurück zum Inhaltsverzeichnis</Link>
+          </Box>
+        </Paper>
       ))}
     </Stack>
   );

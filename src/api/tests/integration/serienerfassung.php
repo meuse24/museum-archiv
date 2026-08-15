@@ -37,7 +37,7 @@ $previousNumber = (int) $pdo->query(
 
 try {
     $pdo->prepare(
-        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Serie-Test', 'erfasser')"
+        "INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Serie-Test', 'erfasser')"
     )->execute(['name' => 'serie_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
     $detailtypId = (int) $pdo->query("SELECT id FROM katalog_detailtyp WHERE code = 'dt_kopfbedeckung'")->fetchColumn();

@@ -1,3 +1,4 @@
+import BuildCircleRoundedIcon from '@mui/icons-material/BuildCircleRounded';
 import {
   Alert,
   Box,
@@ -10,7 +11,6 @@ import {
   DialogTitle,
   Divider,
   LinearProgress,
-  Paper,
   Stack,
   Typography,
 } from '@mui/material';
@@ -26,6 +26,7 @@ import {
   type WartungsLauf,
 } from '../../api/wartung';
 import { checkLabel } from '../reportUtils';
+import { AdminSection } from './AdminSection';
 import { befundText, bewerteWartung, formatiereBytes, wartungsFehlerText } from './wartungUtils';
 
 /**
@@ -67,10 +68,14 @@ export function WartungsPanel() {
   const kannAufraeumen = Boolean(data) && (offeneBefunde > 0 || (quarantaene?.abgelaufen ?? 0) > 0 || Boolean(data?.beilagen.abgebrochen) || Boolean(data?.beilagen.fehler));
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-        <Typography variant="h6">Wartung</Typography>
+    <AdminSection
+      id="wartung"
+      title="Wartung"
+      description="Datenqualität, Speicher und Erreichbarkeit kontrollieren."
+      icon={<BuildCircleRoundedIcon />}
+      action={(
         <Button
+          variant="outlined"
           size="small"
           onClick={() => {
             void refetch();
@@ -79,9 +84,10 @@ export function WartungsPanel() {
           }}
           disabled={isFetching || speicher.isFetching || health.isFetching}
         >
-          Neu pruefen
+          Neu prüfen
         </Button>
-      </Stack>
+      )}
+    >
 
       {isLoading && (
         <Stack direction="row" spacing={1} alignItems="center">
@@ -309,6 +315,6 @@ export function WartungsPanel() {
           </Button>
         </DialogActions>
       </Dialog>
-    </Paper>
+    </AdminSection>
   );
 }

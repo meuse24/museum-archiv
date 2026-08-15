@@ -1,5 +1,8 @@
 RewriteEngine On
 
+# Default-IP-Limit fuer API-Endpunkte ohne strengeren, expliziten Grenzwert.
+SetEnv MUSEUM_RATE_LIMIT_PER_MINUTE 60
+
 # Serve existing files/directories directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d

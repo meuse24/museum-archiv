@@ -1,6 +1,6 @@
 # Deployment auf World4You
 
-Stand: 13. August 2026 · Datenmodell v2
+Stand: 15. August 2026 · Datenmodell v2 einschließlich E-Mail-Authentifizierung
 
 Die lokale Docker-Umgebung ist **keine** Deployment-Umgebung. Für den Provider
 entsteht mit `npm run build` ein eigenständiges Paket in `dist/`, das per FTP
@@ -13,8 +13,8 @@ einschließlich Datenbank und erstem Admin-Konto.
 
 | Punkt | Anforderung |
 |---|---|
-| PHP | mindestens 8.1, empfohlen und getestet **8.2**. Im Kundenpanel einstellen. |
-| PHP-Erweiterungen | `pdo_mysql`, `fileinfo`, `zip` (für das Vollbackup), `curl` |
+| PHP | mindestens **8.2**; Produktion ist mit PHP 8.4 geprüft. Im Kundenpanel einstellen. |
+| PHP-Erweiterungen | `pdo_mysql`, `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
 | Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
 | Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
 | Zugriff | FTP sowie phpMyAdmin (oder ein anderer SQL-Zugang) |
@@ -43,7 +43,7 @@ return [
 ];
 ```
 
-Diese Datei ist von Git ausgeschlossen und gehört ausschließlich auf den
+Diese Datei ist von Git und dem Build-Paket ausgeschlossen und gehört ausschließlich auf den
 eigenen Rechner und den Webspace. Ebenso `src/config/webdav.remote.php`, falls
 die Medienablage über WebDAV laufen soll. Die Auswahl erfolgt getrennt über
 `src/config/storage.profile.php`; Vorlage ist
@@ -53,20 +53,64 @@ mit `local`.
 `src/config/debug.php` für den Produktivbetrieb auf `false` setzen — sonst
 liefern Fehlermeldungen interne Details nach außen.
 
+Für den E-Mail-Versand außerdem `src/config/mail.remote.php` aus
+`mail.remote.example.php` erstellen:
+
+```php
+<?php
+declare(strict_types=1);
+
+return [
+    'host' => 'smtp.world4you.com',
+    'port' => 587,
+    'encryption' => 'starttls',
+    'username' => 'vollstaendige-adresse@eigene-domain.at',
+    'password' => '…',
+    'from_email' => 'vollstaendige-adresse@eigene-domain.at',
+    'from_name' => 'Museum-Archiv',
+    'app_url' => 'https://eigene-domain.at/archiv',
+];
+```
+
+Die Datei separat in `/archiv/config/mail.remote.php` übertragen, nie in ein
+Release-Archiv oder Git aufnehmen und auf dem Server mit Rechten `600`
+schützen. `app_url` muss auf den öffentlich erreichbaren Basispfad zeigen,
+sonst führen Einladungs- und Reset-Links an die falsche Stelle.
+
 ---
 
 ## 2 · Datenbank einrichten (einmalig)
 
+### Vorwärtsmigration E-Mail-Authentifizierung
+
+Auf bestehenden Installationen niemals `01_ddl.sql` erneut importieren. Nach
+einem verifizierten Snapshot werden über SSH nacheinander ausgeführt:
+
+```bash
+php82 api/bin/migrate-email-auth.php --plan
+php82 api/bin/migrate-email-auth.php --apply=20260815_01_email_auth_expand
+php82 api/bin/migrate-email-auth.php --backfill=/geschuetzter/pfad/admin-email.json
+php82 api/bin/migrate-email-auth.php --apply=20260815_02_email_auth_enforce
+php82 api/bin/migrate-email-auth.php --status
+```
+
+Die Backfill-Datei enthält ausschließlich
+`{"username":"admin","email":"..."}`, wird nicht im Webverzeichnis abgelegt
+und nach erfolgreicher Migration entfernt.
+
 In phpMyAdmin die Zieldatenbank auswählen und **in dieser Reihenfolge**
 importieren:
 
-1. `src/database/v2/01_ddl.sql` — 50 Tabellen und 4 Views (58 KB)
+1. `src/database/v2/01_ddl.sql` — 52 Tabellen und 4 Views
 2. `src/database/v2/02_seed.sql` — alle Auswahllisten aus dem Excel-Sheet (20 KB)
-3. `src/database/v2/03_verify.sql` — optional, prüft das Ergebnis (4 KB)
+3. `src/database/v2/03_verify.sql` — verpflichtende Abschlussprüfung
 
 Das Verifikationsskript gibt eine Zeile mit `status = OK` aus und bricht
-andernfalls mit einer Fehlermeldung ab. Erwartet werden 50 Tabellen, 4 Views,
-180 Katalogwerte und 16 Dienstgrad-Zuordnungen.
+andernfalls mit einer Fehlermeldung ab. Erwartet werden 52 Tabellen, 4 Views,
+180 Katalogwerte und 16 Dienstgrad-Zuordnungen. Zusätzlich prüft es die
+E-Mail-Spalten der Benutzertabelle, den eindeutigen E-Mail-Index und die beiden
+Einträge im Migrationsjournal. Ein Neuaufbau trägt die bereits im DDL
+enthaltenen E-Mail-Migrationen automatisch in dieses Journal ein.
 
 > **Achtung bei einer Wiederholung.** `01_ddl.sql` beginnt mit `DROP TABLE`.
 > Enthält die Datenbank bereits Exponate, gibt das Skript deren Anzahl als
@@ -79,6 +123,22 @@ DDL bereits enthalten ist.
 ---
 
 ## 3 · Paket bauen (lokal)
+
+Vor dem Frontend-Build werden die gelockten PHP-Abhängigkeiten installiert:
+
+```powershell
+cd src/api
+composer install --no-dev --optimize-autoloader
+cd ../client
+npm run build
+```
+
+Der Build bricht ab, wenn `src/api/vendor/autoload.php` fehlt; `vendor/` wird in
+das Deployment-Paket kopiert. `config/mail.remote.php` wird separat auf dem
+Server angelegt und bei späteren Uploads ebenso wie die übrige `config/`
+ausgelassen. Zusätzlich verweigert die Build-Pipeline reale Dateien mit den
+Endungen `.local.php` und `.remote.php`; im Paket liegen ausschließlich
+bereinigte `*.example.php`-Vorlagen und die generierten Profil-/Debugdateien.
 
 ```powershell
 docker compose exec -T frontend npm run build
@@ -93,7 +153,8 @@ dist/
 ├── index.html          Anwendung
 ├── assets/             JavaScript und CSS
 ├── api/                REST-API (PHP)
-├── config/             Zugangsdaten und Profil
+├── database/v2/        DDL, Seed, Verifikation und Vorwärtsmigrationen
+├── config/             bereinigte Vorlagen und generierte Profile, keine Zugangsdaten
 ├── uploads/            Beilagen, mit Zugriffssperre
 ├── dino/ favicon.png logo.png
 └── .htaccess           SPA-Weiterleitung
@@ -109,6 +170,9 @@ Der Build setzt zwei Dinge automatisch, die früher von Hand nötig waren:
 - `uploads/.htaccess` sperrt den direkten Zugriff auf die Dateien. Ausgeliefert
   werden Beilagen ausschließlich über die API, die Rechte prüft und den
   Downloadnamen aus der Objektnummer bildet.
+- Das vollständige Datenbankpaket wird nach `dist/database/v2/` kopiert. Der
+  Build bricht ab, wenn DDL, Verifikation oder eine E-Mail-Migration fehlt oder
+  das DDL die verbindlichen E-Mail-Spalten und Indizes nicht enthält.
 
 **Der Basispfad ist fest auf `/archiv/` eingestellt.** Soll die Anwendung in
 einem anders benannten Verzeichnis liegen, vor dem Build `VITE_BASE` setzen:
@@ -120,6 +184,35 @@ $env:VITE_BASE = '/museum/'; docker compose exec -T frontend npm run build
 ---
 
 ## 4 · Hochladen (FTP)
+
+### Empfohlen: geprüftes SSH-Deployment
+
+Für World4You steht ein Deployment-Skript bereit. Es baut das Paket, prüft die
+produktive Datenbank vor dem ersten Upload, überträgt ausschließlich Anwendung,
+API und Datenbankskripte und prüft das Schema danach erneut:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1
+```
+
+`config/` und `uploads/` werden von diesem Skript nie übertragen. Der
+Schema-Preflight prüft die tatsächlichen Spalten, Nullbarkeit, den eindeutigen
+E-Mail-Index, `benutzer_token`, das Migrationsjournal sowie fehlende oder
+doppelte Benutzeradressen. Bei einem Befund endet das Skript vor dem
+Anwendungsupload mit einem Fehler. `-SkipBuild` ist nur für ein unmittelbar
+zuvor erfolgreich gebautes und kontrolliertes `dist/` vorgesehen.
+
+### Manueller Upload
+
+Vor und nach einem manuellen Upload ist derselbe verpflichtende Preflight
+auszuführen:
+
+```bash
+cd /home/.sites/128/site639/web/archiv
+php84 api/bin/migrate-email-auth.php --status
+```
+
+Nur `status: ok` und `schema_ready: true` erlauben die Fortsetzung.
 
 Den **Inhalt** von `dist/` nach `/archiv/` auf dem Webspace übertragen.
 
@@ -154,9 +247,11 @@ der Hash.
 
 ```powershell
 $env:MUSEUM_ADMIN_PASSWORD = '<gewaehltes Passwort>'
-docker compose exec -T -e MUSEUM_ADMIN_PASSWORD backend `
+$env:MUSEUM_ADMIN_EMAIL = '<persoenliche E-Mail-Adresse>'
+docker compose exec -T -e MUSEUM_ADMIN_PASSWORD -e MUSEUM_ADMIN_EMAIL backend `
   php /var/www/html/src/api/bin/create-admin.php --sql
 $env:MUSEUM_ADMIN_PASSWORD = ''
+$env:MUSEUM_ADMIN_EMAIL = ''
 ```
 
 Ausgegeben wird ein `INSERT INTO benutzer …`, das in phpMyAdmin gegen die
@@ -167,7 +262,7 @@ Buchstaben und Ziffern. Optional lassen sich `MUSEUM_ADMIN_USERNAME` und
 Mit SSH-Zugang geht es direkt:
 
 ```bash
-MUSEUM_ADMIN_PASSWORD='…' php api/bin/create-admin.php
+MUSEUM_ADMIN_PASSWORD='…' MUSEUM_ADMIN_EMAIL='…' php api/bin/create-admin.php
 ```
 
 Das Skript prüft, ob die Datenbank das v2-Schema trägt, und verweigert sonst
@@ -218,10 +313,12 @@ Jeder gestartete Versuch hinterlässt zusätzlich ein atomar aktualisiertes
 `snapshot-lauf-*.json`, auch bei einem Fehler. Das Ausbleiben eines geplanten
 Laufs muss weiterhin organisatorisch oder extern überwacht werden.
 
-**Aktualisierung.** Neues Paket bauen, dann `index.html`, `assets/` und `api/`
-hochladen. `config/` und `uploads/` bleiben unberührt. Ändert sich das
-Datenbankschema, gehört ab dem ersten echten Datensatz eine Vorwärtsmigration
-dazu — kein erneuter Lauf von `01_ddl.sql`.
+**Aktualisierung.** Bevorzugt `src/scripts/deploy-world4you.ps1` verwenden.
+Beim manuellen Weg vor und nach dem Upload den Schema-Status prüfen, dann
+`index.html`, `assets/`, `api/` und `database/` hochladen. `config/` und
+`uploads/` bleiben unberührt. Ändert sich das Datenbankschema, gehört ab dem
+ersten echten Datensatz eine Vorwärtsmigration dazu — kein erneuter Lauf von
+`01_ddl.sql`.
 
 **Zugangsdaten.** Alle früher einmal eingecheckten FTP-, Datenbank- und
 WebDAV-Zugangsdaten gelten als kompromittiert und müssen beim Provider

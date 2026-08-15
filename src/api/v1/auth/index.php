@@ -7,6 +7,8 @@ require __DIR__ . '/../../src/log.php';
 require __DIR__ . '/../../src/auth.php';
 require __DIR__ . '/../../src/csrf.php';
 require __DIR__ . '/../../src/validation.php';
+require_once __DIR__ . '/../../src/BenutzerTokenService.php';
+require_once __DIR__ . '/../../src/Mailer.php';
 
 museum_apply_cors([], ['GET', 'POST', 'OPTIONS']);
 museum_apply_rate_limit('auth');
@@ -67,6 +69,99 @@ try {
         museum_send_json($user);
     }
 
+    if ($pathInfo === 'email-verification/request' && $method === 'POST') {
+        museum_apply_rate_limit('auth_mail', 5, 600);
+        $pdo = museum_pdo();
+        $data = museum_read_json_body();
+        $identifier = museum_normalize_email((string) ($data['identifier'] ?? $data['email'] ?? $data['username'] ?? ''));
+        $repository = new BenutzerRepository($pdo);
+        $row = $identifier === '' ? null : $repository->nachKennung($identifier);
+        if (is_array($row)) {
+            $purpose = !(bool) $row['password_set']
+                ? 'initial_password'
+                : (!(bool) $row['email_verified'] ? 'email_verification' : null);
+            if ($purpose !== null) {
+                $tokens = new BenutzerTokenService($pdo);
+                $token = $tokens->ausstellen((int) $row['id'], $purpose);
+                if ($token !== null) {
+                    try {
+                        museum_token_mail_senden(
+                            museum_mailer(),
+                            (string) $row['email'],
+                            $purpose,
+                            museum_token_url($purpose, $token, (string) ($row['username'] ?? '')),
+                            (string) ($row['username'] ?? '')
+                        );
+                    } catch (Throwable $e) {
+                        museum_log_event('error', 'auth_mail_failed', [
+                            'user_id' => (int) $row['id'],
+                            'purpose' => $purpose,
+                            'exception' => $e::class,
+                        ]);
+                    }
+                }
+            }
+        }
+        museum_send_json(['accepted' => true], 202);
+    }
+
+    if ($pathInfo === 'password-reset/request' && $method === 'POST') {
+        museum_apply_rate_limit('auth_mail', 5, 600);
+        $pdo = museum_pdo();
+        $data = museum_read_json_body();
+        $email = museum_normalize_email((string) ($data['email'] ?? ''));
+        $repository = new BenutzerRepository($pdo);
+        $row = museum_email_validation_error($email, true) === null
+            ? $repository->nachKennung($email)
+            : null;
+        if (is_array($row) && (bool) $row['password_set'] && (bool) $row['email_verified']) {
+            $tokens = new BenutzerTokenService($pdo);
+            $token = $tokens->ausstellen((int) $row['id'], 'password_reset');
+            if ($token !== null) {
+                try {
+                    museum_token_mail_senden(
+                        museum_mailer(),
+                        (string) $row['email'],
+                        'password_reset',
+                        museum_token_url('password_reset', $token, (string) ($row['username'] ?? '')),
+                        (string) ($row['username'] ?? '')
+                    );
+                } catch (Throwable $e) {
+                    museum_log_event('error', 'auth_mail_failed', [
+                        'user_id' => (int) $row['id'],
+                        'purpose' => 'password_reset',
+                        'exception' => $e::class,
+                    ]);
+                }
+            }
+        }
+        museum_send_json(['accepted' => true], 202);
+    }
+
+    $confirmPurposes = [
+        'email-verification/confirm' => 'email_verification',
+        'initial-password/confirm' => 'initial_password',
+        'password-reset/confirm' => 'password_reset',
+    ];
+    if (isset($confirmPurposes[$pathInfo]) && $method === 'POST') {
+        museum_apply_rate_limit('auth_token', 10, 600);
+        $data = museum_read_json_body();
+        $purpose = $confirmPurposes[$pathInfo];
+        $token = (string) ($data['token'] ?? '');
+        $password = isset($data['new_password']) ? (string) $data['new_password'] : null;
+        try {
+            (new BenutzerTokenService(museum_pdo()))->einloesen($token, $purpose, $password);
+        } catch (BenutzerTokenException $e) {
+            if ($e->getMessage() === 'password_invalid') {
+                museum_send_error('validation_error', 400, ['fields' => ['new_password' => 'invalid']]);
+            }
+            museum_send_error('token_invalid', 400);
+        }
+        museum_log_event('info', 'auth_token_redeemed', ['purpose' => $purpose]);
+        http_response_code(204);
+        exit;
+    }
+
     if ($pathInfo === 'logout' && $method === 'POST') {
         museum_csrf_verify();
         $user = museum_auth_user();
@@ -113,7 +208,11 @@ try {
         }
 
         $newHash = museum_auth_hash_password($next);
-        $repository->aktualisieren((int) $user['id'], ['password_hash' => $newHash]);
+        $repository->passwortSetzen((int) $user['id'], $newHash);
+        $current = $repository->aktiverNachId((int) $user['id']);
+        if (is_array($current)) {
+            $_SESSION['auth_version'] = (int) $current['auth_version'];
+        }
 
         museum_log_event('info', 'auth_password_changed', [
             'user_id' => $user['id'],

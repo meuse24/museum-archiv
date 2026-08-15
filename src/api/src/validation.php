@@ -19,10 +19,27 @@ function museum_password_validation_error(string $password, bool $required): ?st
 
     $hasLetter = preg_match('/[A-Za-z]/', $value) === 1;
     $hasDigit = preg_match('/\d/', $value) === 1;
-    if (strlen($value) < 8 || !$hasLetter || !$hasDigit) {
+    if (museum_utf8_length($value) < 8 || !$hasLetter || !$hasDigit) {
         return 'invalid';
     }
 
+    return null;
+}
+
+function museum_normalize_email(string $email): string
+{
+    return strtolower(trim($email));
+}
+
+function museum_email_validation_error(string $email, bool $required): ?string
+{
+    $value = museum_normalize_email($email);
+    if ($value === '') {
+        return $required ? 'required' : null;
+    }
+    if (museum_utf8_length($value) > 254 || filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+        return 'invalid';
+    }
     return null;
 }
 

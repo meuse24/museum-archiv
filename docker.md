@@ -343,9 +343,11 @@ Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reakti
 $securePassword = Read-Host 'Neues Admin-Passwort' -AsSecureString
 $credential = [PSCredential]::new('admin', $securePassword)
 $env:MUSEUM_ADMIN_PASSWORD = $credential.GetNetworkCredential().Password
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_ADMIN_PASSWORD backend `
+$env:MUSEUM_ADMIN_EMAIL = 'admin@example.invalid'
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_ADMIN_PASSWORD -e MUSEUM_ADMIN_EMAIL backend `
   php /var/www/html/src/api/bin/create-admin.php
 Remove-Item Env:MUSEUM_ADMIN_PASSWORD
+Remove-Item Env:MUSEUM_ADMIN_EMAIL
 ```
 
 Optional können `MUSEUM_ADMIN_USERNAME` und `MUSEUM_ADMIN_DISPLAY_NAME` gesetzt werden. Der Befehl verweigert andere Datenbanken als `museum_v2` und gibt das Passwort nie aus.
@@ -377,7 +379,7 @@ docker compose down -v
 docker compose up -d
 ```
 
-Danach werden `src/database/v2/01_ddl.sql`, `02_seed.sql`, `03_verify.sql` und die idempotente Ergänzung `04_beilagen.sql` erneut ausgeführt.
+Danach werden `src/database/v2/01_ddl.sql`, `02_seed.sql`, `03_verify.sql` und die idempotente Ergänzung `04_beilagen.sql` erneut ausgeführt. Das aktuelle DDL enthält die E-Mail-Authentifizierung vollständig und trägt die beiden bereits integrierten Migrationen in `schema_migration` ein. `03_verify.sql` prüft zusätzlich E-Mail-Spalten, Nullbarkeit, eindeutigen E-Mail-Index und Migrationsjournal.
 
 Die Skripte legen die Zieldatenbank **nicht** selbst fest — sie kommt vom Aufruf. Unter Docker übernimmt das der MariaDB-Entrypoint über `MARIADB_DATABASE`. Von Hand oder beim Provider:
 
@@ -420,7 +422,7 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 22 Frontendtests in 10 Testdateien, TypeScript/Vite-Build und PHP-Syntaxpruefung erfolgreich.
+- 138 Frontendtests in 25 Testdateien, TypeScript/Vite-Build und die vollständige PHP-Integrationssuite erfolgreich.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
 - Bild-Upload, GD-Verarbeitung, Abruf und Loeschung ueber die echte API erfolgreich; Medienbestand danach wieder `0`.
@@ -429,4 +431,4 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 ## World4You bleibt getrennt
 
-Der lokale Stack ist keine Deployment-Umgebung. `npm run build` erzeugt weiterhin das ignorierte Paket in `dist/`. Reale `db.remote.php`, `webdav.remote.php` und `storage.profile.php` sind lokal/ignoriert; nur `*.example.php` wird versioniert. Das Deployment-Paket startet mit Remote-Datenbank, aber lokalem Dateispeicher. Alle frueher eingecheckten FTP-, DB- und WebDAV-Zugangsdaten gelten als kompromittiert und muessen bei World4You rotiert werden. Die Git-Historie wird bewusst nicht umgeschrieben.
+Der lokale Stack ist keine Deployment-Umgebung. `npm run build` erzeugt weiterhin das ignorierte Paket in `dist/`. Es enthält neben Anwendung und API nun auch `database/v2/` mit DDL, Seed, Verifikation und Vorwärtsmigrationen. Reale `db.remote.php`, `webdav.remote.php` und `storage.profile.php` sind lokal/ignoriert; nur `*.example.php` wird versioniert. Das Deployment-Paket startet mit Remote-Datenbank, aber lokalem Dateispeicher. Für World4You ist `src/scripts/deploy-world4you.ps1` der bevorzugte Weg: Das Skript führt vor und nach dem Upload den read-only Schema-Preflight aus und lässt `config/` sowie `uploads/` unangetastet. Alle frueher eingecheckten FTP-, DB- und WebDAV-Zugangsdaten gelten als kompromittiert und muessen beim Provider gewechselt werden. Die Git-Historie wird bewusst nicht umgeschrieben.

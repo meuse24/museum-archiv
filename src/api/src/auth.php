@@ -81,9 +81,17 @@ function museum_require_login(?PDO $pdo = null): array
         museum_send_error('unauthorized', 401);
     }
 
+    $sessionVersion = $_SESSION['auth_version'] ?? null;
+    $currentVersion = (int) ($current['auth_version'] ?? 1);
+    if ($sessionVersion !== null && (int) $sessionVersion !== $currentVersion) {
+        museum_auth_logout();
+        museum_send_error('unauthorized', 401);
+    }
+
     $_SESSION['username'] = (string) $current['username'];
     $_SESSION['display_name'] = isset($current['display_name']) ? (string) $current['display_name'] : null;
     $_SESSION['role'] = (string) $current['role'];
+    $_SESSION['auth_version'] = $currentVersion;
 
     return [
         'id' => (int) $current['id'],
@@ -129,6 +137,7 @@ function museum_auth_login(PDO $pdo, string $username, string $password): ?array
     $_SESSION['username'] = (string) $row['username'];
     $_SESSION['display_name'] = isset($row['display_name']) ? (string) $row['display_name'] : null;
     $_SESSION['role'] = (string) $row['role'];
+    $_SESSION['auth_version'] = (int) ($row['auth_version'] ?? 1);
 
     return [
         'id' => (int) $row['id'],

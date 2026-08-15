@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Divider, Typography } from '@mui/material';
+import { Link, Typography } from '@mui/material';
 
 export type HelpTocItem = {
   id: string;
@@ -29,7 +29,8 @@ export const tocItems: HelpTocItem[] = [
   { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
   { id: 'sicherung', label: '15. Sicherung und Wartung (Admin)' },
   { id: 'besuch', label: '16. Besucherseite (QR-Code/Vorlesen)' },
-  { id: 'legacy', label: '17. Info und Danksagung' },
+  { id: 'info', label: '17. Info' },
+  { id: 'danksagung', label: '18. Danksagung' },
 ];
 
 export const helpSections: HelpSection[] = [
@@ -44,9 +45,9 @@ export const helpSections: HelpSection[] = [
         </Typography>
         <ul>
           <li>Navigation über das Hamburger-Menü oben rechts.</li>
-          <li>Ohne Anmeldung sind nur Login, Hilfe und Break &amp; Play sichtbar.</li>
+          <li>Ohne Anmeldung sind Login, Hilfe, Break &amp; Play sowie Einladung, E-Mail-Bestätigung und Passwort-Wiederherstellung erreichbar.</li>
           <li>Nach der Anmeldung: Exponate, Versicherungsreport, Prüflisten — für Admins zusätzlich Kataloge und Admin.</li>
-          <li>Die Besucherseite ist als einzige Seite auch ohne Anmeldung erreichbar.</li>
+          <li>Die Besucherseite ist der einzige öffentlich erreichbare Bereich mit bewusst freigegebenen Exponatdaten.</li>
         </ul>
       </>
     ),
@@ -55,13 +56,29 @@ export const helpSections: HelpSection[] = [
     id: 'login',
     title: '2. Login und Rollen',
     body: (
-      <ul>
-        <li>Zwei Rollen: <strong>Erfasser</strong> und <strong>Admin</strong>.</li>
-        <li>Erfasser dürfen alles anlegen, ändern und bebildern.</li>
-        <li>Nur Admins dürfen Exponate löschen, Kataloge pflegen und Benutzer verwalten.</li>
-        <li>Passwort ändern über das Menü. Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern.</li>
-        <li>Wird ein Konto stillgelegt, endet auch eine offene Sitzung beim nächsten Zugriff.</li>
-      </ul>
+      <>
+        <ul>
+          <li>Zwei Rollen: <strong>Erfasser</strong> und <strong>Admin</strong>.</li>
+          <li>Erfasser dürfen alles anlegen, ändern und bebildern.</li>
+          <li>Nur Admins dürfen Exponate löschen, Kataloge pflegen und Benutzer verwalten.</li>
+          <li>Passwort ändern über das Menü. Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern.</li>
+          <li>Wird ein Konto stillgelegt, endet auch eine offene Sitzung beim nächsten Zugriff.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Einladung, Bestätigung und vergessenes Passwort</Typography>
+        <ol>
+          <li>Neue Benutzer erhalten ihren Benutzernamen in der Einladung. Beim Öffnen des Links wird er nochmals über den Passwortfeldern angezeigt. Das selbst gewählte Passwort bestätigt zugleich die E-Mail-Adresse.</li>
+          <li>Wer sein Passwort vergessen hat, wählt auf der Login-Seite <strong>Passwort vergessen?</strong> und gibt die hinterlegte E-Mail-Adresse ein.</li>
+          <li>Die Reset-Mail nennt den Benutzernamen. Nach dem Speichern erfolgt die Anmeldung mit diesem Namen und dem neuen Passwort.</li>
+          <li>Ist die Einladung oder Bestätigungsmail nicht mehr auffindbar, führt <strong>Bestätigungs-E-Mail erneut senden</strong> mit Benutzername oder E-Mail-Adresse zu einem neuen Link.</li>
+          <li>Auch die Bestätigungsmail nach einer Adressänderung nennt den Benutzernamen und führt zurück zur Anmeldung.</li>
+          <li>Einladungslinks gelten 7 Tage, Bestätigungslinks 24 Stunden und Reset-Links 30 Minuten. Jeder Link funktioniert nur einmal; eine Neuanforderung entwertet den vorherigen Link.</li>
+          <li>Die Anforderungsseite bestätigt aus Sicherheitsgründen immer nur, dass gegebenenfalls eine E-Mail versendet wurde. Auch bei einer unbekannten Adresse erscheint dieselbe Meldung.</li>
+          <li>Benutzername und Passwort sicher verwahren, nicht gemeinsam ungeschützt notieren und niemals weitergeben.</li>
+        </ol>
+        <Typography variant="body2" color="text.secondary">
+          Kommt keine Nachricht an, Spam-Ordner und eingegebene Adresse prüfen und frühestens nach zehn Minuten erneut anfordern. Danach einen Admin bitten, die hinterlegte Adresse und den Kontostatus zu kontrollieren.
+        </Typography>
+      </>
     ),
   },
   {
@@ -313,12 +330,33 @@ export const helpSections: HelpSection[] = [
     id: 'benutzer',
     title: '14. Benutzerverwaltung (Admin)',
     body: (
-      <ul>
-        <li>Menüpunkt <code>Admin</code>, nur für Admins.</li>
-        <li>Benutzer anlegen, Anzeigename und Rolle setzen, Passwort neu setzen, stilllegen.</li>
-        <li>Sie können sich nicht selbst die Adminrolle entziehen, sich nicht selbst stilllegen und sich nicht selbst löschen.</li>
-        <li>Passwort-Regeln: mindestens 8 Zeichen, Buchstaben und Ziffern. Die Stärke wird direkt unter dem Feld angezeigt.</li>
-      </ul>
+      <>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Die Administration gliedert sich in drei gleich aufgebaute Bereiche: Benutzerverwaltung,
+          Datensicherung und Wartung. Referenzdaten sind über den Knopf im Seitenkopf erreichbar.
+        </Typography>
+        <Typography variant="subtitle2" sx={{ mt: 1 }}>Benutzer anlegen und bearbeiten</Typography>
+        <ol>
+          <li>Im Menüpunkt <code>Admin</code> <strong>Benutzer anlegen</strong> wählen und Benutzername, persönliche E-Mail-Adresse, Anzeigename und Rolle erfassen.</li>
+          <li>Das Konto wird ohne Passwort gespeichert. Die Einladung wird automatisch verschickt und nennt den festgelegten Benutzernamen; der Empfänger setzt das Passwort selbst.</li>
+          <li>Über das Aktionsmenü lassen sich Stammdaten bearbeiten, Konten stilllegen oder löschen. Eine geänderte E-Mail-Adresse muss erneut bestätigt werden; bis dahin ist keine neue Anmeldung möglich.</li>
+        </ol>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Status und Aktionen</Typography>
+        <ul>
+          <li><strong>Einladung offen:</strong> Noch kein Passwort gesetzt. Einladung erneut senden oder den Einladungslink anzeigen.</li>
+          <li><strong>Bestätigung ausständig:</strong> Passwort vorhanden, aber die aktuelle E-Mail-Adresse ist noch nicht bestätigt. Bestätigung erneut senden oder Link persönlich übergeben.</li>
+          <li><strong>E-Mail bestätigt:</strong> Konto ist für den normalen Login bereit. Jetzt kann bei Bedarf <strong>Passwort-Reset per E-Mail</strong> ausgelöst werden.</li>
+          <li><strong>Inaktiv:</strong> Anmeldung und Mailaktionen sind gesperrt, bis das Konto wieder aktiviert wird.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Sicherer Umgang mit Links</Typography>
+        <ul>
+          <li>Den angezeigten Einladungslink nur verwenden, wenn die E-Mail-Zustellung nicht funktioniert oder der Empfänger persönlich bekannt ist. Er ist wie ein Passwort zu behandeln und nur über einen sicheren, persönlichen Weg weiterzugeben.</li>
+          <li>Nach dem Schließen lässt sich derselbe Klartext-Link nicht erneut anzeigen. Ein neuer Link entwertet den vorherigen.</li>
+          <li>Reset-Links werden dem Admin niemals angezeigt. Der Empfänger erhält sie ausschließlich an seine bestätigte Adresse.</li>
+          <li>Ein Reset ändert das Passwort erst beim Einlösen des Links und beendet danach bestehende Sitzungen. Das bloße Auslösen sperrt das bisherige Passwort nicht. Die Mail und der Dialog nennen den Benutzernamen.</li>
+          <li>Sie können sich nicht selbst die Adminrolle entziehen, sich nicht selbst stilllegen und sich nicht selbst löschen.</li>
+        </ul>
+      </>
     ),
   },
   {
@@ -327,7 +365,7 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <p>
-          Im Menüpunkt <code>Admin</code> stehen zwei Sicherungen bereit. Beide werden vor der
+          Im Bereich <code>Datensicherung</code> stehen zwei Sicherungen bereit. Beide werden vor der
           Auslieferung geprüft: Fehlt etwas, bricht der Vorgang mit einer Meldung ab, statt eine
           unbrauchbare Datei zu erzeugen.
         </p>
@@ -340,15 +378,16 @@ export const helpSections: HelpSection[] = [
           <li><strong>Datenbanksicherung</strong> (SQL): nur die Datenbank, ohne die hochgeladenen Dateien.</li>
         </ul>
         <p>
-          Die Datei landet in Ihrem Download-Ordner. <strong>Bewahren Sie sie ausserhalb des
+          Die Datei landet in Ihrem Download-Ordner. <strong>Bewahren Sie sie außerhalb des
           Servers auf</strong> — eine Sicherung, die neben den Daten liegt, ist im Ernstfall mit
           ihnen verloren. Ohne Cronjob beim Webhoster gibt es keine automatische Sicherung; machen
           Sie es zur Gewohnheit, etwa nach jeder Erfassungssitzung.
         </p>
         <p>
-          Der Abschnitt <code>Wartung</code> zeigt Widersprüche in den Daten, offene Entwürfe und
-          Auffälligkeiten bei den Beilagen — etwa eine Datei ohne Eintrag oder einen Eintrag ohne
-          Datei. Die Anzeige allein ändert nichts.
+          Der Bereich <code>Wartung</code> zeigt abgeschlossene Datensätze mit fehlenden Pflichtangaben,
+          Speicherbelegung, Erreichbarkeit des Beilagenspeichers und Auffälligkeiten bei den Beilagen —
+          etwa eine Datei ohne Eintrag oder einen Eintrag ohne Datei. Entwürfe zählen bewusst nicht als
+          unvollständige Abschlüsse. <code>Neu prüfen</code> aktualisiert den Befund, ändert aber keine Fachdaten.
         </p>
         <p>
           Gibt es Befunde bei den Beilagen, erscheint der Knopf <code>Aufräumen ausführen</code>.
@@ -377,44 +416,71 @@ export const helpSections: HelpSection[] = [
     ),
   },
   {
-    id: 'legacy',
-    title: '17. Info und Danksagung',
+    id: 'info',
+    title: '17. Info',
     body: (
       <>
-        <Divider sx={{ my: 2 }} />
-        <Typography variant="subtitle2">Danksagung (Komponenten)</Typography>
-        <ul>
-          <li>TypeScript</li>
-          <li>React</li>
-          <li>Vite</li>
-          <li>React Router</li>
-          <li>TanStack Query</li>
-          <li>React Hook Form</li>
-          <li>Zod</li>
-          <li>MUI (Material UI)</li>
-          <li>QRCode (node-qrcode)</li>
-          <li>Web Speech API</li>
-          <li>Fetch API</li>
-        </ul>
-        <Typography variant="subtitle2" sx={{ mt: 2 }}>
-          Software-Stack (Kurzüberblick)
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Das Museum-Archiv ist eine speziell für das Polizeimuseum Vorarlberg entwickelte Webanwendung.
+          Es unterstützt die langfristige, nachvollziehbare Erfassung und Vermittlung des Sammlungsbestands.
         </Typography>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Funktionsumfang</Typography>
         <ul>
-          <li>Frontend: React 19 + TypeScript, MUI, React Router, TanStack Query, React Hook Form.</li>
-          <li>Build: Vite (Dev-Server und Production-Build).</li>
-          <li>Backend: PHP 8.2 (REST-API, kein Framework).</li>
-          <li>Datenbank: MariaDB 12.1, Datenmodell v2 mit 50 Tabellen und 4 Prüf-Views.</li>
-          <li>Tests: Vitest + React Testing Library im Frontend, PHP-Integrationstests im Backend.</li>
+          <li>Strukturierte Erfassung von 18 Objektarten mit pflegbaren Fachkatalogen.</li>
+          <li>Recherche, Filter, Druck, CSV-Export, Beilagen, Wertehistorie und Qualitätsprüfungen.</li>
+          <li>Öffentliche Besucherseite mit QR-Code, Titelbild und Vorlesefunktion.</li>
+          <li>Rollenbasierter Zugang, verifizierte E-Mail-Adressen und einmalige Einladungs-, Bestätigungs- und Reset-Links.</li>
+          <li>Geprüfte Datenbank- und Vollsicherungen sowie Wartung für lokalen oder WebDAV-basierten Beilagenspeicher.</li>
         </ul>
-        <Typography variant="subtitle2" sx={{ mt: 2 }}>
-          Danksagung (Tools)
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Datenschutz und Verantwortung</Typography>
+        <ul>
+          <li>Öffentlich erscheinen nur Bezeichnung, Besonderheit und freigegebenes Titelbild eines über QR-Code aufgerufenen Exponats.</li>
+          <li>Interne Anmerkungen, Bewertungen, Verwaltungsdaten und Benutzerkonten bleiben angemeldeten Berechtigten vorbehalten.</li>
+          <li>Für fachliche Inhalte, Rechte an Bildern und die sichere externe Aufbewahrung von Sicherungen ist das Museum verantwortlich.</li>
+          <li>Bei Fragen zu Konto, Daten oder Bedienung bitte an einen Administrator des Museum-Archivs wenden.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Technischer Stand</Typography>
+        <ul>
+          <li>Frontend: React 19, TypeScript 5.9, MUI 7, React Router 7 und TanStack Query 5.</li>
+          <li>Backend: PHP 8.2 oder neuer mit REST-API und PHPMailer 6.</li>
+          <li>Datenbank: MariaDB 12.1, Datenmodell v2 mit 52 Tabellen und 4 Prüf-Views.</li>
+          <li>Qualitätssicherung: Vitest, React Testing Library und PHP-Integrationstests.</li>
+        </ul>
+        <Typography variant="body2" color="text.secondary">Stand der Hilfe: 15. August 2026</Typography>
+      </>
+    ),
+  },
+  {
+    id: 'danksagung',
+    title: '18. Danksagung',
+    body: (
+      <>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Dank gilt allen Mitarbeiterinnen und Mitarbeitern des Polizeimuseums Vorarlberg, die den Bestand
+          bewahren, fachlich erschließen und ihr Wissen für die digitale Dokumentation bereitstellen.
         </Typography>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Open-Source-Komponenten und Webstandards</Typography>
+        <ul>
+          <li>React, TypeScript, Vite, React Router und TanStack Query.</li>
+          <li>MUI und Emotion für Oberfläche und Gestaltung.</li>
+          <li>React Hook Form und Zod für Formulare und Validierung.</li>
+          <li>node-qrcode für QR-Codes und die Web Speech API für die Vorlesefunktion.</li>
+          <li>PHP, PHPMailer und MariaDB für API, E-Mail-Versand und Datenhaltung.</li>
+          <li>Vitest, React Testing Library, ESLint, Prettier und Docker für Entwicklung und Qualitätssicherung.</li>
+        </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Unterstützende Entwicklungswerkzeuge</Typography>
         <ul>
           <li>OpenAI Codex</li>
-          <li>Claude Code (Anthropic)</li>
+          <li>Claude Code von Anthropic</li>
         </ul>
         <Typography variant="body2" color="text.secondary">
-          © 2024-2026 Günther Meusburger
+          Die Namen und Marken der genannten Projekte gehören ihren jeweiligen Rechteinhabern.
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          © 2024–2026 Günther Meusburger ·{' '}
+          <Link href="https://www.meuse24.info" target="_blank" rel="noopener noreferrer">
+            www.meuse24.info
+          </Link>
         </Typography>
       </>
     ),

@@ -23,7 +23,7 @@ $previousNumber = (int) $pdo->query(
 )->fetchColumn();
 
 try {
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'D7-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'D7-Test', 'erfasser')")
         ->execute(['name' => 'd7_' . strtolower($suffix), 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
 

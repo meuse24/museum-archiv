@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 
 import { useAuth } from '../auth/AuthContext';
@@ -84,6 +84,8 @@ export function LoginPage() {
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? '...' : 'Login'}
         </Button>
+        <Button component={Link} to="/passwort-vergessen" size="small">Passwort vergessen?</Button>
+        <Button component={Link} to="/bestaetigung-anfordern" size="small">Konto noch nicht bestätigt?</Button>
         {user && (
           <Button variant="outlined" color="secondary" onClick={logout} disabled={loading || isSubmitting}>
             Logout

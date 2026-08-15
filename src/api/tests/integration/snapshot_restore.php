@@ -45,7 +45,7 @@ try {
     file_put_contents($corruptLog, 'not-json');
     touch($corruptLog, time() - 120 * 86400);
 
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Snapshot-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Snapshot-Test', 'erfasser')")
         ->execute(['name' => 'snapshot_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
     $detail = $pdo->query('SELECT id, zuordnung_id FROM katalog_detailtyp ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);

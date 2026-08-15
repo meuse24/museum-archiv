@@ -86,8 +86,8 @@ $process = null;
 try {
     foreach ([[$adminName, 'admin'], [$erfasserName, 'erfasser']] as [$name, $rolle]) {
         $pdo->prepare(
-            'INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) '
-            . "VALUES (:name, :hash, 'Sicherung-Test', :rolle)"
+            'INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) '
+            . "VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Sicherung-Test', :rolle)"
         )->execute([
             'name' => $name,
             'hash' => password_hash($password, PASSWORD_DEFAULT),

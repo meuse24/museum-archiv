@@ -1,6 +1,7 @@
-# API Contract (Draft)
+# API-Vertrag
 
-Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen werden noch gegen das echte Backend verifiziert.
+Stand: 15. August 2026. Die E-Mail-, Einladungs- und Recovery-Verträge sind
+implementiert, automatisiert getestet und produktiv ausgerollt.
 
 ## Basis
 - API-Versionierung: `/api/v1/...` bevorzugt; `/api/...` Alias.
@@ -15,12 +16,24 @@ Status: in Arbeit. Quelle aktuell: `docs/api.md` + eigene Notizen. Werte/Typen w
 - `GET /api/v1/auth/index.php/me` → `{ id, username, display_name, role }`; 401 bei fehlender oder inzwischen deaktivierter Session.
 - `POST /api/v1/auth/index.php/logout` → `204 No Content`; CSRF nötig.
 - `POST /api/v1/auth/index.php/password` → `204 No Content`; Fehler: `validation_error`, `old_password_incorrect`, `unauthorized`; CSRF nötig.
+- `POST /api/v1/auth/index.php/email-verification/request` mit `{ "identifier": "E-Mail oder Benutzername" }` → immer `202 { "accepted": true }`; öffentlich, ohne Session-CSRF.
+- `POST /api/v1/auth/index.php/email-verification/confirm` mit `{ "token": "…" }` → `204`; bestätigt ausschließlich die E-Mail-Adresse.
+- `POST /api/v1/auth/index.php/initial-password/confirm` mit `{ "token": "…", "new_password": "…" }` → `204`; setzt das erste Passwort und bestätigt zugleich die E-Mail-Adresse.
+- `POST /api/v1/auth/index.php/password-reset/request` mit `{ "email": "…" }` → immer `202 { "accepted": true }`; öffentlich, ohne Session-CSRF.
+- `POST /api/v1/auth/index.php/password-reset/confirm` mit `{ "token": "…", "new_password": "…" }` → `204`; erhöht `auth_version` und entwertet bestehende Sitzungen.
+- Ungültige, abgelaufene, verbrauchte oder zweckfremde Tokens ergeben einheitlich `400 { "error": "token_invalid" }`. Die Gültigkeiten betragen 7 Tage für die Ersteinrichtung, 24 Stunden für die E-Mail-Bestätigung und 30 Minuten für den Reset.
+- Request-Endpunkte verraten nie, ob ein Konto existiert oder bereit ist. Feste IP-Grenzen und ein zehnminütiger Cooldown je Konto und Zweck begrenzen den Versand.
 
 ## User-Verwaltung (Admin)
-- `GET /api/v1/users` → Array von `{ id, username, display_name, role, active, created_at, updated_at }` ohne soft-gelöschte Konten.
-- `POST /api/v1/users` → User-Objekt (201); erlaubt `username`, `display_name`, `password`, `role`; Fehler `duplicate_username`.
-- `PATCH /api/v1/users/{id}` → User-Objekt; erlaubt `display_name`, `role`, `active` und `password`.
-- `DELETE /api/v1/users/{id}` → `204 No Content`; setzt `active=false` und `deleted_at`, löscht nicht physisch.
+- Alle Routen verlangen Adminrolle; Mutationen zusätzlich CSRF. Das User-Objekt lautet `{ id, username, email, display_name, role, active, email_verified, password_set, created_at, updated_at }`.
+- `GET /api/v1/users` → Array aller nicht soft-gelöschten Konten.
+- `POST /api/v1/users` mit `{ username, email, display_name?, role }` → User-Objekt plus `invitation_email_sent` (201). Das Konto besitzt zunächst kein Passwort; ein Feld `password` wird mit `validation_error` abgewiesen.
+- `PATCH /api/v1/users/{id}` erlaubt `email`, `display_name`, `role` und `active`, aber kein Passwort. Eine geänderte Adresse setzt `email_verified=false`, widerruft offene Tokens und löst eine neue Einladung oder Bestätigung aus; die Antwort enthält dann `verification_email_sent`.
+- `POST /api/v1/users/{id}/invitation` mit `{ "deliver": "mail" }` → `{ "email_sent": boolean, "delivery_status": "sent|cooldown|failed" }`; bei einem bereits vollständig eingerichteten Konto zusätzlich `already_complete=true`.
+- `POST /api/v1/users/{id}/invitation` mit `{ "deliver": "link" }` → `{ "invitation_url": "…" }`. Dies ist die einzige Adminantwort mit einem Klartext-Token; der Aufruf wird protokolliert und entwertet ältere Tokens desselben Zwecks.
+- `POST /api/v1/users/{id}/password-reset-email` → `{ "email_sent": boolean, "delivery_status": "sent|cooldown|failed" }`. Nur für aktive Konten mit Passwort und bestätigter E-Mail; ein Reset-Link wird niemals zurückgegeben. Damit kann die Adminoberfläche einen Cooldown von einem SMTP-Fehler unterscheiden.
+- `DELETE /api/v1/users/{id}` → `204`; Soft-Delete, Passwort und offene Tokens werden ungültig, die echte E-Mail-Adresse wird anonymisiert und damit zur erneuten Verwendung freigegeben.
+- Konflikte heißen `duplicate_username` beziehungsweise `duplicate_email` (409). Selbst-Downgrade, Selbst-Deaktivierung und Selbst-Löschung bleiben gesperrt.
 
 ## Kataloge
 - Alle Antworten enthalten ausschließlich `aktiv=1 AND deleted_at IS NULL` und sind nach `sortierung`, `bezeichnung` geordnet.

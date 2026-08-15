@@ -20,7 +20,7 @@ $userId = null;
 $exhibitIds = [];
 
 try {
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'D2-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'D2-Test', 'erfasser')")
         ->execute(['name' => 'd2_' . strtolower($suffix), 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
     $detailType = $pdo->query('SELECT id, zuordnung_id FROM katalog_detailtyp WHERE aktiv = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1')->fetch();

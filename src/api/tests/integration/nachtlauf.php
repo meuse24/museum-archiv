@@ -30,7 +30,7 @@ $userId = null;
 $exhibitIds = [];
 
 try {
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'D6-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'D6-Test', 'erfasser')")
         ->execute(['name' => 'd6_' . strtolower($suffix), 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
 
@@ -111,7 +111,7 @@ try {
     $dump = (string) file_get_contents($dumpPfad);
     $tabellen = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
     $views = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'VIEW'")->fetchAll(PDO::FETCH_COLUMN);
-    assertD6(count($tabellen) === 50, 'The v2 schema no longer has 50 base tables');
+    assertD6(count($tabellen) === 52, 'The v2 schema no longer has 52 base tables');
     assertD6(count($views) === 4, 'The v2 schema no longer has 4 views');
     foreach ($tabellen as $tabelle) {
         assertD6(
@@ -199,4 +199,4 @@ try {
     d6Aufraeumen($ziel);
 }
 
-fwrite(STDOUT, "D6 nightly run OK: report contains the planted defect, dump holds all 50 tables and the marker row\n");
+fwrite(STDOUT, "D6 nightly run OK: report contains the planted defect, dump holds all 52 tables and the marker row\n");

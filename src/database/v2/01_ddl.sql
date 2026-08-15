@@ -112,7 +112,7 @@ DROP TABLE IF EXISTS
   aktenplan, katalog_schaetzer, katalog_zustandsanmerkung, katalog_zustand,
   katalog_herkunftsart, katalog_verfuegbarkeit, katalog_ablage,
   katalog_raum, katalog_standort, katalog_epoche, katalog_detailtyp,
-  katalog_zuordnung, nummernkreis, benutzer;
+  katalog_zuordnung, nummernkreis, schema_migration, benutzer_token, benutzer;
 SET FOREIGN_KEY_CHECKS = 1;
 
 
@@ -123,7 +123,10 @@ SET FOREIGN_KEY_CHECKS = 1;
 CREATE TABLE benutzer (
   id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   benutzername   VARCHAR(50)  NOT NULL,
-  passwort_hash  VARCHAR(255) NOT NULL,
+  passwort_hash  VARCHAR(255) NULL,
+  email          VARCHAR(254) NOT NULL,
+  email_verified_at DATETIME NULL,
+  auth_version   INT UNSIGNED NOT NULL DEFAULT 1,
   anzeigename    VARCHAR(120) NULL,
   rolle          ENUM('erfasser','admin') NOT NULL DEFAULT 'erfasser'
                  COMMENT 'ENUM zulaessig: Rollenmodell der Anwendung, aendert sich nur mit Code',
@@ -131,9 +134,38 @@ CREATE TABLE benutzer (
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted_at     DATETIME     NULL,
-  UNIQUE KEY uq_benutzer_name (benutzername)
+  UNIQUE KEY uq_benutzer_name (benutzername),
+  UNIQUE KEY uq_benutzer_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Anmeldung an der REST-API';
+
+CREATE TABLE benutzer_token (
+  id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  benutzer_id    BIGINT UNSIGNED NOT NULL,
+  zweck          ENUM('initial_password','email_verification','password_reset') NOT NULL,
+  token_hash     BINARY(32) NOT NULL,
+  expires_at     DATETIME NOT NULL,
+  used_at        DATETIME NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_benutzer_token_hash (token_hash),
+  KEY idx_benutzer_token_status (benutzer_id, zweck, used_at, expires_at),
+  CONSTRAINT fk_benutzer_token_benutzer FOREIGN KEY (benutzer_id)
+    REFERENCES benutzer(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Einmalige Einladungs-, Verifizierungs- und Passwort-Reset-Tokens';
+
+CREATE TABLE schema_migration (
+  migration      VARCHAR(120) PRIMARY KEY,
+  applied_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Journal der ausschliesslich vorwaerts laufenden Migrationen';
+
+-- Diese Migrationen sind im Neuaufbau bereits enthalten. Der Eintrag sorgt
+-- dafuer, dass derselbe Schema-Preflight fuer Neuinstallationen und
+-- vorwaerts migrierte Bestandsdatenbanken gilt.
+INSERT INTO schema_migration (migration) VALUES
+  ('20260815_01_email_auth_expand'),
+  ('20260815_02_email_auth_enforce');
 
 -- Race-freie Vergabe der Objektnummer: SELECT ... FOR UPDATE in derselben
 -- Transaktion wie der INSERT in exponat. Siehe Data_Migration.md, Kap. 8.

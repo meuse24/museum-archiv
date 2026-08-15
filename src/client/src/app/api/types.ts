@@ -149,7 +149,10 @@ export type AuthUser = {
 export type User = {
   id: number;
   username: string;
+  email: string;
   display_name: string | null;
   role: 'erfasser' | 'admin';
   active: boolean;
+  email_verified: boolean;
+  password_set: boolean;
 };

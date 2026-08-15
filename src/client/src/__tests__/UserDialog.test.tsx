@@ -4,12 +4,12 @@ import { useForm } from 'react-hook-form';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { User } from '../app/api/types';
-import { UserDialog } from '../app/pages/admin/UserDialog';
+import { UserDialog, type UserFormValues } from '../app/pages/admin/UserDialog';
 
 type RenderOptions = {
   selectedUser: User | null;
   onCancel?: () => void;
-  onSubmit?: (values: { username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }) => void;
+  onSubmit?: (values: UserFormValues) => void;
 };
 
 const renderDialog = ({ selectedUser, onCancel, onSubmit }: RenderOptions) => {
@@ -17,11 +17,11 @@ const renderDialog = ({ selectedUser, onCancel, onSubmit }: RenderOptions) => {
   const handleSubmit = onSubmit ?? vi.fn();
 
   const Wrapper = () => {
-    const form = useForm<{ username: string; display_name: string; password?: string; role: 'erfasser' | 'admin'; active: boolean }>({
+    const form = useForm<UserFormValues>({
       defaultValues: {
         username: selectedUser?.username ?? '',
+        email: selectedUser?.email ?? '',
         display_name: selectedUser?.display_name ?? '',
-        password: '',
         role: 'erfasser',
         active: selectedUser?.active ?? true,
       },
@@ -33,12 +33,7 @@ const renderDialog = ({ selectedUser, onCancel, onSubmit }: RenderOptions) => {
         onCancel={handleCancel}
         onSubmit={handleSubmit}
         open
-        policyMessage=""
         selectedUser={selectedUser}
-        showPasswordMeter={false}
-        strengthColor="green"
-        strengthLabel="gut"
-        strengthPercent={60}
         submitBusy={false}
       />
     );
@@ -55,20 +50,21 @@ describe('UserDialog', () => {
     expect(screen.getByText('Neuer Benutzer')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Benutzername'), 'alice');
-    await user.type(screen.getByLabelText('Passwort'), 'secret');
+    await user.type(screen.getByLabelText('E-Mail-Adresse'), 'alice@example.at');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
     await waitFor(() => {
-      expect(handleSubmit).toHaveBeenCalledWith({ username: 'alice', display_name: '', password: 'secret', role: 'erfasser', active: true });
+      expect(handleSubmit).toHaveBeenCalledWith({ username: 'alice', email: 'alice@example.at', display_name: '', role: 'erfasser', active: true });
     });
   });
 
   it('renders edit mode with disabled username', () => {
-    renderDialog({ selectedUser: { id: 3, username: 'bob', display_name: 'Bob', role: 'admin', active: true } });
+    renderDialog({ selectedUser: { id: 3, username: 'bob', email: 'bob@example.at', display_name: 'Bob', role: 'admin', active: true, email_verified: true, password_set: true } });
 
     expect(screen.getByText('Benutzer bearbeiten (#3)')).toBeInTheDocument();
     expect(screen.getByLabelText('Benutzername')).toBeDisabled();
-    expect(screen.getByLabelText('Passwort (optional)')).toBeInTheDocument();
+    expect(screen.getByLabelText('E-Mail-Adresse')).toHaveValue('bob@example.at');
+    expect(screen.queryByLabelText(/Passwort/)).not.toBeInTheDocument();
   });
 
   it('calls onCancel when cancelled', async () => {

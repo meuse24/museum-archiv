@@ -93,11 +93,16 @@ function museum_apply_rate_limit(string $scope, ?int $maxRequests = null, ?int $
 {
     if ($maxRequests === null) {
         $env = getenv('MUSEUM_RATE_LIMIT_PER_MINUTE');
-        $maxRequests = $env === false ? 0 : (int) $env;
+        // Sicherer Default auch unter PHP-FPM/CGI, wo Apache SetEnv nicht
+        // zwingend als Prozess-Umgebungsvariable ankommt. Mit 0 explizit
+        // deaktivierbar, etwa in isolierten Integrationstests.
+        $value = $env === false ? '' : trim((string) $env);
+        $maxRequests = $value === '' ? 60 : (int) $value;
     }
     if ($windowSeconds === null) {
         $env = getenv('MUSEUM_RATE_LIMIT_WINDOW_SECONDS');
-        $windowSeconds = $env === false ? 60 : (int) $env;
+        $value = $env === false ? '' : trim((string) $env);
+        $windowSeconds = $value === '' ? 60 : (int) $value;
     }
 
     if ($maxRequests <= 0) {

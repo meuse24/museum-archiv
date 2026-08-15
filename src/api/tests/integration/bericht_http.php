@@ -67,7 +67,7 @@ $previousNumber = (int) $pdo->query(
 
 try {
     $pdo->prepare(
-        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Report-Test', 'admin')"
+        "INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Report-Test', 'admin')"
     )->execute(['name' => $username, 'hash' => password_hash($password, PASSWORD_DEFAULT)]);
 
     $descriptors = [0 => ['pipe', 'r'], 1 => ['file', $serverLog, 'a'], 2 => ['file', $serverLog, 'a']];

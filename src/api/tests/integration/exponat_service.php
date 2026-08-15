@@ -20,7 +20,7 @@ $suffix = bin2hex(random_bytes(5));
 $pdo->beginTransaction();
 try {
     $pdo->prepare(
-        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Test', 'admin')"
+        "INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Test', 'admin')"
     )->execute(['name' => 'test_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
     $types = $pdo->query(

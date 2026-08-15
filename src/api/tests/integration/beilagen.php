@@ -53,7 +53,7 @@ $orphanTargets = [];
 try {
     $column = $pdo->query("SHOW COLUMNS FROM exponat_beilage LIKE 'datei_fehlt'")->fetchColumn();
     assertAttachment($column !== false, 'Apply src/database/v2/04_beilagen.sql before running this test');
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'Beilagen-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'Beilagen-Test', 'erfasser')")
         ->execute(['name' => 'beilage_' . $suffix, 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
     $detail = $pdo->query('SELECT id, zuordnung_id FROM katalog_detailtyp ORDER BY id LIMIT 1')->fetch();

@@ -115,7 +115,7 @@ try {
     // mit einer kleinen Fixture trotzdem die harte Kantenbegrenzung.
     putenv('MUSEUM_IMAGE_MAX_EDGE_PX=120');
     $pdo->prepare(
-        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'HTTP-Test', 'admin')"
+        "INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'HTTP-Test', 'admin')"
     )->execute(['name' => $username, 'hash' => password_hash($password, PASSWORD_DEFAULT)]);
 
     $descriptors = [

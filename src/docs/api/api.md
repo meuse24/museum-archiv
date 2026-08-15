@@ -1,5 +1,59 @@
 # API
 
+## E-Mail, Einladung und Passwort-Wiederherstellung
+
+Neue Benutzer werden ohne Passwort angelegt. `POST /api/v1/users` verlangt
+`username`, `email` und `role`; ein übergebenes `password` wird abgewiesen. Der
+Empfänger setzt sein Passwort über den einmaligen Einladungslink und bestätigt
+damit zugleich seine E-Mail-Adresse. Benutzerantworten enthalten zusätzlich
+`email`, `email_verified` und `password_set`, sodass die Oberfläche zwischen
+„Einladung offen“, „Bestätigung ausständig“ und einem eingerichteten Konto
+unterscheiden kann.
+
+Adminaktionen (Adminrolle und CSRF erforderlich):
+
+- `POST /api/v1/users/{id}/invitation` mit `deliver=mail|link`
+- `POST /api/v1/users/{id}/password-reset-email`
+
+`deliver=mail` antwortet mit `email_sent` und `delivery_status` (`sent`,
+`cooldown` oder `failed`); `deliver=link` versendet nichts und
+liefert einmalig `invitation_url`. Nur dieser Einladungsweg darf einen
+Klartext-Token an einen Admin ausgeben. Der Passwort-Reset liefert niemals
+einen Link. Eine Änderung der E-Mail-Adresse setzt deren Bestätigung zurück,
+widerruft offene Tokens und versendet passend zum Kontostand eine neue
+Einladung oder Bestätigung. Passwörter lassen sich über die Benutzer-API weder
+anlegen noch ändern.
+
+Öffentliche Endpunkte (bewusst ohne Session-CSRF, dafür mit festen Rate-Limits
+und kontobezogenem Cooldown):
+
+- `POST /api/v1/auth/email-verification/request`
+- `POST /api/v1/auth/email-verification/confirm`
+- `POST /api/v1/auth/initial-password/confirm`
+- `POST /api/v1/auth/password-reset/request`
+- `POST /api/v1/auth/password-reset/confirm`
+
+Anforderungs-Endpunkte antworten immer neutral mit `202`. Tokens sind
+zweckgebunden, einmalig und nur als SHA-256-Hash gespeichert. Ein erfolgreicher
+Passwort-Reset erhöht `auth_version` und macht bestehende Sitzungen ungültig.
+Die Laufzeiten sind 7 Tage (`initial_password`), 24 Stunden
+(`email_verification`) und 30 Minuten (`password_reset`). Neue Anforderungen
+sind zusätzlich zum IP-Limit je Konto und Zweck zehn Minuten lang gedrosselt.
+Der Cooldown wird vollständig in SQL gegen `UTC_TIMESTAMP()` ausgewertet;
+PHP- und Datenbank-Zeitzonen können ihn daher weder verlängern noch umgehen.
+
+Request-Bodies und Erfolgsstatus:
+
+- `email-verification/request`: `{ "identifier": "E-Mail oder Benutzername" }` → `202 { "accepted": true }`
+- `email-verification/confirm`: `{ "token": "…" }` → `204`
+- `initial-password/confirm`: `{ "token": "…", "new_password": "…" }` → `204`
+- `password-reset/request`: `{ "email": "…" }` → `202 { "accepted": true }`
+- `password-reset/confirm`: `{ "token": "…", "new_password": "…" }` → `204`
+
+Ungültige, abgelaufene, bereits verwendete und zweckfremde Tokens liefern
+einheitlich `400 token_invalid`. E-Mail-Links tragen den Token im URL-Fragment;
+das Frontend entfernt ihn sofort aus der sichtbaren Adresse.
+
 ## Versionierung
 
 - Alle API-Endpoints sind unter `/api/v1/...` verfügbar.
@@ -27,7 +81,7 @@
 - `MUSEUM_QUARANTINE_RETENTION_DAYS` (optional; Default `90`; Mindestaufbewahrung fuer verwaiste Dateien in `.verwaist/`, mindestens `1`)
 - `MUSEUM_QUARANTINE_SCAN_TTL_SECONDS` (optional; Default `86400`; Gueltigkeitsdauer eines vollstaendigen technischen Quarantaene-Inventars, mindestens `60`; Mutationen invalidieren es sofort)
 - `MUSEUM_LOG_FILE` (optional; Pfad zu JSONL-Logfile, z. B. `C:\xampp\htdocs\museum\logs\api.jsonl`)
-- `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; z. B. `120`, `0` = aus)
+- `MUSEUM_RATE_LIMIT_PER_MINUTE` (optional; Default `60`, `0` = bewusst aus)
 - `MUSEUM_RATE_LIMIT_UPLOAD_PER_MINUTE` (optional; z. B. `30`, `0` = aus)
 - `MUSEUM_RATE_LIMIT_WINDOW_SECONDS` (optional; Default `60`)
 - `MUSEUM_FORCE_SECURE_COOKIES` (optional; `1` erzwingt Secure-Cookies)
@@ -81,16 +135,6 @@ Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `sr
   - Response: `204 No Content` (Session wird geloescht)
 
 - `GET /api/v1/auth/csrf-token`
-  - Response: `{ "csrf_token": "..." }`
-  - Fehler: `unauthorized` (401)
-
-- `POST /api/v1/auth/password`
-  - Body: `{ "old_password": "...", "new_password": "..." }`
-  - Response: `204 No Content`
-  - Fehler: `validation_error` (400), `old_password_incorrect` (400), `unauthorized` (401)
-  - **Hinweis:** Benoetigt CSRF-Token
-
-- `GET /api/v1/auth/csrf-token`
   - Response: `{ "csrf_token": "64_hex_chars..." }`
   - Beschreibung: Liefert CSRF-Token fuer die aktuelle Session
   - Token ist 24h gueltig und rotiert automatisch
@@ -106,23 +150,35 @@ Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `sr
 #### User-Verwaltung (Admin only)
 
 - `GET /api/v1/users`
-  - Response: Array von `{ id, username, display_name, role, active, created_at, updated_at }`
+  - Response: Array von `{ id, username, email, display_name, role, active, email_verified, password_set, created_at, updated_at }`
 
 - `POST /api/v1/users`
-  - Body: `{ "username": "...", "display_name": "...", "password": "...", "role": "erfasser|admin" }`
-  - Response: User-Objekt (201)
+  - Body: `{ "username": "...", "email": "...", "display_name": "...", "role": "erfasser|admin" }`
+  - Response: User-Objekt plus `invitation_email_sent` (201)
+  - Verhalten: legt das Konto ohne Passwort an und versucht anschließend, die Einladung zu versenden
 
 - `PATCH /api/v1/users/{id}`
-  - Body: beliebige Kombination aus `display_name`, `role`, `active` und `password`
-  - Response: User-Objekt (200)
+  - Body: beliebige Kombination aus `email`, `display_name`, `role` und `active`
+  - Response: User-Objekt (200), bei Adressänderung zusätzlich `verification_email_sent`
+  - Verhalten bei neuer Adresse: Bestätigung zurücksetzen, offene Tokens widerrufen und neue Einladung/Bestätigung versenden
+
+- `POST /api/v1/users/{id}/invitation`
+  - Body: `{ "deliver": "mail" }` → `{ "email_sent": true|false }`
+  - Body: `{ "deliver": "link" }` → `{ "invitation_url": "…" }`; kein Mailversand
+
+- `POST /api/v1/users/{id}/password-reset-email`
+  - Body: `{}`
+  - Response: `{ "email_sent": true|false }`
+  - Verhalten: nur für aktive, bestätigte Konten mit gesetztem Passwort; liefert niemals einen Reset-Link
 
 - `DELETE /api/v1/users/{id}`
   - Response: `204 No Content`
-  - Verhalten: Soft-Delete (`aktiv=0`, `deleted_at` gesetzt)
+  - Verhalten: Soft-Delete; Passwort entfernen, Adresse anonymisieren und offene Tokens widerrufen
 
 Fehler (alle User-Endpunkte):
 - `unauthorized` (401), `forbidden` (403), `validation_error` (400)
-- `duplicate_username` (409) bei `POST`
+- `duplicate_username` oder `duplicate_email` (409)
+- Ein übergebenes `password` wird bei POST und PATCH als `not_allowed` abgewiesen.
 
 #### Kataloge (lesend)
 
@@ -248,13 +304,13 @@ Der v2-Erfassungsclient legt nach Zuordnung und Detailtyp einen Entwurf an und e
 
 ### Zugriffsschutz
 
-- Alle Mutations-Endpunkte (`POST`, `PUT`, `PATCH`, `DELETE`) erfordern Login.
-- **CSRF-Schutz:** Alle Mutations (außer `POST /api/v1/auth/login`) erfordern CSRF-Token
+- Alle fachlichen Mutations-Endpunkte (`POST`, `PUT`, `PATCH`, `DELETE`) erfordern Login.
+- **CSRF-Schutz:** Alle Mutationen außer Login und den öffentlichen Einladungs-/Bestätigungs-/Reset-Endpunkten erfordern ein CSRF-Token.
   - Token via `GET /api/v1/auth/csrf-token` abrufen
   - Token im Header `X-CSRF-Token` oder POST-Body `csrf_token` senden
   - Fehler: `csrf_token_missing` (403), `csrf_token_invalid` (403)
 - `GET|POST|PATCH|DELETE /api/v1/users` ist auf `admin` beschraenkt.
-  - `PATCH` erlaubt `role` und/oder `password`.
+  - `PATCH` erlaubt `email`, `display_name`, `role` und/oder `active`, aber kein Passwort.
   - `DELETE` von eigenem User ist blockiert (`cannot_delete_self`).
   - Eigenes Admin-Role-Downgrade ist blockiert (`cannot_demote_self`).
 

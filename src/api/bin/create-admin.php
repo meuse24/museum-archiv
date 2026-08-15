@@ -17,6 +17,7 @@ if (PHP_SAPI !== 'cli') {
 $username = trim((string) (getenv('MUSEUM_ADMIN_USERNAME') ?: 'admin'));
 $displayName = trim((string) (getenv('MUSEUM_ADMIN_DISPLAY_NAME') ?: 'Administrator'));
 $password = (string) (getenv('MUSEUM_ADMIN_PASSWORD') ?: '');
+$email = museum_normalize_email((string) (getenv('MUSEUM_ADMIN_EMAIL') ?: ''));
 
 if (!preg_match('/^[A-Za-z0-9._-]{3,50}$/', $username)) {
     fwrite(STDERR, "MUSEUM_ADMIN_USERNAME ist ungueltig.\n");
@@ -30,6 +31,10 @@ if (museum_password_validation_error($password, true) !== null) {
     fwrite(STDERR, "MUSEUM_ADMIN_PASSWORD muss mindestens 8 Zeichen sowie Buchstaben und Zahlen enthalten.\n");
     exit(1);
 }
+if (museum_email_validation_error($email, true) !== null) {
+    fwrite(STDERR, "MUSEUM_ADMIN_EMAIL muss eine gueltige E-Mail-Adresse enthalten.\n");
+    exit(1);
+}
 
 $hash = museum_auth_hash_password($password);
 
@@ -39,12 +44,14 @@ $hash = museum_auth_hash_password($password);
 // ausschliesslich der Hash.
 if (in_array('--sql', $argv, true)) {
     fwrite(STDOUT, sprintf(
-        "INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle, aktiv, deleted_at)\n"
-        . "VALUES ('%s', '%s', '%s', 'admin', 1, NULL)\n"
+        "INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle, aktiv, deleted_at)\n"
+        . "VALUES ('%s', '%s', '%s', CURRENT_TIMESTAMP, '%s', 'admin', 1, NULL)\n"
         . "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash),\n"
+        . "  email = VALUES(email), email_verified_at = CURRENT_TIMESTAMP, auth_version = auth_version + 1,\n"
         . "  anzeigename = VALUES(anzeigename), rolle = 'admin', aktiv = 1, deleted_at = NULL;\n",
         addslashes($username),
         addslashes($hash),
+        addslashes($email),
         addslashes($displayName)
     ));
     exit(0);
@@ -66,14 +73,16 @@ if ($vorhandeneTabellen !== 2) {
     exit(1);
 }
 $stmt = $pdo->prepare(
-    'INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle, aktiv, deleted_at) '
-    . "VALUES (:username, :password_hash, :display_name, 'admin', 1, NULL) "
-    . "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash), "
+    'INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle, aktiv, deleted_at) '
+    . "VALUES (:username, :password_hash, :email, CURRENT_TIMESTAMP, :display_name, 'admin', 1, NULL) "
+    . "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash), email = VALUES(email), "
+    . "email_verified_at = CURRENT_TIMESTAMP, auth_version = auth_version + 1, "
     . "anzeigename = VALUES(anzeigename), rolle = 'admin', aktiv = 1, deleted_at = NULL"
 );
 $stmt->execute([
     'username' => $username,
     'password_hash' => $hash,
+    'email' => $email,
     'display_name' => $displayName === '' ? null : $displayName,
 ]);
 

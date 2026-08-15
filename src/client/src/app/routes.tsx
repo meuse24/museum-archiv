@@ -11,6 +11,7 @@ import { RequireAuth } from './auth/RequireAuth';
 import { MenuCard } from './components/MenuCard';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
+import { EmailVerificationPage, ForgotPasswordPage, InitialPasswordPage, PasswordResetPage, ResendVerificationPage } from './pages/AuthRecoveryPages';
 
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const CatalogAdminPage = lazy(() => import('./pages/CatalogAdminPage').then((m) => ({ default: m.CatalogAdminPage })));
@@ -206,6 +207,11 @@ export function AppRoutes() {
       />
       <Route element={<Layout />}>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/passwort-setzen" element={<InitialPasswordPage />} />
+        <Route path="/passwort-vergessen" element={<ForgotPasswordPage />} />
+        <Route path="/passwort-zuruecksetzen" element={<PasswordResetPage />} />
+        <Route path="/email-bestaetigen" element={<EmailVerificationPage />} />
+        <Route path="/bestaetigung-anfordern" element={<ResendVerificationPage />} />
         <Route
           path="/hilfe"
           element={

@@ -1,50 +1,34 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { AdminHeader } from '../app/pages/admin/AdminHeader';
+import { AdminSection } from '../app/pages/admin/AdminSection';
 
-const renderHeader = (props: { backupBusy: boolean; onFullBackup: () => void; onNewUser: () => void; onSqlBackup: () => void }) =>
-  render(
-    <MemoryRouter>
-      <AdminHeader {...props} />
-    </MemoryRouter>
-  );
+describe('Admin layout', () => {
+  it('shows a clear page title and the reference-data action', () => {
+    render(<MemoryRouter><AdminHeader /></MemoryRouter>);
 
-describe('AdminHeader', () => {
-  it('calls onNewUser from the menu', async () => {
-    const user = userEvent.setup();
-    const onNewUser = vi.fn();
-
-    renderHeader({
-      backupBusy: false,
-      onFullBackup: vi.fn(),
-      onNewUser,
-      onSqlBackup: vi.fn(),
-    });
-
-    await user.click(screen.getByLabelText('Admin-Aktionen'));
-    await user.click(await screen.findByText('Neuer Benutzer'));
-
-    expect(onNewUser).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Administration', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Referenzdaten/ })).toHaveAttribute('href', '/referenzdaten');
   });
 
-  it('disables backup actions while busy', async () => {
-    const user = userEvent.setup();
+  it('labels every functional area as a standalone section', () => {
+    render(
+      <AdminSection
+        id="testbereich"
+        title="Testbereich"
+        description="Beschreibung des Bereichs"
+        icon={<span>Icon</span>}
+        action={<button type="button">Aktion</button>}
+      >
+        Inhalt
+      </AdminSection>,
+    );
 
-    renderHeader({
-      backupBusy: true,
-      onFullBackup: vi.fn(),
-      onNewUser: vi.fn(),
-      onSqlBackup: vi.fn(),
-    });
-
-    await user.click(screen.getByLabelText('Admin-Aktionen'));
-    const sqlBackup = await screen.findByText('SQL-Backup');
-    const fullBackup = await screen.findByText('Vollbackup');
-
-    expect(sqlBackup).toHaveAttribute('aria-disabled', 'true');
-    expect(fullBackup).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('region', { name: 'Testbereich' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Testbereich', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText('Beschreibung des Bereichs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aktion' })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -7,16 +7,32 @@ const dest = path.join(root, 'dist');
 
 mkdirSync(dest, { recursive: true });
 
+const composerAutoload = path.join(root, 'src', 'api', 'vendor', 'autoload.php');
+if (!existsSync(composerAutoload)) {
+  throw new Error('Backend-Abhaengigkeiten fehlen: cd src/api && composer install --no-dev --optimize-autoloader');
+}
+
 const syncDir = (srcDir, destDir, filter) => {
   rmSync(destDir, { recursive: true, force: true });
   cpSync(srcDir, destDir, { recursive: true, force: true, filter });
 };
 
+// Reale Provider-Konfigurationen duerfen niemals im transportierbaren Paket
+// landen. Sie werden auf dem Zielsystem separat mit restriktiven Rechten
+// verwaltet; nur bereinigte *.example.php-Dateien gehoeren nach dist/.
+const sensitiveConfigPattern = /\.(?:local|remote)\.php$/;
+
 syncDir(
   path.join(root, 'src', 'config'),
   path.join(dest, 'config'),
-  (src) => path.basename(src) !== 'db.local.php'
+  (src) => !sensitiveConfigPattern.test(path.basename(src))
 );
+
+for (const name of ['db.local.php', 'db.remote.php', 'mail.remote.php', 'webdav.remote.php']) {
+  if (existsSync(path.join(dest, 'config', name))) {
+    throw new Error(`Sicherheitsfehler: ${name} darf nicht im Deployment-Paket liegen`);
+  }
+}
 
 // Die Integrationstests gehoeren nicht ins Deployment: Sie legen Testdaten an
 // und wieder weg, und auf dem Webspace waeren sie per URL aufrufbar.
@@ -25,6 +41,33 @@ syncDir(
   path.join(dest, 'api'),
   (src) => !/[\\/]api[\\/]tests([\\/]|$)/.test(src),
 );
+
+// Schema, Verifikation und Vorwaertsmigrationen gehoeren zum Release. So ist
+// der Migrationsrunner im Paket nicht von separat hochgeladenen SQL-Dateien
+// abhaengig und eine Neuinstallation verwendet exakt den Stand des Codes.
+syncDir(
+  path.join(root, 'src', 'database', 'v2'),
+  path.join(dest, 'database', 'v2'),
+);
+
+const requiredDatabaseFiles = [
+  '01_ddl.sql',
+  '02_seed.sql',
+  '03_verify.sql',
+  'migrations/20260815_01_email_auth_expand.sql',
+  'migrations/20260815_02_email_auth_enforce.sql',
+];
+for (const name of requiredDatabaseFiles) {
+  if (!existsSync(path.join(dest, 'database', 'v2', name))) {
+    throw new Error(`Datenbankdatei fehlt im Deployment-Paket: ${name}`);
+  }
+}
+const packagedDdl = readFileSync(path.join(dest, 'database', 'v2', '01_ddl.sql'), 'utf8').replace(/\s+/g, ' ');
+for (const marker of ['email VARCHAR(254) NOT NULL', 'email_verified_at DATETIME NULL', 'CREATE TABLE benutzer_token', 'uq_benutzer_email']) {
+  if (!packagedDdl.includes(marker)) {
+    throw new Error(`Aktuelles E-Mail-Schema fehlt im Deployment-DDL: ${marker}`);
+  }
+}
 
 const htaccessSrc = path.join(root, 'src', 'client', 'public', '.htaccess');
 const htaccessDest = path.join(dest, '.htaccess');

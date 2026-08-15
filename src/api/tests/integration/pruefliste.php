@@ -36,7 +36,7 @@ try {
     // faelschlich gruen oder rot faerben.
     $konsistenzVorher = $repository->konsistenz()['totalItems'];
 
-    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, anzeigename, rolle) VALUES (:name, :hash, 'D5-Test', 'erfasser')")
+    $pdo->prepare("INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle) VALUES (:name, :hash, CONCAT(UUID(), '@example.invalid'), CURRENT_TIMESTAMP, 'D5-Test', 'erfasser')")
         ->execute(['name' => 'd5_' . strtolower($suffix), 'hash' => password_hash('not-used', PASSWORD_DEFAULT)]);
     $userId = (int) $pdo->lastInsertId();
 

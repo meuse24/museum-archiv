@@ -21,7 +21,7 @@ declare(strict_types=1);
  *
  * @param list<string> $scopes Bereiche, die der Test benutzt
  */
-function museum_test_bremse_zuruecksetzen(array $scopes = ['auth', 'auth_login']): void
+function museum_test_bremse_zuruecksetzen(array $scopes = ['auth', 'auth_login', 'auth_mail', 'auth_token', 'invitation_link']): void
 {
     foreach ($scopes as $scope) {
         foreach (['127.0.0.1', '::1'] as $ip) {

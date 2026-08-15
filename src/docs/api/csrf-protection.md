@@ -1,5 +1,13 @@
 # CSRF-Schutz Dokumentation
 
+Die öffentlichen Endpunkte `auth/login`, `auth/email-verification/request`,
+`auth/email-verification/confirm`, `auth/initial-password/confirm`,
+`auth/password-reset/request` und `auth/password-reset/confirm` benötigen keine
+bestehende Sitzung und prüfen deshalb kein Session-CSRF-Token. Ihr Schutz sind
+ein zufälliges Bearer-Token, feste IP-Limits und ein kontobezogener Cooldown.
+Alle entsprechenden Aktionen unter `/users/{id}/...` bleiben adminpflichtig
+und CSRF-geschützt.
+
 ## Übersicht
 
 Dieser CSRF (Cross-Site Request Forgery) Schutz verhindert, dass Angreifer unauthorisierte Aktionen im Namen eines eingeloggten Users ausführen.

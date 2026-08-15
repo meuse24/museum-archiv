@@ -1,0 +1,10 @@
+{
+  "name": "museum/archiv-api",
+  "description": "Backend dependencies for Museum-Archiv",
+  "license": "proprietary",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "phpmailer/phpmailer": "^6.10"
+  }
+}

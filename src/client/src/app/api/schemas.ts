@@ -28,9 +28,12 @@ export const UserSchema = z
   .object({
     id: z.number(),
     username: z.string(),
+    email: z.string(),
     display_name: NullableString,
     role: z.enum(['erfasser', 'admin']),
     active: Boolish,
+    email_verified: Boolish,
+    password_set: Boolish,
   })
   .passthrough();
 
