@@ -118,7 +118,7 @@ Hinweis:
 
 Die API verwendet Session-Cookies (Server-Session). Login setzt ein Cookie `museum_session`.
 Fuer Cross-Origin-Requests muss der Client Cookies senden und `MUSEUM_CORS_CREDENTIALS=1` gesetzt sein.
-Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `src/api/bin/create-admin.php` angelegt; siehe `docker.md`.
+Das v2-Seed enthält bewusst kein Passwort. Das erste Admin-Konto wird über `src/api/bin/create-admin.php` angelegt; siehe [`../development/docker.md`](../development/docker.md).
 
 ### Endpunkte
 

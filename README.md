@@ -127,7 +127,7 @@ Gegen eine Datenbank mit echten Beständen wird es niemals ausgeführt — dort
 gelten ausschließlich Vorwärtsmigrationen.
 
 Die vollständige Betriebsanleitung inklusive Datenmigration, Logs und
-Fehlerdiagnose steht in [`docker.md`](docker.md).
+Fehlerdiagnose steht in [`src/docs/development/docker.md`](src/docs/development/docker.md).
 
 ---
 
@@ -264,7 +264,7 @@ Voraussetzung des Verfahrens: Jeder Benutzer hat eine persönliche
 E-Mail-Adresse. Sammelpostfächer sind ausgeschlossen.
 
 Rollen sind `erfasser` und `admin`. Konzept und Rollout stehen in
-[`email.md`](email.md), die Endpunkte in
+[`src/docs/features/email.md`](src/docs/features/email.md), die Endpunkte in
 [`src/docs/api/api.md`](src/docs/api/api.md).
 
 ---
@@ -285,7 +285,7 @@ Kommandozeile und antworten im Webkontext mit 404:
 
 Für den Provider automatisieren `src/scripts/run-world4you-maintenance.ps1` und
 `run-storage-maintenance.ps1` diese Läufe über SSH. Einzelheiten zur
-WebDAV-Umstellung stehen in [`webdav.md`](webdav.md).
+WebDAV-Umstellung stehen in [`src/docs/development/webdav.md`](src/docs/development/webdav.md).
 
 ---
 
@@ -347,9 +347,9 @@ Kommandozeilen oder API-Antworten. Details in
 | Dokument | Inhalt |
 |---|---|
 | [`ROADMAP.md`](ROADMAP.md) | Stand und geplante Arbeiten |
-| [`docker.md`](docker.md) | lokale Umgebung, Start, Migration, Diagnose |
-| [`email.md`](email.md) | E-Mail-Authentifizierung, Konzept und Rollout |
-| [`webdav.md`](webdav.md) | WebDAV-Ablage beim Provider |
+| [`src/docs/development/docker.md`](src/docs/development/docker.md) | lokale Umgebung, Start, Migration, Diagnose |
+| [`src/docs/features/email.md`](src/docs/features/email.md) | E-Mail-Authentifizierung, Konzept und Rollout |
+| [`src/docs/development/webdav.md`](src/docs/development/webdav.md) | WebDAV-Ablage beim Provider |
 | [`src/docs/api/api.md`](src/docs/api/api.md) | Endpunkte, Konfiguration, CORS |
 | [`src/docs/api/api-contract.md`](src/docs/api/api-contract.md) | Antwortformate und Fehlercodes |
 | [`src/docs/api/csrf-protection.md`](src/docs/api/csrf-protection.md) | CSRF-Verfahren |

@@ -16,7 +16,7 @@ zehnminütigen DB-Cooldown je Konto und Zweck. Automatisierte Tests verwenden
 
 Stand: 2026-08-15
 
-Die lokale Anwendung wird vollstaendig ueber Docker Desktop betrieben. Die verbindliche Anleitung fuer Architektur, Start, Tests, Datenmigration, Backup und Fehlerdiagnose steht in [`docker.md`](../../../docker.md).
+Die lokale Anwendung wird vollstaendig ueber Docker Desktop betrieben. Die verbindliche Anleitung fuer Architektur, Start, Tests, Datenmigration, Backup und Fehlerdiagnose steht in [`docker.md`](docker.md).
 
 Lokale Dienste:
 

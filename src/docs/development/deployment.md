@@ -306,7 +306,7 @@ Im WebDAV-Betrieb reicht das Vollbackup aus der Oberfläche nicht: Es enthält
 dann absichtlich nur die Datenbank. Der vollständige Dateistand wird deshalb
 vom Arbeitsplatz aus als unabhängiger Snapshot gesichert. Der genaue Docker-
 Aufruf, die 90-Tage-Aufbewahrung und der Restore-Test mit leerer MariaDB, PNG
-und PDF stehen in `docker.md`. Ein Snapshot gilt nur dann als erfolgreich,
+und PDF stehen in [`docker.md`](docker.md). Ein Snapshot gilt nur dann als erfolgreich,
 wenn `manifest.json` vorhanden ist und der Lauf mit `status: ok` endet. Das
 Backupziel muss außerhalb des Webservers liegen und selbst gesichert werden.
 Jeder gestartete Versuch hinterlässt zusätzlich ein atomar aktualisiertes

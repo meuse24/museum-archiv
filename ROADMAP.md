@@ -31,7 +31,7 @@
 - Tabellenzahlen verifiziert: `user=1`, `exponat=200`, `exponat_media=0`, `kategorie=7`, `aktenplan=9`
 - Frontendtests, TypeScript/Vite-Build, PHP-Lint, Auth/CSRF, Medien und Backup erfolgreich geprueft
 - Native PHP-Installation entfernt; Docker-Stack benoetigt kein natives PHP oder MariaDB
-- Vollstaendige Betriebsanleitung: [`docker.md`](docker.md)
+- Vollstaendige Betriebsanleitung: [`docker.md`](src/docs/development/docker.md)
 
 **E-Mail-Authentifizierung (2026-08-15):**
 - Jeder Benutzer hat eine eindeutige, verifizierte E-Mail-Adresse
@@ -60,7 +60,7 @@
 - [ ] MariaDB 12.1.2 einmalig in einer administrativen PowerShell deinstallieren
 - [ ] Frueher eingecheckte World4You-Zugangsdaten beim Provider rotieren
 
-**Status:** Technische Umsetzung und Abnahme abgeschlossen. Die beiden offenen Punkte benoetigen Windows-Administratorrechte beziehungsweise Providerzugriff; Details stehen in [`docker.md`](docker.md).
+**Status:** Technische Umsetzung und Abnahme abgeschlossen. Die beiden offenen Punkte benoetigen Windows-Administratorrechte beziehungsweise Providerzugriff; Details stehen in [`docker.md`](src/docs/development/docker.md).
 
 ### 1. Projekt-Reorganisation (ABGESCHLOSSEN)
 
@@ -100,7 +100,7 @@
 - [ ] Kompromittierte Provider-Zugangsdaten rotieren
 - [ ] WebDAV-Healthcheck und Medienfluss nach Rotation am Produktivsystem abnehmen
 
-**Status:** Bildkompression am 14.08.2026 implementiert und lokal ueber Funktions-, Storage- und HTTP-Integrationstests abgenommen. Die produktive WebDAV-Abnahme wartet auf die Zugangsdatenrotation und die weiteren Blocker aus [`webdav.md`](webdav.md).
+**Status:** Bildkompression am 14.08.2026 implementiert und lokal ueber Funktions-, Storage- und HTTP-Integrationstests abgenommen. Die produktive WebDAV-Abnahme wartet auf die Zugangsdatenrotation und die weiteren Blocker aus [`webdav.md`](src/docs/development/webdav.md).
 
 ---
 
@@ -121,7 +121,7 @@
 - [ ] Benutzername auch in Reset- und Bestaetigungsmail nennen
 - [ ] Vollstaendige Bedienungsabnahme im angemeldeten Adminbereich
 
-**Status:** Am 15.08.2026 produktiv. Wer heute „Passwort vergessen" nutzt, identifiziert sich per Adresse und meldet sich anschliessend mit dem Benutzernamen an, der in dieser Mail noch fehlt. Konzept, Befunde und Rolloutprotokoll stehen in [`email.md`](email.md).
+**Status:** Am 15.08.2026 produktiv. Wer heute „Passwort vergessen" nutzt, identifiziert sich per Adresse und meldet sich anschliessend mit dem Benutzernamen an, der in dieser Mail noch fehlt. Konzept, Befunde und Rolloutprotokoll stehen in [`email.md`](src/docs/features/email.md).
 
 ---
 
