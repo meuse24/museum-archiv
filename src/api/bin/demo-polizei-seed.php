@@ -151,6 +151,7 @@ try {
         'darstellung' => seedCodes($pdo, 'katalog_darstellung'),
         'verwendungsgruppe' => seedCodes($pdo, 'katalog_verwendungsgruppe'),
         'dienstgrad' => seedCodes($pdo, 'katalog_dienstgrad'),
+        'schaetzer' => seedCodes($pdo, 'katalog_schaetzer'),
     ];
     $locations = $pdo->query(
         'SELECT s.id AS standort_id, r.id AS raum_id, a.id AS ablage_id '
@@ -208,10 +209,21 @@ try {
                 "SELECT id, version FROM exponat WHERE deleted_at IS NULL AND anmerkung LIKE $marker ORDER BY id"
             )->fetchAll()
             : [];
+        if ($replace) {
+            $seedIdsBeforeReplace = implode(',', array_map(
+                static fn (array $row): int => (int) $row['id'],
+                $existingRows
+            ));
+            if ($seedIdsBeforeReplace === '') {
+                throw new RuntimeException('seed_replace_row_missing');
+            }
+            $pdo->exec("DELETE FROM exponat_wert_historie WHERE exponat_id IN ($seedIdsBeforeReplace)");
+        }
         foreach ($objects as [$objectName, $detailCode, $model, $meta]) {
             foreach ($situations as [$suffix, $story]) {
                 $name = $objectName . ' ' . $suffix;
                 $location = $locations[$index % count($locations)];
+                $estimatedValue = round(75 + (($index * 137) % 4925) + (($index % 4) * 0.25), 2);
                 $equipmentIds = array_map(
                     static fn (string $code): int => $catalogs['ausruestungsart'][$code],
                     $meta['ausruestungsarten'] ?? []
@@ -229,7 +241,7 @@ try {
                     'herkunft_name' => $origins[$index % count($origins)],
                     'herkunft_jahr' => 1950 + ($index % 76),
                     'zustand_id' => $states[$index % count($states)],
-                    'ist_versichert' => $index % 3 === 0,
+                    'ist_versichert' => $estimatedValue >= 1000,
                     'modell' => $model . ' Nr. ' . str_pad((string) ($index + 1), 3, '0', STR_PAD_LEFT),
                     'besonderheit' => 'Dieses Polizeiexponat ' . $story . '.',
                     'anmerkung' => POLIZEI_SEED_MARKER
@@ -245,6 +257,12 @@ try {
                         ? [$catalogs['darstellung'][$meta['darstellung']]]
                         : [],
                     'detail' => seedDetail($detailCode, $index, $name, $catalogs, $meta),
+                    'wert' => [
+                        'betrag_eur' => $estimatedValue,
+                        'bewertungsjahr' => 2022 + ($index % 5),
+                        'schaetzer_id' => $catalogs['schaetzer'][$index % 2 === 0 ? 'sch_beyrer' : 'sch_mesmer'],
+                        'anmerkung' => POLIZEI_SEED_MARKER . ' Fiktive Bewertung für Demo und Versicherungsreport.',
+                    ],
                 ];
                 if ($replace) {
                     $current = $existingRows[$index] ?? null;
@@ -276,6 +294,22 @@ try {
         if ($missingRequired !== 0) {
             throw new RuntimeException('seed_required_fields_missing_' . $missingRequired);
         }
+        $valuationCount = (int) $pdo->query(
+            "SELECT COUNT(*) FROM exponat_wert_historie WHERE exponat_id IN ($seedIds)"
+        )->fetchColumn();
+        if ($valuationCount !== 100) {
+            throw new RuntimeException('seed_valuation_count_mismatch_' . $valuationCount);
+        }
+        $insurance = $pdo->query(
+            "SELECT SUM(e.ist_versichert = 1) AS versichert, "
+            . "ROUND(SUM(w.betrag_eur), 2) AS summe_eur, "
+            . "ROUND(SUM(IF(e.ist_versichert = 1, w.betrag_eur, 0)), 2) AS versichert_eur "
+            . "FROM exponat e JOIN v_exponat_aktueller_wert w ON w.exponat_id = e.id "
+            . "WHERE e.id IN ($seedIds)"
+        )->fetch();
+        if (!is_array($insurance)) {
+            throw new RuntimeException('seed_insurance_summary_missing');
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -288,6 +322,10 @@ try {
         ($replace ? 'updated' : 'created') => count($created),
         'required_fields_verified' => count($created), 'saved_status' => 'entwurf', 'first' => $created[0],
         'last' => $created[count($created) - 1], 'detailtypen' => $distribution,
+        'bewertungen' => 100,
+        'versichert' => (int) $insurance['versichert'],
+        'summe_eur' => (float) $insurance['summe_eur'],
+        'versichert_eur' => (float) $insurance['versichert_eur'],
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . PHP_EOL;
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
