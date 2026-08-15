@@ -350,8 +350,7 @@ Kommandozeilen oder API-Antworten. Details in
 | [`src/docs/development/docker.md`](src/docs/development/docker.md) | lokale Umgebung, Start, Migration, Diagnose |
 | [`src/docs/features/email.md`](src/docs/features/email.md) | E-Mail-Authentifizierung, Konzept und Rollout |
 | [`src/docs/development/webdav.md`](src/docs/development/webdav.md) | WebDAV-Ablage beim Provider |
-| [`src/docs/api/api.md`](src/docs/api/api.md) | Endpunkte, Konfiguration, CORS |
-| [`src/docs/api/api-contract.md`](src/docs/api/api-contract.md) | Antwortformate und Fehlercodes |
+| [`src/docs/api/api.md`](src/docs/api/api.md) | Endpunktreferenz, Antwortformate, Fehlercodes, Konfiguration |
 | [`src/docs/api/csrf-protection.md`](src/docs/api/csrf-protection.md) | CSRF-Verfahren |
 | [`src/docs/database/Data_Migration.md`](src/docs/database/Data_Migration.md) | Schema, Migration, Datenherkunft |
 | [`src/docs/development/deployment.md`](src/docs/development/deployment.md) | Deployment zu World4You |

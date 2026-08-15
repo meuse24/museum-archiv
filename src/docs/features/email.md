@@ -293,7 +293,7 @@ Zur Testinfrastruktur: `tests/integration/benutzer.php` arbeitet direkt gegen Re
 
 ### Dokumentation
 
-- `src/docs/api/api.md`, `api-contract.md` und `csrf-protection.md` aktualisieren — einschließlich der Feststellung, welche Endpunkte bewusst ohne CSRF auskommen.
+- `src/docs/api/api.md` und `csrf-protection.md` aktualisieren — einschließlich der Feststellung, welche Endpunkte bewusst ohne CSRF auskommen.
 - `src/docs/development/ENVIRONMENT.md` um Mail-Variablen und den empfohlenen Rate-Limit-Wert ergänzen.
 - `src/docs/development/deployment.md` um Composer-Build, `vendor/`-Deployment, Mail-Konfiguration, World4You-SMTP-Test, Migration und Rollback ergänzen.
 - Hilfeseite der Anwendung um Einladung, Bestätigung und Passwort-Reset ergänzen. Der Hinweis „Passwörter vergibt der Admin“ muss dort verschwinden, falls vorhanden. Für Admins beschreiben, wann der kopierbare Einladungslink der richtige Weg ist und wie er zu behandeln ist.
