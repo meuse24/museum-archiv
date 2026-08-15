@@ -107,7 +107,7 @@ importieren:
 
 Das Verifikationsskript gibt eine Zeile mit `status = OK` aus und bricht
 andernfalls mit einer Fehlermeldung ab. Erwartet werden 52 Tabellen, 4 Views,
-180 Katalogwerte und 16 Dienstgrad-Zuordnungen. Zusätzlich prüft es die
+181 Katalogwerte und 16 Dienstgrad-Zuordnungen. Zusätzlich prüft es die
 E-Mail-Spalten der Benutzertabelle, den eindeutigen E-Mail-Index und die beiden
 Einträge im Migrationsjournal. Ein Neuaufbau trägt die bereits im DDL
 enthaltenen E-Mail-Migrationen automatisch in dieses Journal ein.

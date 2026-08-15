@@ -20,6 +20,7 @@ BEGIN
   DECLARE actual_email_columns INT DEFAULT 0;
   DECLARE actual_email_index INT DEFAULT 0;
   DECLARE actual_email_migrations INT DEFAULT 0;
+  DECLARE actual_frastanz_values INT DEFAULT 0;
 
   SELECT COUNT(*) INTO actual_tables
   FROM information_schema.tables
@@ -97,6 +98,14 @@ BEGIN
     '20260815_02_email_auth_enforce'
   );
 
+  SELECT COUNT(*) INTO actual_frastanz_values
+  FROM katalog_standort
+  WHERE code = 'st_frastanz'
+    AND bezeichnung = 'Vorarlberger Museumswelt Frastanz - Ausstellung'
+    AND sortierung = 5
+    AND aktiv = 1
+    AND deleted_at IS NULL;
+
   IF actual_tables <> 52 THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'schema verification failed: expected 52 tables';
@@ -112,9 +121,14 @@ BEGIN
       SET MESSAGE_TEXT = 'schema verification failed: email authentication schema incomplete';
   END IF;
 
-  IF actual_catalog_values <> 180 THEN
+  IF actual_catalog_values <> 181 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'schema verification failed: expected 180 catalog values';
+      SET MESSAGE_TEXT = 'schema verification failed: expected 181 catalog values';
+  END IF;
+
+  IF actual_frastanz_values <> 1 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'schema verification failed: Frastanz location missing or incorrect';
   END IF;
 
   IF actual_rank_mappings <> 16 THEN

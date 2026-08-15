@@ -100,10 +100,11 @@ INSERT INTO katalog_epoche (parent_id, code, bezeichnung, sortierung) VALUES
 -- ---------------------------------------------------------------------
 -- Standort / Raum / Ablage (Sheet B30-J33, G30-G35)
 -- "Leihgabe" und "Restauration" wandern nach katalog_verfuegbarkeit.
--- Ein vierter Standort, ein weiterer Raum oder ein neuer Kasten wird in
--- der Katalogverwaltung angelegt - Gebaeude und Moebel sind abzaehlbar.
+-- Weitere Standorte, Raeume oder Kaesten werden in der Katalogverwaltung
+-- angelegt - Gebaeude und Moebel sind dadurch eindeutig und abzaehlbar.
 -- ---------------------------------------------------------------------
 INSERT INTO katalog_standort (code, bezeichnung, sortierung) VALUES
+  ('st_frastanz',  'Vorarlberger Museumswelt Frastanz - Ausstellung', 5),
   ('st_bregenz',   'Bregenz LPD',        10),
   ('st_feldkirch', 'Feldkirch Gisingen', 20),
   ('st_nenzing',   'Nenzing PI',         30);
@@ -115,7 +116,9 @@ CROSS JOIN (
   SELECT 'archiv'      AS suffix, 'Archiv'      AS bezeichnung, 10 AS sortierung UNION ALL
   SELECT 'depot',      'Depot',      20 UNION ALL
   SELECT 'ausstellung','Ausstellung',30
-) r;
+) r
+-- Fuer Frastanz sind keine eigenen Raum- oder Ablagewerte vorgegeben.
+WHERE s.code IN ('st_bregenz', 'st_feldkirch', 'st_nenzing');
 
 INSERT INTO katalog_ablage (raum_id, code, bezeichnung, sortierung)
 SELECT r.id, CONCAT(r.code, '__', a.suffix), a.bezeichnung, a.sortierung
