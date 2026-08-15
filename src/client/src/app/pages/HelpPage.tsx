@@ -1,4 +1,5 @@
 import { Alert, Box, Link, Paper, Stack, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 
 import { HelpToc } from './help/HelpToc';
 import { helpSections, tocItems } from './help/helpContent';
@@ -12,6 +13,15 @@ export function HelpPage() {
       </Typography>
       <Alert severity="info">
         {'Ohne Anmeldung sind neben Login und Hilfe auch Einladung, E-Mail-Best\u00e4tigung und Passwort-Wiederherstellung erreichbar. Die Fachdaten bleiben gesch\u00fctzt.'}
+      </Alert>
+
+      <Alert severity="info" variant="outlined">
+        Sie möchten verstehen, wie Zuordnung, Detailtyp, Art, Grunddaten und Detaildaten zusammenspielen? Das
+        Spezialkapitel{' '}
+        <Link component={RouterLink} to="/hilfe/datenorganisation" fontWeight={700}>
+          Hintergrundwissen zur Organisation der Daten
+        </Link>{' '}
+        erklärt das Modell Schritt für Schritt an einer Dienstmütze.
       </Alert>
 
       <HelpToc items={tocItems} />

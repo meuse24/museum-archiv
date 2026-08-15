@@ -24,6 +24,7 @@ const V2InsuranceReportPage = lazy(() => import('./pages/V2InsuranceReportPage')
 const V2ChecksPage = lazy(() => import('./pages/V2ChecksPage').then((m) => ({ default: m.V2ChecksPage })));
 const ReferenceDataPage = lazy(() => import('./pages/ReferenceDataPage').then((m) => ({ default: m.ReferenceDataPage })));
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })));
+const DataOrganizationHelpPage = lazy(() => import('./pages/DataOrganizationHelpPage').then((m) => ({ default: m.DataOrganizationHelpPage })));
 const PausengamePage = lazy(() => import('./pages/PausengamePage').then((m) => ({ default: m.PausengamePage })));
 const ExponatVisitorPage = lazy(() => import('./pages/ExponatVisitorPage').then((m) => ({ default: m.ExponatVisitorPage })));
 
@@ -127,7 +128,7 @@ const Header = () => {
                     Admin
                   </MenuItem>,
               ] : []),
-              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
+              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname.startsWith('/hilfe')}>
                 Hilfe
               </MenuItem>,
               <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
@@ -147,7 +148,7 @@ const Header = () => {
               <MenuItem key="login" component={Link} to="/login" onClick={menu.handleClose} selected={location.pathname === '/login'}>
                 Login
               </MenuItem>,
-              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname === '/hilfe'}>
+              <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname.startsWith('/hilfe')}>
                 Hilfe
               </MenuItem>,
               <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
@@ -217,6 +218,14 @@ export function AppRoutes() {
           element={
             <LazyPage>
               <HelpPage />
+            </LazyPage>
+          }
+        />
+        <Route
+          path="/hilfe/datenorganisation"
+          element={
+            <LazyPage>
+              <DataOrganizationHelpPage />
             </LazyPage>
           }
         />
