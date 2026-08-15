@@ -23,13 +23,17 @@ Der `code`-Parameter verwendet verschleierte Codes anstelle numerischer IDs, um 
 - ✅ Kurz und QR-Code-freundlich (4-5 Zeichen)
 - ✅ Mit Checksum gegen Manipulation geschützt
 
-#### ID-Parameter (intern, Fallback)
+#### ID-Parameter (nur mit Anmeldung)
 
 ```
 https://museum-archiv.local/archiv/exponat?id=159
 ```
 
-Der `id`-Parameter funktioniert weiterhin für interne Zwecke und Admin-Zugriff.
+Der `id`-Parameter liest die vollständige Exponatzeile und verlangt deshalb
+eine bestehende Anmeldung — anders als der Code-Parameter ist das **kein**
+öffentlicher Zugriffsweg. Ein nicht angemeldeter Aufruf mit `?id=` liefert
+einen 401-Fehler, keine Exponatdaten. Gedacht ist er für Admins, die intern
+mit der numerischen ID arbeiten.
 
 ### Beispiel-URLs
 
@@ -135,34 +139,17 @@ Die Web Speech API wird unterstützt von:
 
 ## Fehlerbehandlung
 
-### Ungültiger Code
+Die Seite unterscheidet drei Fälle, umgesetzt in `ExponatVisitorPage.tsx`:
 
-```
-https://museum-archiv.local/archiv/exponat?code=xyz
-```
-→ Zeigt Fehler: "Ungültiger Code in URL"
+| Situation | Beispiel | Angezeigter Fehler |
+|---|---|---|
+| Kein `code`, `id` fehlt oder nicht rein numerisch | `?id=abc`, keine Parameter | „Ungültige oder fehlende Exponat-ID/Code in URL. Bitte nutzen Sie ?code=xyz oder ?id=123." |
+| Gültig geformte Anfrage, aber unbekannt oder Code nicht entschlüsselbar | `?code=xyz`, `?id=999999` (angemeldet) | „Exponat nicht gefunden." (HTTP 404) |
+| `?id=…` **ohne** Anmeldung | `?id=200` im privaten Fenster | „Diese Ansicht ist nur über den QR-Code öffentlich zugänglich (?code=…)." (HTTP 401) |
 
-### Ungültige ID
-
-```
-https://museum-archiv.local/archiv/exponat?id=abc
-```
-→ Zeigt Fehler: "Ungültige oder fehlende Exponat-ID in URL"
-
-### Fehlende Parameter
-
-```
-https://museum-archiv.local/archiv/exponat
-```
-→ Zeigt Fehler: "Ungültige oder fehlende Exponat-ID in URL"
-
-### Nicht existierendes Exponat
-
-```
-https://museum-archiv.local/archiv/exponat?id=999999
-https://museum-archiv.local/archiv/exponat?code=xxxxx
-```
-→ Zeigt Fehler: "Exponat wurde nicht gefunden."
+Ein syntaktisch ungültiger `code`-Wert erzeugt client-seitig **keine** eigene
+Meldung — jeder nicht-leere `code`-Parameter wird an die API weitergereicht
+und scheitert dort einheitlich mit 404, genau wie ein unbekanntes Exponat.
 
 ## Technische Details
 
@@ -202,7 +189,7 @@ Die Codes sind:
 - Mit Checksum geschützt
 - Reversibel nur mit Secret Key
 
-**Siehe auch:** `src/docs/features/exponat-code.md` für technische Details
+**Siehe auch:** [`exponat-code.md`](exponat-code.md) für Algorithmus und Sicherheitsabwägung
 
 ### Integration in die App
 
@@ -215,7 +202,7 @@ Die Besucherseite wird aus der Exponat-Detailansicht verlinkt und nutzt immer de
 
 **API-Route (öffentlich):**
 ```
-/api/v1/exponate/code/{code}
+GET /api/v1/exponate/index.php/code/{code}
 ```
 
 **Implementierung (Frontend):**
@@ -247,16 +234,18 @@ Die Besucherseite wird aus der Exponat-Detailansicht verlinkt und nutzt immer de
 **Was NICHT geschützt wird:**
 - Keine Authentifizierung oder Zugriffskontrolle
 - Bei kleinen ID-Bereichen theoretisch brute-forcebar
-- Secret Key muss geheim bleiben
+- Secret Key muss geheim bleiben — **steht aktuell noch auf dem
+  Auslieferungswert**, siehe [`exponat-code.md`](exponat-code.md#bekannter-offener-punkt-secret-key)
 
 ### Weitere Sicherheitsmaßnahmen
 
-- Validierung der Exponat-ID und Codes
-- Sichere API-Aufrufe mit Credentials
-- XSS-Schutz durch textContent statt innerHTML (außer Meta-Daten)
+- Validierung der Exponat-ID und Codes serverseitig, nicht nur im Client
+- Sichere API-Aufrufe mit Credentials (`credentials: 'include'`)
+- Kein manuelles HTML-Zusammensetzen: React escaped Texte beim Rendern
+  automatisch, anders als bei der früheren Vanilla-JS-Oberfläche
 - HTTPS empfohlen für Produktionsumgebung
 
-**Siehe auch:** `src/docs/features/exponat-code.md` → Abschnitt "Sicherheitsüberlegungen"
+**Siehe auch:** [`exponat-code.md`](exponat-code.md) — Algorithmus, Sicherheitsabwägung, FAQ
 
 ## 💡 Empfohlene Einstellungen
 
@@ -294,69 +283,14 @@ Für beste Verständlichkeit empfehlen wir:
 4. **System-Stimmen**: Windows, macOS und Linux haben unterschiedliche Standard-Stimmen
 5. **Netzwerkstimmen**: Manche hochwertige Stimmen benötigen Internetverbindung
 
-## 🔐 ID-Verschleierungssystem (ExponatCode)
-
-Seit Version 2024-12-23 verwendet die Exponat-Ansicht ein Code-basiertes System zur Verschleierung von IDs.
-
-### Übersicht
-
-**Problem:**
-- Sequenzielle IDs (`?id=1`, `?id=2`, ...) ermöglichen triviales Durchprobieren
-- Besucher könnten alle Exponate systematisch durchgehen
-
-**Lösung:**
-- Codes statt IDs in öffentlichen URLs (`?code=ebFA`)
-- Deterministischer Algorithmus (gleiche ID = gleicher Code)
-- Mit Checksum gegen Manipulation geschützt
-
-### Beispiele
-
-| ID   | Code   | URL                              |
-|------|--------|----------------------------------|
-| 1    | eeC7   | `/archiv/exponat?code=eeC7`      |
-| 200  | ebFA   | `/archiv/exponat?code=ebFA`      |
-| 1000 | egjU   | `/archiv/exponat?code=egjU`      |
-
-### Implementierung
-
-**Frontend (React/TypeScript):**
-- `src/client/src/lib/exponatCode.ts` - ExponatCode Utilities
-- `src/client/src/app/pages/ExponatVisitorPage.tsx` - URL-Handling (code/id)
-- `src/client/src/lib/qrLabel.ts` - QR-Download (mit Titel/ID)
-
-**Backend (PHP):**
-- `src/api/src/ExponatCode.php` - Encoding/Decoding Logik
-- `src/api/exponate/index.php` - Route `/exponate/code/{code}`
-
-### Verwendung
-
-**Öffentlich (empfohlen):**
-```
-https://meuse24.info/archiv/exponat?code=ebFA
-```
-
-**Intern (Fallback):**
-```
-https://meuse24.info/archiv/exponat?id=200
-```
-
-### Technische Details
-
-Für eine vollständige technische Dokumentation siehe:
-- **`src/docs/features/exponat-code.md`** - Algorithmus, Sicherheit, Integration, Troubleshooting
-
-**Wichtige Punkte:**
-- Secret Key muss in PHP und JavaScript identisch sein
-- Codes sind 4-5 Zeichen lang (Base62: 0-9, a-z, A-Z)
-- XOR-basierte Verschleierung mit CRC32-Hash des Secrets
-- Checksum verhindert zufällige Änderungen
-
 ## Zukünftige Erweiterungen
 
 Mögliche Erweiterungen:
 
 - 📷 Bildergalerie des Exponats
-- 🔖 Lesezeichen-Funktion (Pause und später fortsetzen)
+- 🔖 Vorlesen über einen erneuten Seitenbesuch hinweg fortsetzen (Pause und
+  Fortsetzen *innerhalb* eines Besuchs sind bereits implementiert, siehe
+  `useSpeechSynthesis.ts`)
 - ✅ ~~📱 QR-Code zum Scannen mit Mobilgerät~~ (implementiert)
 - 💾 Exponat als PDF exportieren
 - ✅ ~~🔗 Teilen-Funktion (Link kopieren)~~ (implementiert)
