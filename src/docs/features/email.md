@@ -176,7 +176,7 @@ World4You nennt aktuell `smtp.world4you.com`, Port `587`, `STARTTLS`; der Benutz
 
 **Build:** `src/scripts/build.mjs:24-26` kopiert `src/api` vollständig nach `dist/api` und schließt nur `tests` aus. Ein lokal mit `composer install --no-dev --optimize-autoloader` erzeugtes `src/api/vendor/` landet damit ohne weitere Änderung im Paket. Genau so wird es gemacht — auf dem Webspace wird kein Composer ausgeführt. Der Build-Schritt prüft lediglich, dass `vendor/autoload.php` existiert, und bricht sonst mit einer verständlichen Meldung ab.
 
-Vor dem Produktiv-Rollout wird über SSH mit `php82` geprüft, dass OpenSSL aktiv ist und eine TLS-Verbindung zu Port 587 aufgebaut werden kann.
+Vor dem Produktiv-Rollout wird über SSH mit `php83` geprüft, dass OpenSSL aktiv ist und eine TLS-Verbindung zu Port 587 aufgebaut werden kann.
 
 ### 4.5 API-Verträge
 
@@ -213,7 +213,7 @@ Konsequenz für diesen Plan:
 
 - Alle neuen Mail-auslösenden Endpunkte übergeben **explizite Grenzwerte** statt sich auf die Umgebungsvariable zu verlassen, etwa `museum_apply_rate_limit('auth_mail', 5, 600)`.
 - Zusätzlich greift ein konto- bzw. adressbezogener Cooldown in der Datenbank: höchstens eine E-Mail je Konto und Zweck alle zehn Minuten, abgeleitet aus `created_at` des jüngsten Tokens. Das IP-Limit allein hilft nicht gegen verteilte Anfragen gegen dieselbe Adresse.
-- `MUSEUM_RATE_LIMIT_PER_MINUTE` wird im Zuge des Rollouts produktiv gesetzt und in `src/docs/development/ENVIRONMENT.md` als empfohlen statt optional geführt.
+- `MUSEUM_RATE_LIMIT_PER_MINUTE` wird im Zuge des Rollouts produktiv gesetzt und in `src/docs/api/api.md` als empfohlen statt optional geführt.
 - Beide administrativen Versandaktionen nutzen denselben kontobezogenen Cooldown und werden mit `actor_id`, `user_id`, Ereignistyp und Ergebnis protokolliert — ohne Adresse und ohne Roh-Token.
 - Der Cooldown begrenzt den **Versand**, nicht die Ausstellung eines Links. `deliver=link` muss ein neues Token erzeugen, weil vom vorherigen nur der Hash existiert und der Klartext nicht rekonstruierbar ist. Ein Admin, der gerade eine Einladung gemailt hat und danach den Link braucht, darf daran nicht scheitern. Diese Aktion ist ohnehin adminpflichtig und CSRF-geschützt; sie bekommt ein eigenes, moderates IP-Limit.
 - Die Link-Ausgabe wird als eigenes Ereignis `invitation_link_revealed` mit `actor_id` und `user_id` protokolliert — ohne Token. Wer einen Einladungslink außerhalb des Postfachs erhalten hat, soll später nachvollziehbar sein.
@@ -294,13 +294,12 @@ Zur Testinfrastruktur: `tests/integration/benutzer.php` arbeitet direkt gegen Re
 ### Dokumentation
 
 - `src/docs/api/api.md` und `csrf-protection.md` aktualisieren — einschließlich der Feststellung, welche Endpunkte bewusst ohne CSRF auskommen.
-- `src/docs/development/ENVIRONMENT.md` um Mail-Variablen und den empfohlenen Rate-Limit-Wert ergänzen.
 - `src/docs/development/deployment.md` um Composer-Build, `vendor/`-Deployment, Mail-Konfiguration, World4You-SMTP-Test, Migration und Rollback ergänzen.
 - Hilfeseite der Anwendung um Einladung, Bestätigung und Passwort-Reset ergänzen. Der Hinweis „Passwörter vergibt der Admin“ muss dort verschwinden, falls vorhanden. Für Admins beschreiben, wann der kopierbare Einladungslink der richtige Weg ist und wie er zu behandeln ist.
 
 ## 7. Produktionsmigration über den vorhandenen SSH-Zugang
 
-Die bestehende World4You-Verbindung aus `src/scripts/run-world4you-maintenance.ps1:9-16,46` wird wiederverwendet: Host `www48.world4you.com`, Benutzer `meuse24`, Port `22`, Schlüssel `%USERPROFILE%\.ssh\museum_world4you_rsa`, Cipher `aes256-ctr`, MAC `hmac-sha2-256`, Remote-App `/home/.sites/128/site639/web/archiv`, PHP `php82`. Geheimnisse werden nicht in neue Skripte kopiert.
+Die bestehende World4You-Verbindung aus `src/scripts/run-world4you-maintenance.ps1:9-16,46` wird wiederverwendet: Host `www48.world4you.com`, Benutzer `meuse24`, Port `22`, Schlüssel `%USERPROFILE%\.ssh\museum_world4you_rsa`, Cipher `aes256-ctr`, MAC `hmac-sha2-256`, Remote-App `/home/.sites/128/site639/web/archiv`, PHP `php83`. Geheimnisse werden nicht in neue Skripte kopiert.
 
 1. Vollständigen, verifizierten Snapshot mit der vorhandenen SSH-Funktion erstellen und lokal herunterladen.
 2. Read-only-Vorprüfung per SSH: PHP und OpenSSL, DB-Verbindung, aktuelles Schema, exakt den erwarteten Bestandsbenutzer `admin` samt ID sowie SMTP-Erreichbarkeit auf Port 587.
@@ -310,7 +309,7 @@ Die bestehende World4You-Verbindung aus `src/scripts/run-world4you-maintenance.p
    ```powershell
    ssh -p 22 -i "$env:USERPROFILE\.ssh\museum_world4you_rsa" -c aes256-ctr `
      -o MACs=hmac-sha2-256 meuse24@www48.world4you.com `
-     "cd /home/.sites/128/site639/web/archiv && php82 api/bin/migrate-email-auth.php --apply=20260815_01_email_auth_expand"
+     "cd /home/.sites/128/site639/web/archiv && php83 api/bin/migrate-email-auth.php --apply=20260815_01_email_auth_expand"
    ```
 
 5. Die Adresse des Bestandsbenutzers `admin` außerhalb des Repositories in einer geschützten Datei erfassen und per einmaligem CLI-Backfill importieren. Das Tool prüft, dass genau dieser Benutzer aktualisiert wird, liest die Adresse nicht aus dem Kommandoargument und setzt `email_verified_at = CURRENT_TIMESTAMP`. Das vorhandene Passwort bleibt unangetastet. Danach entfernt der Betreiber die Importdatei.

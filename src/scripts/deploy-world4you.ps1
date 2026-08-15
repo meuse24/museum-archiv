@@ -52,7 +52,7 @@ foreach ($relativePath in $required) {
 $sshTarget = "$UserName@$HostName"
 $sshOptions = @('-p', '22', '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
 $scpOptions = @('-P', '22', '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
-$schemaCommand = "cd $RemoteRoot && php84 api/bin/migrate-email-auth.php --status"
+$schemaCommand = "cd $RemoteRoot && php83 api/bin/migrate-email-auth.php --status"
 
 Write-Host 'Pruefe produktives Datenbankschema vor dem Upload ...'
 Invoke-Checked 'ssh' ($sshOptions + @($sshTarget, $schemaCommand))

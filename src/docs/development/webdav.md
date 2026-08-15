@@ -702,7 +702,7 @@ korrekten Einheiten KiB, MiB und GiB.
       unbemerkt die lokale Entwicklungsdatenbank gesichert. Der externe
       Zugriff auf die Providerdatenbank wird mit `Connection refused`
       abgewiesen. Die funktionsfähige providerseitige Alternative ist SSH:
-      `php82` greift dort mit derselben Serverkonfiguration auf die Datenbank
+      `php83` greift dort mit derselben Serverkonfiguration auf die Datenbank
       zu, ohne sie nach außen zu öffnen.
 
       **Erster echter Sicherungslauf:** Der erste Versuch brach sicher mit

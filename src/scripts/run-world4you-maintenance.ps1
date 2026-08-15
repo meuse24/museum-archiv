@@ -13,7 +13,7 @@ param(
     [string]$IdentityFile = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.ssh\museum_world4you_rsa'),
     [string]$RemoteAppRoot = '/home/.sites/128/site639/web/archiv',
     [string]$RemoteBackupRoot = '/home/.sites/128/site639/backups/museum-archiv',
-    [string]$PhpExecutable = 'php82',
+    [string]$PhpExecutable = 'php83',
     [string]$SshExecutable = 'ssh',
     [string]$ScpExecutable = 'scp',
     [switch]$PlanOnly

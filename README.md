@@ -337,8 +337,8 @@ Wichtige Umgebungsvariablen:
 | `MUSEUM_STORAGE_PROFILE` | wählt die Medienablage |
 
 Zugangsdaten gehören weder in die Dokumentation noch in Commits, Logs,
-Kommandozeilen oder API-Antworten. Details in
-[`src/docs/development/ENVIRONMENT.md`](src/docs/development/ENVIRONMENT.md).
+Kommandozeilen oder API-Antworten. Die vollständige Variablenliste steht in
+[`src/docs/api/api.md`](src/docs/api/api.md).
 
 ---
 
@@ -354,9 +354,9 @@ Kommandozeilen oder API-Antworten. Details in
 | [`src/docs/api/csrf-protection.md`](src/docs/api/csrf-protection.md) | CSRF-Verfahren |
 | [`src/docs/database/Data_Migration.md`](src/docs/database/Data_Migration.md) | Schema, Migration, Datenherkunft |
 | [`src/docs/development/deployment.md`](src/docs/development/deployment.md) | Deployment zu World4You |
-| [`src/docs/development/ENVIRONMENT.md`](src/docs/development/ENVIRONMENT.md) | Umgebungen und Konfiguration |
 | [`src/docs/architecture/`](src/docs/architecture/) | Entscheidungen zu Caching und UI-Bibliothek |
 | [`src/docs/features/`](src/docs/features/) | Fachliche Beschreibung Exponat und Exponat-Code |
+| [`src/docs/archive/lastenheft.md`](src/docs/archive/lastenheft.md) | Anforderungsgeschichte vor dem Datenmodell v2, archiviert |
 
 ---
 

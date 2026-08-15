@@ -152,13 +152,18 @@ docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/detailtypen.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/nummernkreis.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/benutzer.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/email_auth_http.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/kataloge.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalogverwaltung.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalog_zusammenfuehren.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalog_frische.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_service.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_http.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/besucherzugriff.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
+docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/sicherung.php
+docker compose exec -T backend php /var/www/html/src/api/tests/integration/keine_festen_dbnamen.php
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
 docker compose exec -T backend php /var/www/html/src/api/tests/integration/bildkompression.php
 docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wartung_cursor.php
@@ -254,7 +259,7 @@ pwsh -File src/scripts/run-world4you-maintenance.ps1 -Mode monthly
 ```
 
 Die für diese Installation geprüften Vorgaben (Host, Benutzer, Port,
-Anwendungs- und Sicherungspfad sowie `php82`) sind sichere Standardparameter
+Anwendungs- und Sicherungspfad sowie `php83`) sind sichere Standardparameter
 des Skripts. Der private Schlüssel bleibt ausschließlich unter
 `%USERPROFILE%\.ssh\museum_world4you_rsa`; er wird weder hochgeladen noch
 versioniert. Abweichende Werte lassen sich als Parameter übergeben. Für die
@@ -319,7 +324,7 @@ $dump = '/var/www/html/uploads/.nachtlauf/museum_v2-<Zeitstempel>.sql'
 docker compose exec -T backend sh -lc "cat $dump" | docker compose exec -T -e "MYSQL_PWD=$rootPassword" mariadb sh -lc 'mariadb --user=root -e "DROP DATABASE IF EXISTS museum_v2_probe; CREATE DATABASE museum_v2_probe" && mariadb --user=root museum_v2_probe'
 ```
 
-Erwartet werden danach 50 Tabellen und 4 Views; `museum_v2_probe` anschliessend wieder loeschen.
+Erwartet werden danach 52 Tabellen und 4 Views; `museum_v2_probe` anschliessend wieder loeschen.
 
 Reparaturjob und Integrationstests laufen im Container als `root`, Apache verarbeitet Uploads dagegen als `www-data`. Die Storage-Schicht hält neu angelegte Beilagenverzeichnisse, `uploads/.beilagen-operations.jsonl` und neue Cacheverzeichnisse gruppenschreibbar - beim Provider genügt das, weil FTP- und PHP-Benutzer dieselbe Gruppe teilen. Im Container tun sie das nicht: Ein Verzeichnis aus einem root-Lauf gehört `root:root`, und der nächste Upload scheitert mit `local_storage_permissions_failed` an einem 500er. Ist nur `uploads/.cache/` betroffen, fällt die Bildauslieferung sicher auf eine Tempdatei zurück; der Cache darf den Kernpfad nicht blockieren.
 
@@ -422,7 +427,7 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 138 Frontendtests in 25 Testdateien, TypeScript/Vite-Build und die vollständige PHP-Integrationssuite erfolgreich.
+- 140 Frontendtests in 26 Testdateien, TypeScript/Vite-Build und die vollständige PHP-Integrationssuite erfolgreich.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
 - Bild-Upload, GD-Verarbeitung, Abruf und Loeschung ueber die echte API erfolgreich; Medienbestand danach wieder `0`.

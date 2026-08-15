@@ -13,7 +13,7 @@ einschließlich Datenbank und erstem Admin-Konto.
 
 | Punkt | Anforderung |
 |---|---|
-| PHP | mindestens **8.2**; Produktion ist mit PHP 8.4 geprüft. Im Kundenpanel einstellen. |
+| PHP | mindestens **8.2**; Produktion läuft mit PHP 8.3. Im Kundenpanel einstellen. |
 | PHP-Erweiterungen | `pdo_mysql`, `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
 | Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
 | Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
@@ -87,11 +87,11 @@ Auf bestehenden Installationen niemals `01_ddl.sql` erneut importieren. Nach
 einem verifizierten Snapshot werden über SSH nacheinander ausgeführt:
 
 ```bash
-php82 api/bin/migrate-email-auth.php --plan
-php82 api/bin/migrate-email-auth.php --apply=20260815_01_email_auth_expand
-php82 api/bin/migrate-email-auth.php --backfill=/geschuetzter/pfad/admin-email.json
-php82 api/bin/migrate-email-auth.php --apply=20260815_02_email_auth_enforce
-php82 api/bin/migrate-email-auth.php --status
+php83 api/bin/migrate-email-auth.php --plan
+php83 api/bin/migrate-email-auth.php --apply=20260815_01_email_auth_expand
+php83 api/bin/migrate-email-auth.php --backfill=/geschuetzter/pfad/admin-email.json
+php83 api/bin/migrate-email-auth.php --apply=20260815_02_email_auth_enforce
+php83 api/bin/migrate-email-auth.php --status
 ```
 
 Die Backfill-Datei enthält ausschließlich
@@ -209,7 +209,7 @@ auszuführen:
 
 ```bash
 cd /home/.sites/128/site639/web/archiv
-php84 api/bin/migrate-email-auth.php --status
+php83 api/bin/migrate-email-auth.php --status
 ```
 
 Nur `status: ok` und `schema_ready: true` erlauben die Fortsetzung.
@@ -262,7 +262,7 @@ Buchstaben und Ziffern. Optional lassen sich `MUSEUM_ADMIN_USERNAME` und
 Mit SSH-Zugang geht es direkt:
 
 ```bash
-MUSEUM_ADMIN_PASSWORD='…' MUSEUM_ADMIN_EMAIL='…' php api/bin/create-admin.php
+MUSEUM_ADMIN_PASSWORD='…' MUSEUM_ADMIN_EMAIL='…' php83 api/bin/create-admin.php
 ```
 
 Das Skript prüft, ob die Datenbank das v2-Schema trägt, und verweigert sonst
@@ -296,7 +296,7 @@ beziehungsweise Vollbackup. Mit SSH lässt sich der Nachtlauf einrichten, der
 Konsistenzreport, geprüften Dump und Aufräumjob in einem Durchgang erledigt:
 
 ```bash
-php api/bin/nachtlauf.php --ziel=/pfad/ausserhalb/des/webverzeichnisses --apply
+php83 api/bin/nachtlauf.php --ziel=/pfad/ausserhalb/des/webverzeichnisses --apply
 ```
 
 Das Zielverzeichnis sollte **nicht** im Webverzeichnis liegen — ein Dump
