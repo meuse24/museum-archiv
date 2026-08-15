@@ -84,7 +84,7 @@
 
 ---
 
-### 2. WebDAV Medien-Storage (Remote) (IMPLEMENTIERT, PROVIDER-ABNAHME OFFEN)
+### 2. WebDAV Medien-Storage (Remote) (ABGESCHLOSSEN, PRODUKTIV)
 
 **Ziel:** Medien in Remote via WebDAV speichern, lokal bleibt `uploads/`. Zugriff in der App ueber API-Proxy.
 
@@ -97,10 +97,10 @@
 - [x] Frontend/Print bevorzugt `media_url`
 - [x] Dokumentation fuer API, Umgebung und Deployment aktualisiert
 - [x] Reale Provider-Dateien ignoriert; bereinigte `*.example.php`-Vorlagen versioniert
-- [ ] Kompromittierte Provider-Zugangsdaten rotieren
-- [ ] WebDAV-Healthcheck und Medienfluss nach Rotation am Produktivsystem abnehmen
+- [x] Provider-Zugangsdaten rotiert, `cloud.txt` vom Webspace entfernt
+- [x] WebDAV-Healthcheck und Medienfluss am Produktivsystem abgenommen
 
-**Status:** Bildkompression am 14.08.2026 implementiert und lokal ueber Funktions-, Storage- und HTTP-Integrationstests abgenommen. Die produktive WebDAV-Abnahme wartet auf die Zugangsdatenrotation und die weiteren Blocker aus [`webdav.md`](src/docs/development/webdav.md).
+**Status:** Am 15.08.2026 auf `remote` umgeschaltet und produktiv abgenommen: Durchstich mit echtem Exponat (`EXP-2026-0003`), erster erfolgreicher wöchentlicher Sicherungslauf über den Windows-Scheduler, `config/storage.profile.php` am Server auf `'remote'` verifiziert. Details und Abnahmekriterien in [`webdav.md`](src/docs/development/webdav.md).
 
 ---
 
@@ -294,6 +294,12 @@
 ---
 
 ## Changelog
+
+**2026-08-15 (WebDAV):**
+- Auf den produktiven WebDAV-Speicher umgeschaltet; `config/storage.profile.php` am Server auf `'remote'` bestätigt
+- Anwendungs-Durchstich im Remote-Profil erfolgreich: Upload, Vorschau, Titelbild, Download, Duplikaterkennung
+- Erster wöchentlicher und erster monatlicher Sicherungslauf über den Windows-Scheduler erfolgreich, Snapshot per SCP verifiziert
+- `cloud.txt` vom Webspace entfernt
 
 **2026-08-15:**
 - E-Mail-Authentifizierung umgesetzt und produktiv ausgerollt: Einladung, Adressbestaetigung, Passwort-Reset, Sitzungsversion und SMTP ueber World4You

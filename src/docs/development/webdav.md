@@ -1,6 +1,10 @@
 # WebDAV-Speicher wieder in Betrieb nehmen
 
-Stand: 14. August 2026 · Datenmodell v2
+Stand: 15. August 2026 · Datenmodell v2 · **Produktiv seit 15.08.2026.**
+Alle acht Phasen sind umgesetzt und abgenommen, Phase 5 (Umschalten) zuletzt.
+Am Server bestätigt: `config/storage.profile.php` steht auf `'remote'`,
+`cloud.txt` existiert dort nicht mehr. Das Dokument bleibt als
+Umsetzungsprotokoll und Abnahmereferenz erhalten.
 
 Ziel: Die Beilagen (Bilder und PDF) liegen im World4You-WebDAV-Speicher statt
 im Webspace, und hochgeladene Bilder werden vor der Ablage auf eine sinnvolle

@@ -1,9 +1,0 @@
-WebDAV-Zugangsdaten werden nicht versioniert.
-
-Lokale Provider-Konfiguration:
-  src/config/webdav.remote.php
-
-Versionierte Vorlage:
-  src/config/webdav.remote.example.php
-
-Alle Zugangsdaten, die jemals in Git standen, gelten als kompromittiert und muessen beim Provider rotiert werden.

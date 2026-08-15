@@ -37,9 +37,12 @@ Abgeschlossen:
 Noch offen:
 
 - MariaDB 12.1.2 in einer als Administrator gestarteten PowerShell deinstallieren; der Befehl steht unter [Native Bereinigung](#native-bereinigung).
-- Alle frueher eingecheckten World4You-Zugangsdaten beim Provider rotieren und danach WebDAV/Deployment produktiv abnehmen.
 
 Diese offenen Punkte verhindern den lokalen Docker-Betrieb nicht. Die native MariaDB ist inaktiv und Port 3306 bleibt frei.
+
+Die WebDAV-Produktivumschaltung selbst ist seit 15.08.2026 abgeschlossen —
+siehe [`webdav.md`](webdav.md). Der oben genannte Stand vom 12. August
+beschreibt ausschließlich den lokalen Docker-Aufbau.
 
 ## Gepruefter Windows-Ist-Zustand vor der Migration
 
@@ -288,9 +291,8 @@ sonst `weekly`; dadurch laufen nicht versehentlich beide Varianten. Der Rechner
 muss laufen und Docker Desktop muss bereit sein. Ein Exit-Code ungleich null
 oder ein fehlendes neues `speicherbetrieb-*.json` wird am folgenden Arbeitstag
 geprüft. Exit-Code 2 ist dabei kein technischer Abbruch, verlangt aber eine
-fachliche Sichtung. Der erste echte Lauf erfolgt erst nach der
-Zugangsdatenrotation und der fachlichen Bestandsfreigabe aus Phase 5; bis
-dahin ausschließlich `-PlanOnly` verwenden.
+fachliche Sichtung. Der erste echte Lauf fand am 15.08.2026 statt und endete
+mit `status: ok`; der reguläre wöchentliche Termin läuft seither nach Plan.
 
 In der Aufgabenplanung genügt eine wöchentlich samstags gestartete Aktion:
 Programm `pwsh.exe`, Argumente
