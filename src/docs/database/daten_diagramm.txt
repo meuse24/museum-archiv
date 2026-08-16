@@ -1,0 +1,416 @@
+Datenorganisation der Exponaterfassung – Baumdiagramm (links nach rechts)
+===========================================================================
+
+Wurzel ist das Exponat (Objektnummer). Davon hängen zwei Äste ab:
+
+  - Zuordnung / Gruppe: die fachliche Einordnung in bis zu drei Ebenen
+    (Zuordnung -> Detailtyp/Objektart -> Art/Fachfelder).
+  - Grunddaten: Angaben, die für jedes Exponat gelten, unabhängig vom
+    Detailtyp.
+
+Jede Spalte des Diagramms entspricht einer Ebene: Zuordnung, Detailtyp,
+Feld. Die konkreten Arten/Werte eines Feldes stehen als eigene Zeile direkt
+unter dem jeweiligen Feld (nicht als weitere Spalte) – das hält das
+Seitenverhältnis handhabbar, obwohl einzelne Felder bis zu zehn Werte
+auflisten. Markiert ist außerdem, ob ein Feld eine Einfach- oder
+Mehrfachauswahl ist und wo die Anwendung bei nur einer Auswahlmöglichkeit
+automatisch wählt (Zuordnung mit genau einem Detailtyp).
+
+Farbcode: gelb = Zuordnung/Gruppe, blau = Detailtyp, violett = Feld,
+grün = konkreter Katalogwert, lila = Grunddaten.
+
+Quelle der Struktur: src/database/v2/02_seed.sql (katalog_zuordnung,
+katalog_detailtyp und die jeweiligen Art-Kataloge), src/client/src/app/pages
+/V2DetailFields.tsx, V2ExponatWizardPage.tsx, v2WizardUtils.ts
+(effectiveDetailType).
+
+Einfach in https://mermaid.live einfügen oder in einem Markdown-Dokument in
+einen ```mermaid-Block packen. Für den Ausdruck gibt es zusätzlich
+daten_diagramm.pdf: ein 9-seitiges A3-Booklet (Übersichtsseite plus eine
+Detailseite je Zuordnung), auf dem jede Seite einzeln lesbar bleibt.
+
+```mermaid
+%%{init: {'flowchart': {'nodeSpacing': 12, 'rankSpacing': 55, 'curve': 'basis'}}}%%
+flowchart LR
+  classDef root fill:#1f2937,color:#ffffff,stroke:#111827,stroke-width:2px;
+  classDef hub fill:#fde68a,color:#1f2937,stroke:#b45309,stroke-width:2px;
+  classDef gruppe fill:#fef3c7,color:#1f2937,stroke:#b45309;
+  classDef detailtyp fill:#bfdbfe,color:#1f2937,stroke:#1d4ed8;
+  classDef feld fill:#ddd6fe,color:#1f2937,stroke:#5b21b6;
+  classDef wert fill:#d1fae5,color:#1f2937,stroke:#047857;
+  classDef grund fill:#f5d0fe,color:#1f2937,stroke:#a21caf;
+  style SG_aa fill:none,stroke:none
+  style SG_mat fill:none,stroke:none
+  style SG_au fill:none,stroke:none
+  style SG_vgu fill:none,stroke:none
+  style SG_akb fill:none,stroke:none
+  style SG_vgk fill:none,stroke:none
+  style SG_tr fill:none,stroke:none
+  style SG_vgd fill:none,stroke:none
+  style SG_az fill:none,stroke:none
+  style SG_aus fill:none,stroke:none
+  style SG_ta fill:none,stroke:none
+  style SG_wa fill:none,stroke:none
+  style SG_iv fill:none,stroke:none
+  style SG_szb fill:none,stroke:none
+  style SG_ds fill:none,stroke:none
+  style SG_da fill:none,stroke:none
+  style SG_szz fill:none,stroke:none
+  style SG_dtr fill:none,stroke:none
+
+  EXP(("Exponat<br/>Objektnummer, z. B. EXP-2026-0001")):::root
+  ZUO("Zuordnung / Gruppe<br/>Einfachauswahl, Pflicht, 8 Werte"):::hub
+  GRU("Grunddaten<br/>gelten für jedes Exponat"):::hub
+  EXP --> ZUO
+  GRU --> EXP
+
+  %% ---------------- Ehren/Abzeichen ----------------
+  Z_ehre("Ehren/Abzeichen<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_ehre
+  dt_abzeichen["Detailtyp: Ehren/Abzeichen<br/>automatisch gewählt"]:::detailtyp
+  Z_ehre --> dt_abzeichen
+
+  subgraph SG_aa [" "]
+    direction TB
+    f_abzeichenart(["Art des Abzeichens<br/>Einfachauswahl, Pflicht"]):::feld
+    f_abzeichenart --> v_aa1["Orden/Ehrenzeichen"]:::wert
+    f_abzeichenart --> v_aa2["Funktionsabzeichen"]:::wert
+    f_abzeichenart --> v_aa3["Taschenkokarden"]:::wert
+    f_abzeichenart --> v_aa4["Preise/Pokale"]:::wert
+  end
+  dt_abzeichen --> f_abzeichenart
+
+  subgraph SG_mat [" "]
+    direction TB
+    f_material(["Material<br/>Einfachauswahl, nur bei Funktionsabzeichen"]):::feld
+    f_material --> v_mat1["Metall"]:::wert
+    f_material --> v_mat2["Stoff"]:::wert
+  end
+  dt_abzeichen --> f_material
+
+  f_etui(["Etui vorhanden<br/>ja/nein/unbekannt"]):::feld
+  dt_abzeichen --> f_etui
+  f_urkunde(["Urkunde vorhanden<br/>ja/nein/unbekannt"]):::feld
+  dt_abzeichen --> f_urkunde
+
+  %% ---------------- Uniformierung ----------------
+  Z_uniform("Uniformierung<br/>4 Detailtypen, manuell wählen"):::gruppe
+  ZUO --> Z_uniform
+
+  dt_uniform["Detailtyp: Uniform"]:::detailtyp
+  Z_uniform --> dt_uniform
+
+  subgraph SG_au [" "]
+    direction TB
+    f_art_uniform(["Art<br/>Einfachauswahl, Pflicht"]):::feld
+    f_art_uniform --> v_au1["Waffen-/Uniformrock"]:::wert
+    f_art_uniform --> v_au2["Mantel/Umhang"]:::wert
+    f_art_uniform --> v_au3["Blouson/Weste"]:::wert
+    f_art_uniform --> v_au4["Hose/Rock"]:::wert
+  end
+  dt_uniform --> f_art_uniform
+
+  subgraph SG_vgu [" "]
+    direction TB
+    f_vg_uniform(["Verwendungsgruppe<br/>Mehrfachauswahl"]):::feld
+    f_vg_uniform --> v_vgu1["Mannschaft"]:::wert
+    f_vg_uniform --> v_vgu2["Dienstführung"]:::wert
+    f_vg_uniform --> v_vgu3["Offizier"]:::wert
+  end
+  dt_uniform --> f_vg_uniform
+
+  f_dg_uniform(["Dienstgrad<br/>Mehrfachauswahl, abhängig von Verwendungsgruppe, 15 Werte"]):::feld
+  dt_uniform --> f_dg_uniform
+
+  dt_kopfbedeckung["Detailtyp: Kopfbedeckung"]:::detailtyp
+  Z_uniform --> dt_kopfbedeckung
+
+  subgraph SG_akb [" "]
+    direction TB
+    f_art_kb(["Art<br/>Einfachauswahl, Pflicht"]):::feld
+    f_art_kb --> v_akb1["Tellerkappe"]:::wert
+    f_art_kb --> v_akb2["hohe Kappe"]:::wert
+    f_art_kb --> v_akb3["Barett"]:::wert
+    f_art_kb --> v_akb4["Schiffchen"]:::wert
+    f_art_kb --> v_akb5["Mütze"]:::wert
+    f_art_kb --> v_akb6["Helm"]:::wert
+  end
+  dt_kopfbedeckung --> f_art_kb
+
+  subgraph SG_vgk [" "]
+    direction TB
+    f_vg_kb(["Verwendungsgruppe<br/>Mehrfachauswahl"]):::feld
+    f_vg_kb --> v_vgk1["Mannschaft"]:::wert
+    f_vg_kb --> v_vgk2["Dienstführung"]:::wert
+    f_vg_kb --> v_vgk3["Offizier"]:::wert
+  end
+  dt_kopfbedeckung --> f_vg_kb
+
+  f_dg_kb(["Dienstgrad<br/>Mehrfachauswahl, abhängig von Verwendungsgruppe, 15 Werte"]):::feld
+  dt_kopfbedeckung --> f_dg_kb
+
+  dt_dienstgradabzeichen["Detailtyp: Dienstgradabzeichen"]:::detailtyp
+  Z_uniform --> dt_dienstgradabzeichen
+
+  subgraph SG_tr [" "]
+    direction TB
+    f_traeger(["Träger<br/>Einfachauswahl, Pflicht"]):::feld
+    f_traeger --> v_tr1["Kragen"]:::wert
+    f_traeger --> v_tr2["Hemd"]:::wert
+    f_traeger --> v_tr3["Mantel"]:::wert
+    f_traeger --> v_tr4["Zubehör"]:::wert
+  end
+  dt_dienstgradabzeichen --> f_traeger
+
+  f_paar(["Paar<br/>ja/nein"]):::feld
+  dt_dienstgradabzeichen --> f_paar
+  f_seite(["Seite links/rechts<br/>Einfachauswahl, nur wenn kein Paar"]):::feld
+  dt_dienstgradabzeichen --> f_seite
+
+  subgraph SG_vgd [" "]
+    direction TB
+    f_vg_dga(["Verwendungsgruppe<br/>Mehrfachauswahl, Pflicht"]):::feld
+    f_vg_dga --> v_vgd1["Mannschaft"]:::wert
+    f_vg_dga --> v_vgd2["Dienstführung"]:::wert
+    f_vg_dga --> v_vgd3["Offizier"]:::wert
+  end
+  dt_dienstgradabzeichen --> f_vg_dga
+
+  f_dg_dga(["Dienstgrad<br/>Mehrfachauswahl, Pflicht, abhängig von Verwendungsgruppe, 15 Werte"]):::feld
+  dt_dienstgradabzeichen --> f_dg_dga
+
+  dt_uniformzubehoer["Detailtyp: Zubehör"]:::detailtyp
+  Z_uniform --> dt_uniformzubehoer
+
+  subgraph SG_az [" "]
+    direction TB
+    f_art_zub(["Art des Zubehörs<br/>Einfachauswahl, Pflicht"]):::feld
+    f_art_zub --> v_az1["Schuhe"]:::wert
+    f_art_zub --> v_az2["Gürtel"]:::wert
+    f_art_zub --> v_az3["Krawatte/Kragen"]:::wert
+  end
+  dt_uniformzubehoer --> f_art_zub
+
+  %% ---------------- Ausrüstung ----------------
+  Z_ausr("Ausrüstung<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_ausr
+  dt_ausruestung["Detailtyp: Ausrüstung<br/>automatisch gewählt"]:::detailtyp
+  Z_ausr --> dt_ausruestung
+
+  subgraph SG_aus [" "]
+    direction TB
+    f_ausruestungsarten(["Ausrüstungsarten<br/>Mehrfachauswahl, Pflicht"]):::feld
+    f_ausruestungsarten --> v_aus1["Taschen"]:::wert
+    f_ausruestungsarten --> v_aus2["Beleuchtung"]:::wert
+    f_ausruestungsarten --> v_aus3["Fesselung"]:::wert
+    f_ausruestungsarten --> v_aus4["Schreibzeug"]:::wert
+    f_ausruestungsarten --> v_aus5["Kommunikation"]:::wert
+    f_ausruestungsarten --> v_aus6["Alpindienst"]:::wert
+    f_ausruestungsarten --> v_aus7["Kriminaldienst"]:::wert
+    f_ausruestungsarten --> v_aus8["Verkehrsdienst"]:::wert
+    f_ausruestungsarten --> v_aus9["Sonderverwendung"]:::wert
+    f_ausruestungsarten --> v_aus10["Schutzausrüstung"]:::wert
+  end
+  dt_ausruestung --> f_ausruestungsarten
+
+  subgraph SG_ta [" "]
+    direction TB
+    f_taschenart(["Taschenart<br/>Einfachauswahl, nur wenn Taschen gewählt ist"]):::feld
+    f_taschenart --> v_ta1["Umhängetasche"]:::wert
+    f_taschenart --> v_ta2["Rucksack"]:::wert
+    f_taschenart --> v_ta3["Koffer"]:::wert
+    f_taschenart --> v_ta4["Waffentasche"]:::wert
+    f_taschenart --> v_ta5["Patronentasche"]:::wert
+  end
+  dt_ausruestung --> f_taschenart
+
+  %% ---------------- Bewaffnung ----------------
+  Z_bew("Bewaffnung<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_bew
+  dt_bewaffnung["Detailtyp: Bewaffnung<br/>automatisch gewählt"]:::detailtyp
+  Z_bew --> dt_bewaffnung
+
+  subgraph SG_wa [" "]
+    direction TB
+    f_waffenart(["Art der Waffe<br/>Einfachauswahl, Pflicht"]):::feld
+    f_waffenart --> v_wa1["Bajonett"]:::wert
+    f_waffenart --> v_wa2["Säbel"]:::wert
+    f_waffenart --> v_wa3["Messer"]:::wert
+    f_waffenart --> v_wa4["Stock"]:::wert
+    f_waffenart --> v_wa5["Gas"]:::wert
+    f_waffenart --> v_wa6["Zubehör"]:::wert
+  end
+  dt_bewaffnung --> f_waffenart
+
+  %% ---------------- Inventar ----------------
+  Z_inv("Inventar<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_inv
+  dt_inventar["Detailtyp: Inventar<br/>automatisch gewählt"]:::detailtyp
+  Z_inv --> dt_inventar
+
+  subgraph SG_iv [" "]
+    direction TB
+    f_inventarart(["Art des Inventars<br/>Einfachauswahl, Pflicht"]):::feld
+    f_inventarart --> v_iv1["Möbel"]:::wert
+    f_inventarart --> v_iv2["Einrichtung"]:::wert
+    f_inventarart --> v_iv3["Schilder/Bilder"]:::wert
+  end
+  dt_inventar --> f_inventarart
+
+  %% ---------------- Fahrzeuge ----------------
+  Z_fzg("Fahrzeuge<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_fzg
+  dt_fahrzeug["Detailtyp: Fahrzeug<br/>automatisch gewählt"]:::detailtyp
+  Z_fzg --> dt_fahrzeug
+  f_fzg_leer(["keine eigenen Fachfelder<br/>Modell/Anmerkung in Grunddaten"]):::feld
+  dt_fahrzeug --> f_fzg_leer
+
+  %% ---------------- Papier/Daten ----------------
+  Z_papier("Papier/Daten<br/>8 Detailtypen, manuell wählen"):::gruppe
+  ZUO --> Z_papier
+
+  dt_buch["Detailtyp: Buch"]:::detailtyp
+  Z_papier --> dt_buch
+
+  subgraph SG_szb [" "]
+    direction TB
+    f_sz_buch(["Sachzuordnung<br/>Einfachauswahl, optional"]):::feld
+    f_sz_buch --> v_szb1["Recht"]:::wert
+    f_sz_buch --> v_szb2["Kriminaldienst"]:::wert
+    f_sz_buch --> v_szb3["Verkehrsdienst"]:::wert
+    f_sz_buch --> v_szb4["Alpindienst"]:::wert
+    f_sz_buch --> v_szb5["Sonderverwendung"]:::wert
+    f_sz_buch --> v_szb6["Unterricht"]:::wert
+    f_sz_buch --> v_szb7["Geschichte/Politik"]:::wert
+    f_sz_buch --> v_szb8["Geisteswissenschaft"]:::wert
+  end
+  dt_buch --> f_sz_buch
+
+  f_werktitel(["Werktitel<br/>Freitext, Pflicht"]):::feld
+  dt_buch --> f_werktitel
+  f_autorusw(["Autor, Erscheinungsjahr, Auflage<br/>Freitext, optional"]):::feld
+  dt_buch --> f_autorusw
+
+  dt_chronik["Detailtyp: Chronik"]:::detailtyp
+  Z_papier --> dt_chronik
+
+  subgraph SG_ds [" "]
+    direction TB
+    f_dienststelle(["Dienststelle<br/>Einfachauswahl, Pflicht"]):::feld
+    f_dienststelle --> v_ds1["GP"]:::wert
+    f_dienststelle --> v_ds2["BGK"]:::wert
+    f_dienststelle --> v_ds3["GAK"]:::wert
+    f_dienststelle --> v_ds4["LGK/Abt."]:::wert
+  end
+  dt_chronik --> f_dienststelle
+
+  f_bandusw(["Band, enthaltene Beilagen<br/>Freitext"]):::feld
+  dt_chronik --> f_bandusw
+  f_original(["Original<br/>ja/nein/unbekannt"]):::feld
+  dt_chronik --> f_original
+
+  dt_akte["Detailtyp: Akten"]:::detailtyp
+  Z_papier --> dt_akte
+  f_aktenzahl(["Aktenzahl aus Aktenplan<br/>Einfachauswahl, optional, wird aus der Kanzleiordnung nacherfasst"]):::feld
+  dt_akte --> f_aktenzahl
+  f_aktennummer(["Aktennummer<br/>Freitext, Alternative zur Aktenzahl"]):::feld
+  dt_akte --> f_aktennummer
+
+  dt_foto["Detailtyp: Fotos"]:::detailtyp
+  Z_papier --> dt_foto
+
+  subgraph SG_da [" "]
+    direction TB
+    f_darstellungen(["Darstellungen<br/>Mehrfachauswahl, optional"]):::feld
+    f_darstellungen --> v_da1["Ausbildung"]:::wert
+    f_darstellungen --> v_da2["Einsatz"]:::wert
+    f_darstellungen --> v_da3["Feierlichkeit/Repräsentation"]:::wert
+    f_darstellungen --> v_da4["Ausrüstung/Bewaffnung"]:::wert
+    f_darstellungen --> v_da5["Dienststellen"]:::wert
+    f_darstellungen --> v_da6["Porträt"]:::wert
+    f_darstellungen --> v_da7["Fuhrpark"]:::wert
+  end
+  dt_foto --> f_darstellungen
+
+  f_farbfoto(["Farbfoto<br/>ja/nein/unbekannt, Pflicht"]):::feld
+  dt_foto --> f_farbfoto
+
+  dt_karte["Detailtyp: Karten/Pläne"]:::detailtyp
+  Z_papier --> dt_karte
+  f_farbkarte(["Farbkarte<br/>ja/nein/unbekannt, Pflicht"]):::feld
+  dt_karte --> f_farbkarte
+
+  dt_zeitung["Detailtyp: Zeitung/Zeitschrift"]:::detailtyp
+  Z_papier --> dt_zeitung
+
+  subgraph SG_szz [" "]
+    direction TB
+    f_sz_zeitung(["Sachzuordnung<br/>Einfachauswahl, optional, gleicher Katalog wie Buch"]):::feld
+    f_sz_zeitung --> v_szz1["Recht"]:::wert
+    f_sz_zeitung --> v_szz2["Kriminaldienst"]:::wert
+    f_sz_zeitung --> v_szz3["Verkehrsdienst"]:::wert
+    f_sz_zeitung --> v_szz4["Alpindienst"]:::wert
+    f_sz_zeitung --> v_szz5["Sonderverwendung"]:::wert
+    f_sz_zeitung --> v_szz6["Unterricht"]:::wert
+    f_sz_zeitung --> v_szz7["Geschichte/Politik"]:::wert
+    f_sz_zeitung --> v_szz8["Geisteswissenschaft"]:::wert
+  end
+  dt_zeitung --> f_sz_zeitung
+
+  f_erscheinungsjahr(["Erscheinungsjahr<br/>Pflicht"]):::feld
+  dt_zeitung --> f_erscheinungsjahr
+  f_nrmonat(["Nummer/Monat, Gebunden<br/>optional"]):::feld
+  dt_zeitung --> f_nrmonat
+
+  dt_datentraeger["Detailtyp: Daten/Datenträger"]:::detailtyp
+  Z_papier --> dt_datentraeger
+
+  subgraph SG_dtr [" "]
+    direction TB
+    f_datentraegerart(["Art des Datenträgers<br/>Einfachauswahl, Pflicht"]):::feld
+    f_datentraegerart --> v_dtr1["Film"]:::wert
+    f_datentraegerart --> v_dtr2["Video"]:::wert
+    f_datentraegerart --> v_dtr3["Diskette"]:::wert
+    f_datentraegerart --> v_dtr4["CD/DVD"]:::wert
+    f_datentraegerart --> v_dtr5["Festplatte"]:::wert
+    f_datentraegerart --> v_dtr6["USB-Stick"]:::wert
+  end
+  dt_datentraeger --> f_datentraegerart
+
+  dt_papier_sonstiges["Detailtyp: Sonstiges Papier/Daten"]:::detailtyp
+  Z_papier --> dt_papier_sonstiges
+  f_ps_leer(["keine Fachfelder<br/>interne Anmerkung als Beschreibung"]):::feld
+  dt_papier_sonstiges --> f_ps_leer
+
+  %% ---------------- Sonstiges ----------------
+  Z_sonst("Sonstiges<br/>1 Detailtyp, automatisch"):::gruppe
+  ZUO --> Z_sonst
+  dt_sonstiges["Detailtyp: Sonstiges<br/>automatisch gewählt"]:::detailtyp
+  Z_sonst --> dt_sonstiges
+  f_s_leer(["keine Fachfelder<br/>interne Anmerkung als Beschreibung"]):::feld
+  dt_sonstiges --> f_s_leer
+
+  %% ---------------- Grunddaten (links vom Exponat, Kanten daher umgekehrt) ----------------
+  g_bezeichnung(["Bezeichnung<br/>Freitext, Pflicht beim Abschluss, per Vorschlag befüllbar"]):::grund
+  g_bezeichnung --> GRU
+  g_epoche(["Epoche<br/>Mehrfachauswahl, Pflicht, hierarchischer Katalog"]):::grund
+  g_epoche --> GRU
+  g_standort(["Standort<br/>Einfachauswahl, Pflicht"]):::grund
+  g_standort --> GRU
+  g_raum(["Raum<br/>Einfachauswahl, erst nach Standort wählbar"]):::grund
+  g_raum --> g_standort
+  g_ablage(["Ablage<br/>Einfachauswahl, erst nach Raum wählbar"]):::grund
+  g_ablage --> g_raum
+  g_herkunftsart(["Herkunftsart<br/>Einfachauswahl, Pflicht"]):::grund
+  g_herkunftsart --> GRU
+  g_zustand(["Zustand<br/>Einfachauswahl, Pflicht"]):::grund
+  g_zustand --> GRU
+  g_zustandsanmerkungen(["Zustandsanmerkungen<br/>Mehrfachauswahl, optional"]):::grund
+  g_zustandsanmerkungen --> GRU
+  g_verfuegbarkeit(["Verfügbarkeit<br/>Einfachauswahl, optional"]):::grund
+  g_verfuegbarkeit --> GRU
+  g_freitext(["Freitextfelder<br/>Modell, Besonderheit, interne Anmerkung"]):::grund
+  g_freitext --> GRU
+  g_bewertung(["Bewertung<br/>Betrag, Jahr, Schätzer, Anmerkung"]):::grund
+  g_bewertung --> GRU
+```

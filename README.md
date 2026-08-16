@@ -346,7 +346,7 @@ Kommandozeilen oder API-Antworten. Die vollständige Variablenliste steht in
 
 | Dokument | Inhalt |
 |---|---|
-| [`ROADMAP.md`](ROADMAP.md) | Stand und geplante Arbeiten |
+| [`src/docs/ROADMAP.md`](src/docs/ROADMAP.md) | Stand und geplante Arbeiten |
 | [`src/docs/development/docker.md`](src/docs/development/docker.md) | lokale Umgebung, Start, Migration, Diagnose |
 | [`src/docs/features/email.md`](src/docs/features/email.md) | E-Mail-Authentifizierung, Konzept und Rollout |
 | [`src/docs/development/webdav.md`](src/docs/development/webdav.md) | WebDAV-Ablage beim Provider |
