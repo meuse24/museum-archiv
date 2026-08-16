@@ -48,6 +48,12 @@ export const helpSections: HelpSection[] = [
           <li>Ohne Anmeldung sind Login, Hilfe, Break &amp; Play sowie Einladung, E-Mail-Bestätigung und Passwort-Wiederherstellung erreichbar.</li>
           <li>Nach der Anmeldung: Exponate, Versicherungsreport, Prüflisten — für Admins zusätzlich Kataloge und Admin.</li>
           <li>Die Besucherseite ist der einzige öffentlich erreichbare Bereich mit bewusst freigegebenen Exponatdaten.</li>
+          <li>
+            <strong>Mehrfachauswahlfelder</strong> (z. B. Ausrüstungsarten, Epochen) bleiben nach jedem Klick
+            bewusst offen, damit mehrere Einträge nacheinander gewählt werden können. Ganz unten in der Liste
+            steht dafür hervorgehoben <strong>Auswahl beenden</strong> — ein Klick darauf schließt das Feld,
+            ohne selbst als Auswahl übernommen zu werden. Alternativ schließen Esc, Tab oder ein Klick daneben.
+          </li>
         </ul>
       </>
     ),

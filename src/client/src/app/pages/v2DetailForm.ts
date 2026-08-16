@@ -8,7 +8,7 @@ export type BooleanChoice = '' | 'true' | 'false';
  * ist für Ungeübte aber nicht erkennbar, wie sie sich wieder schließen lässt.
  * Steht hier zentral, damit er in Grunddaten und Detaildaten gleich lautet.
  */
-export const MEHRFACHAUSWAHL_HINWEIS = 'Mehrfachauswahl – mit Esc, Tab oder Klick daneben schließen';
+export const MEHRFACHAUSWAHL_HINWEIS = 'Mehrfachauswahl – mit „Auswahl beenden" schließen (oder Esc, Tab, Klick daneben)';
 
 export type V2DetailState = {
   abzeichenartId: string;

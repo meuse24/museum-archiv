@@ -32,6 +32,7 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../hooks/useToast';
 import { ApiError } from '../../lib/api';
+import { MultiSelectField } from '../components/MultiSelectField';
 import { effectiveDetailType, flattenEpochs } from './v2WizardUtils';
 import { V2DetailFields } from './V2DetailFields';
 import {
@@ -497,9 +498,9 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
           )}
           {effectiveType?.code === 'dt_fahrzeug' && <Alert severity="info">Für den Abschluss ist ein Modell oder eine interne Anmerkung erforderlich.</Alert>}
           {(effectiveType?.code === 'dt_papier_sonstiges' || effectiveType?.code === 'dt_sonstiges') && <Alert severity="info">Für den Abschluss ist eine interne Anmerkung als Beschreibung erforderlich.</Alert>}
-          <TextField select label="Epochen" value={ground.epocheIds} onChange={(event) => setGround({ ...ground, epocheIds: ids(event.target.value) })} SelectProps={{ multiple: true }} helperText={MEHRFACHAUSWAHL_HINWEIS} required>
+          <MultiSelectField label="Epochen" value={ground.epocheIds} onChange={(selected) => setGround({ ...ground, epocheIds: ids(selected) })} helperText={MEHRFACHAUSWAHL_HINWEIS} required>
             {epochOptions.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
-          </TextField>
+          </MultiSelectField>
           <TextField select label="Standort" value={ground.standortId} onChange={(event) => setGround({ ...ground, standortId: event.target.value, raumId: '', ablageId: '' })} required>
             {(standorte.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
@@ -521,9 +522,9 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
           <TextField select label="Zustand" value={ground.zustandId} onChange={(event) => setGround({ ...ground, zustandId: event.target.value })} required>
             {(zustaende.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
-          <TextField select label="Zustandsanmerkungen" value={ground.zustandsanmerkungIds} onChange={(event) => setGround({ ...ground, zustandsanmerkungIds: ids(event.target.value) })} SelectProps={{ multiple: true }} helperText={MEHRFACHAUSWAHL_HINWEIS}>
+          <MultiSelectField label="Zustandsanmerkungen" value={ground.zustandsanmerkungIds} onChange={(selected) => setGround({ ...ground, zustandsanmerkungIds: ids(selected) })} helperText={MEHRFACHAUSWAHL_HINWEIS}>
             {(zustandsanmerkungen.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
-          </TextField>
+          </MultiSelectField>
           <TextField select label="Verfügbarkeit" value={ground.verfuegbarkeitId} onChange={(event) => setGround({ ...ground, verfuegbarkeitId: event.target.value })}>
             {(verfuegbarkeiten.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>

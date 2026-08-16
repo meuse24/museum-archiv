@@ -8,6 +8,7 @@ import {
   listWizardChildren,
   type WizardCatalogItem,
 } from '../api/wizard';
+import { MultiSelectField } from '../components/MultiSelectField';
 import { MEHRFACHAUSWAHL_HINWEIS, type BooleanChoice, type V2DetailState } from './v2DetailForm';
 import { CATALOG_STALE_TIME } from '../api/catalogs';
 
@@ -45,6 +46,20 @@ function CatalogSelect({ label, value, items, required = false, multiple = false
   disabled?: boolean;
   onChange: (value: string | number[]) => void;
 }) {
+  if (multiple) {
+    return (
+      <MultiSelectField
+        label={label}
+        value={value as number[]}
+        required={required}
+        disabled={disabled}
+        helperText={MEHRFACHAUSWAHL_HINWEIS}
+        onChange={(selected) => onChange(selectedIds(selected))}
+      >
+        {items.map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
+      </MultiSelectField>
+    );
+  }
   return (
     <TextField
       select
@@ -52,11 +67,9 @@ function CatalogSelect({ label, value, items, required = false, multiple = false
       value={value}
       required={required}
       disabled={disabled}
-      SelectProps={multiple ? { multiple: true } : undefined}
-      helperText={multiple ? MEHRFACHAUSWAHL_HINWEIS : undefined}
-      onChange={(event) => onChange(multiple ? selectedIds(event.target.value) : event.target.value)}
+      onChange={(event) => onChange(event.target.value)}
     >
-      {!required && !multiple && <MenuItem value="">Nicht angegeben</MenuItem>}
+      {!required && <MenuItem value="">Nicht angegeben</MenuItem>}
       {items.map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
     </TextField>
   );
