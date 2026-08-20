@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseOption, login, uniqueSuffix } from './support';
+import { authStatus, chooseOption, login, uniqueSuffix } from './support';
 
 test('Admin lädt einen Erfasser ein und die Rollenbegrenzung greift', async ({ browser, page }) => {
   const suffix = uniqueSuffix();
@@ -49,14 +49,7 @@ test('Admin lädt einen Erfasser ein und die Rollenbegrenzung greift', async ({ 
   await edit.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Benutzer aktualisiert')).toBeVisible();
 
-  const deactivatedStatus = await userPage.evaluate(async () => {
-    const response = await fetch('/archiv/api/v1/auth/index.php?_path=me', {
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    return response.status;
-  });
-  expect(deactivatedStatus).toBe(401);
+  expect(await authStatus(userPage)).toBe(401);
   await userPage.reload();
   await expect(userPage).toHaveURL(/\/archiv\/login$/);
   await userContext.close();

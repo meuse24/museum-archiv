@@ -1,6 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { createCompletedExhibit, deleteCurrentExhibit, login, uniqueSuffix } from './support';
+import {
+  createCompletedExhibit,
+  deleteCurrentExhibit,
+  login,
+  openLinkPopup,
+  searchExhibit,
+  uniqueSuffix,
+} from './support';
 
 test('Einzelblatt, gefilterte Druckliste und CSV enthalten das Exponat', async ({ page }) => {
   const suffix = uniqueSuffix();
@@ -10,25 +17,15 @@ test('Einzelblatt, gefilterte Druckliste und CSV enthalten das Exponat', async (
   await login(page);
   const detailUrl = await createCompletedExhibit(page, { title, note, insured: true });
 
-  const [detailPrint] = await Promise.all([
-    page.waitForEvent('popup'),
-    page.getByRole('link', { name: 'Druckblatt' }).click(),
-  ]);
-  await detailPrint.waitForLoadState('domcontentloaded');
+  const detailPrint = await openLinkPopup(page, 'Druckblatt');
   await expect(detailPrint.getByRole('heading', { name: title })).toBeVisible();
   await expect(detailPrint.getByText(note, { exact: true })).toBeVisible();
   await expect(detailPrint.getByRole('button', { name: 'Drucken' })).toBeVisible();
   await detailPrint.close();
 
-  await page.goto('exponate');
-  await page.getByRole('textbox', { name: 'Volltextsuche' }).fill(suffix);
-  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  await searchExhibit(page, suffix, title);
 
-  const [listPrint] = await Promise.all([
-    page.waitForEvent('popup'),
-    page.getByRole('link', { name: 'Druckliste' }).click(),
-  ]);
-  await listPrint.waitForLoadState('domcontentloaded');
+  const listPrint = await openLinkPopup(page, 'Druckliste');
   await expect(listPrint.getByRole('heading', { name: 'Exponatliste' })).toBeVisible();
   await expect(listPrint.getByText(title, { exact: true })).toBeVisible();
   await listPrint.close();

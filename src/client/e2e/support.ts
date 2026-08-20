@@ -28,6 +28,31 @@ export async function login(page: Page, username?: string, password?: string) {
   await expect(page.getByRole('heading', { name: 'Exponate' })).toBeVisible();
 }
 
+export async function authStatus(page: Page) {
+  return page.evaluate(async () => {
+    const response = await fetch('/archiv/api/v1/auth/index.php?_path=me', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    return response.status;
+  });
+}
+
+export async function searchExhibit(page: Page, query: string, title: string) {
+  await page.goto('exponate');
+  await page.getByRole('textbox', { name: 'Volltextsuche' }).fill(query);
+  await expect(page.getByRole('link', { name: title })).toBeVisible();
+}
+
+export async function openLinkPopup(page: Page, linkName: string) {
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link', { name: linkName }).click(),
+  ]);
+  await popup.waitForLoadState('domcontentloaded');
+  return popup;
+}
+
 export async function createCompletedExhibit(page: Page, values: {
   title: string;
   note: string;

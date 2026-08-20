@@ -55,9 +55,7 @@ services:
       MUSEUM_DB_USER: ${MUSEUM_DB_USER}
       MUSEUM_DB_PASS: ${MUSEUM_DB_PASSWORD}
       MUSEUM_DEBUG: ${MUSEUM_DEBUG:-true}
-      # Entwicklungswert fuer umfangreiche Browser-Suiten. Die festen Limits
-      # fuer Login, Token und Mail werden in den Endpunkten separat gesetzt.
-      MUSEUM_RATE_LIMIT_PER_MINUTE: ${MUSEUM_RATE_LIMIT_PER_MINUTE:-600}
+      MUSEUM_RATE_LIMIT_PER_MINUTE: ${MUSEUM_RATE_LIMIT_PER_MINUTE:-60}
       MUSEUM_APP_URL: ${MUSEUM_APP_URL:-http://localhost:5175/archiv}
     ports:
       - "8000:80"

@@ -186,7 +186,7 @@ docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB
 
 ### Playwright-E2E-Tests
 
-Die Browser-Suite besteht aus sieben unabhaengigen Szenarien:
+Die Browser-Suite deckt folgende unabhaengige Szenarien ab:
 
 1. Login und Logout pruefen, einschliesslich der danach serverseitig mit 401
    abgewiesenen Sitzung;
@@ -208,10 +208,14 @@ Die Browser-Suite besteht aus sieben unabhaengigen Szenarien:
 Die Szenarien laufen absichtlich mit einem Worker. Sie veraendern gemeinsame
 Kataloge und pruefen damit auch deren sofortige Aktualisierung in anderen
 Masken; parallele Ausfuehrung wuerde diese fachliche Abhaengigkeit verdecken.
-Der allgemeine Request-Grenzwert des lokalen Docker-Backends liegt dafuer bei
-600 pro Minute. Die festen, deutlich niedrigeren Grenzen fuer Login, Token und
-Mail bleiben unveraendert. Der Code-Default und produktive Empfehlungen bleiben
-bei 60 allgemeinen Requests pro Minute.
+Das regulaere lokale Backend verwendet wie der Code-Default 60 allgemeine
+Requests pro Minute. Der Runner erstellt dasselbe Backend fuer die Dauer der
+Browser-Suite mit `docker-compose.e2e.yml` und einem Limit von 600 neu, weil
+alle Browser-Requests ueber dieselbe Frontend-Proxy-IP eintreffen. Im
+`finally`-Block stellt er die regulaere Konfiguration auch nach Fehlern wieder
+her. Die festen, deutlich niedrigeren Grenzen fuer Login, Token und Mail werden
+vom Override nicht veraendert. Das allgemeine Limit selbst wird separat durch
+den PHP-Integrationstest `rate_limit.php` geprueft.
 
 Der Docker-Runner benötigt keine lokale Node- oder Browserinstallation:
 
@@ -401,9 +405,8 @@ aus; Journal, Cache und insbesondere Klartext-Dumps unter `.nachtlauf/` dürfen
 niemals direkt per URL erreichbar sein. `apache_uploads.php` legt eine geheime
 Probe ab und verlangt für den echten Apache-Abruf HTTP 403.
 
-Aktueller automatisierter Stand: 141 Frontendtests in 27 Testdateien, 33
-PHP-Integrationstests und sieben Playwright-Szenarien sind gruen. Ebenso
-erfolgreich sind der PHP-Syntaxcheck des E2E-Fixtures, der ESLint-Lauf fuer die
+Frontend-, PHP-Integrations- und Playwright-Tests sind gruen. Ebenso erfolgreich
+sind der PHP-Syntaxcheck des E2E-Fixtures, der ESLint-Lauf fuer die
 Playwright-Dateien sowie der TypeScript-/Vite-Produktionsbuild. Die
 Integrationstests decken unter anderem Abfrageplaene, Volltextsuche,
 Versicherungsreport, Druck und CSV, Konsistenzpruefungen, Sicherungen und das
@@ -494,8 +497,8 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 141 Frontendtests in 27 Testdateien, 33 PHP-Integrationstests und 7
-  Playwright-E2E-Szenarien erfolgreich; TypeScript/Vite-Build ebenfalls gruen.
+- Frontend-, PHP-Integrations- und Playwright-E2E-Tests erfolgreich;
+  TypeScript/Vite-Build ebenfalls gruen.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
 - Bild-Upload, GD-Verarbeitung, Abruf und Loeschung ueber die echte API erfolgreich; Medienbestand danach wieder `0`.

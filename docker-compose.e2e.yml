@@ -1,0 +1,7 @@
+services:
+  backend:
+    environment:
+      # Die gesamte Browser-Suite kommt ueber dieselbe Proxy-IP. Nur waehrend
+      # dieses isolierten Testlaufs wird das allgemeine Limit angehoben.
+      # Login-, Token- und Mailgrenzen bleiben davon unberuehrt.
+      MUSEUM_RATE_LIMIT_PER_MINUTE: "600"

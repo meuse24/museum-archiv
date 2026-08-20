@@ -214,7 +214,7 @@ Browser-E2E-Suite für die kritischen Arbeitsabläufe:
 pwsh src/scripts/run-e2e.ps1
 ```
 
-Die sieben voneinander isolierten Szenarien prüfen Login und serverseitigen
+Die voneinander isolierten Szenarien prüfen Login und serverseitigen
 Logout, Exponat-CRUD und Bearbeitung, Suche,
 Beilagen-Upload und Duplikaterkennung, Bewertungen, Versicherungsreport,
 öffentliche Besucherseite, hierarchische Katalogpflege samt Zusammenführung
@@ -225,6 +225,9 @@ in einem eigenen Docker-Container und entfernt Konten, Exponate, hochgeladene
 Dateien und E2E-Katalogwerte auch nach einem fehlgeschlagenen Test. Berichte
 und Fehler-Traces liegen anschließend unter
 `src/client/playwright-report/` beziehungsweise `src/client/test-results/`.
+Das allgemeine Request-Limit wird nur fuer diesen Lauf ueber
+`docker-compose.e2e.yml` angehoben; der Runner stellt danach die regulaere
+Backend-Konfiguration mit 60 Requests pro Minute wieder her.
 Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
 `src/client/` direkt `npm run test:e2e` verwenden. Mit
 `npm run test:e2e -- --headed` lässt sich der gesteuerte Browser beobachten;
@@ -358,7 +361,7 @@ Wichtige Umgebungsvariablen:
 |---|---|
 | `MUSEUM_DB_NAME`, `MUSEUM_DB_USER`, `MUSEUM_DB_PASSWORD` | Datenbankzugang |
 | `MUSEUM_DEBUG` | ausführliche Fehlerdetails in API-Antworten |
-| `MUSEUM_RATE_LIMIT_PER_MINUTE` | IP-Limit je Endpunktgruppe; Code-Default 60, lokaler Docker-Wert 600 |
+| `MUSEUM_RATE_LIMIT_PER_MINUTE` | IP-Limit je Endpunktgruppe; Standardwert 60, nur im E2E-Override 600 |
 | `MUSEUM_APP_URL` | Basis der Links in E-Mails |
 | `MUSEUM_MAIL_TRANSPORT=null` | unterdrückt jeden Versand, für Tests |
 | `MUSEUM_STORAGE_PROFILE` | wählt die Medienablage |

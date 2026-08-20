@@ -305,13 +305,16 @@ gesammelt. Optional bleibt die Bewertung von PHPUnit.
 
 **2026-08-20 (Testautomatisierung):**
 - Gemeinsamen PHP-Test-Runner mit isolierten Prozessen und Gesamtbilanz eingefuehrt
-- Playwright-Suite auf vier kritische Browserablaeufe fuer Exponate, Kataloge,
+- Playwright-Suite um kritische Browserablaeufe fuer Exponate, Kataloge,
   Benutzer, Beilagen, Besucherseite, Bewertungen und Versicherungsreport erweitert
 - Ausfallsicheres E2E-Fixture bereinigt Konten, Exponate, Beilagendateien und
   reservierte Katalogwerte auch nach Testabbruechen
 - Docker-, Headed- und UI-Testablaeufe sowie deren Sicherheitsgrenzen dokumentiert
 - Suite um Logout, Sitzungsentzug nach Benutzerdeaktivierung, Bearbeitung sowie
-  Einzel-/Listendruck und CSV-Download auf sieben Browserablaeufe erweitert
+  Einzel-/Listendruck und CSV-Download erweitert
+- Allgemeines Request-Limit im regulaeren Compose-Stack auf 60 belassen, die
+  Erhoehung auf 600 auf den E2E-Runner begrenzt und mit einem gezielten
+  PHP-Integrationstest fuer HTTP 429 abgesichert
 - Aktuelle Datenbank-, FTP-, WebDAV- und SMTP-Passwoerter ohne Treffer gegen
   Klartext, URL- und Base64-Darstellung in der lokal erreichbaren Git-Historie geprueft
 

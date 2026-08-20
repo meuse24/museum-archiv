@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createCompletedExhibit, deleteCurrentExhibit, login, uniqueSuffix } from './support';
+import { createCompletedExhibit, deleteCurrentExhibit, login, searchExhibit, uniqueSuffix } from './support';
 
 const onePixelPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -24,9 +24,7 @@ test('Exponat verbindet Suche, Beilage, Besucherseite, Bewertung und Versicherun
   const exhibitId = Number(new URL(detailUrl).pathname.match(/\/exponate\/(\d+)/)?.[1]);
   expect(exhibitId).toBeGreaterThan(0);
 
-  await page.goto('exponate');
-  await page.getByRole('textbox', { name: 'Volltextsuche' }).fill(suffix);
-  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  await searchExhibit(page, suffix, title);
 
   await page.goto(`exponate/${exhibitId}/beilagen`);
   await page.locator('input[type="file"]').setInputFiles({ name: imageName, mimeType: 'image/png', buffer: onePixelPng });
