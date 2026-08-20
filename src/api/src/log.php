@@ -111,8 +111,8 @@ function museum_log_cleanup_old_archives(string $logFile, int $maxAgeDays = MUSE
     $deleted = 0;
     $threshold = time() - ($maxAgeDays * 86400);
     $pattern = museum_log_archive_pattern($logFile);
-    foreach (glob(dirname($logFile) . DIRECTORY_SEPARATOR . basename($logFile) . '.*') ?: [] as $archive) {
-        if (!preg_match($pattern, basename($archive)) || is_link($archive) || !is_file($archive)) { continue; }
+    foreach (@glob(dirname($logFile) . DIRECTORY_SEPARATOR . basename($logFile) . '.*') ?: [] as $archive) {
+        if (!preg_match($pattern, basename($archive)) || @is_link($archive) || !@is_file($archive)) { continue; }
         $mtime = @filemtime($archive);
         if ($mtime !== false && $mtime < $threshold && @unlink($archive)) { $deleted++; }
     }
@@ -243,7 +243,11 @@ function museum_log_status(): array
         return ['enabled' => false, 'readable' => false, 'writable' => false, 'size_bytes' => 0, 'last_event_at' => null, 'retention_days' => MUSEUM_LOG_RETENTION_DAYS, 'last_write_failed' => false];
     }
     clearstatcache(true, $logFile);
-    $exists = is_file($logFile) && !is_link($logFile);
+    // Alle Dateipruefungen bleiben still: Bei Hostern kann open_basedir einen
+    // zwar konfigurierten, aber fuer Web-PHP unzulaessigen Pfad sperren. Der
+    // Status muss dann fehlerhaftes Logging melden, nicht die JSON-Antwort mit
+    // PHP-Warnungen unbrauchbar machen.
+    $exists = @is_file($logFile) && !@is_link($logFile);
     $dir = dirname($logFile);
     $lastEventAt = null;
     if ($exists) {
@@ -252,20 +256,20 @@ function museum_log_status(): array
     }
     return [
         'enabled' => true,
-        'readable' => $exists && is_readable($logFile),
-        'writable' => $exists ? is_writable($logFile) : (is_dir($dir) && is_writable($dir)),
+        'readable' => $exists && @is_readable($logFile),
+        'writable' => $exists ? @is_writable($logFile) : (@is_dir($dir) && @is_writable($dir)),
         'size_bytes' => $exists ? ((int) (@filesize($logFile) ?: 0)) : 0,
         'last_event_at' => $lastEventAt,
         'retention_days' => MUSEUM_LOG_RETENTION_DAYS,
-        'last_write_failed' => is_file(museum_log_failure_marker($logFile)),
+        'last_write_failed' => @is_file(museum_log_failure_marker($logFile)),
     ];
 }
 
 function museum_log_path_is_confined(string $path, string $directory): bool
 {
-    if (is_link($path)) { return false; }
-    $realDirectory = realpath($directory);
-    $realPath = realpath($path);
+    if (@is_link($path)) { return false; }
+    $realDirectory = @realpath($directory);
+    $realPath = @realpath($path);
     if (!is_string($realDirectory) || !is_string($realPath)) { return false; }
     $prefix = rtrim($realDirectory, '/\\') . DIRECTORY_SEPARATOR;
     return str_starts_with($realPath, $prefix) && dirname($realPath) === $realDirectory;
@@ -344,9 +348,9 @@ function museum_log_recent_events(int $limit = 100, int $maxBytes = 262144): arr
     if ($logFile === null || $limit < 1 || $maxBytes < 1) { return []; }
     $directory = dirname($logFile);
     $paths = [];
-    if (is_file($logFile) && museum_log_path_is_confined($logFile, $directory)) { $paths[] = $logFile; }
+    if (@is_file($logFile) && museum_log_path_is_confined($logFile, $directory)) { $paths[] = $logFile; }
     $archives = [];
-    foreach (glob($directory . DIRECTORY_SEPARATOR . basename($logFile) . '.*') ?: [] as $archive) {
+    foreach (@glob($directory . DIRECTORY_SEPARATOR . basename($logFile) . '.*') ?: [] as $archive) {
         if (preg_match(museum_log_archive_pattern($logFile), basename($archive)) && museum_log_path_is_confined($archive, $directory)) { $archives[] = $archive; }
     }
     rsort($archives, SORT_STRING);

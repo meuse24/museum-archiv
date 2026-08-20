@@ -96,6 +96,21 @@ try {
 
     $status = museum_log_status();
     assertLogging($status['enabled'] && $status['readable'] && $status['writable'], 'Enabled logger status is incorrect');
+
+    // Eine Provider-Sperre wie open_basedir darf keine Warnung vor das JSON
+    // des Admin-Endpunkts schreiben. Der konfigurierte Pfad bleibt erkennbar
+    // aktiviert, wird aber korrekt als nicht les-/schreibbar gemeldet.
+    $blockedFile = $root . '-outside' . DIRECTORY_SEPARATOR . 'museum.jsonl';
+    putenv('MUSEUM_LOG_FILE=' . $blockedFile);
+    ini_set('display_errors', '1');
+    ini_set('open_basedir', $root);
+    ob_start();
+    $blockedStatus = museum_log_status();
+    $blockedEvents = museum_log_recent_events();
+    $warnings = (string) ob_get_clean();
+    assertLogging($warnings === '', 'Blocked logger path emitted output into the API response');
+    assertLogging($blockedStatus['enabled'] && !$blockedStatus['readable'] && !$blockedStatus['writable'], 'Blocked logger status is incorrect');
+    assertLogging($blockedEvents === [], 'Blocked logger path returned events');
     fwrite(STDOUT, "Logging integration checks passed\n");
 } finally {
     putenv('MUSEUM_LOG_FILE');

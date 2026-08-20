@@ -24,8 +24,10 @@ normal weiter. Die Auflösung erfolgt in dieser Reihenfolge:
 3. deaktiviert.
 
 Die Vorlage `config/log.remote.example.php` zeigt die Produktionsform. Der
-Zielpfad muss außerhalb des Webverzeichnisses liegen. Empfohlen sind `0750`
-für das Verzeichnis und `0640` für Log- und Lockdatei.
+Zielpfad muss außerhalb des Webverzeichnisses und innerhalb der für Web-PHP
+erlaubten `open_basedir`-Pfade liegen. Bei World4You ist dafür
+`/home/.sites/128/site639/tmp/museum-archiv-logs/` vorgesehen. Empfohlen sind
+`0750` für das Verzeichnis und `0640` für Log- und Lockdatei.
 
 ## Format, Rotation und Fehler
 

@@ -293,8 +293,9 @@ Schlägt der Katalogaufruf fehl, liegt es fast immer an einem der drei Punkte:
 
 **Betriebsprotokoll.** Der Code wird zunaechst ohne aktive Logdatei
 ausgerollt. Anschliessend `config/log.remote.example.php` als nicht deployte
-`config/log.php` anlegen und den Pfad an das Hosting anpassen. Die Datei muss
-ausserhalb des Webverzeichnisses liegen; empfohlen sind `0750` fuer das
+`config/log.php` anlegen und den Pfad an das Hosting anpassen. Bei World4You
+muss er wegen `open_basedir` unter `/home/.sites/128/site639/tmp/` liegen, aber
+weiterhin ausserhalb des Webverzeichnisses. Empfohlen sind `0750` fuer das
 Verzeichnis und `0640` fuer Log- und Lockdatei. Alternativ hat die
 Laufzeitvariable `MUSEUM_LOG_FILE` Vorrang. Im Adminbereich unter
 „Betriebsprotokoll“ Schreibbarkeit und einen erwarteten `auth_login`-Eintrag
