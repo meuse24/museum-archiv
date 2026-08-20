@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
-  timeout: 60_000,
+  timeout: 90_000,
   expect: { timeout: 10_000 },
   globalSetup: fixtureIsManagedExternally ? undefined : './e2e/global-setup.ts',
   globalTeardown: fixtureIsManagedExternally ? undefined : './e2e/global-teardown.ts',

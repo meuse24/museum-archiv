@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/pdo.php';
 require_once __DIR__ . '/../../src/auth.php';
+require_once __DIR__ . '/../../src/storage.php';
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -14,19 +15,45 @@ const MUSEUM_E2E_EMAIL = 'playwright-e2e@example.invalid';
 
 function museum_e2e_cleanup(PDO $pdo): void
 {
-    $benutzer = $pdo->prepare('SELECT id FROM benutzer WHERE benutzername = :username FOR UPDATE');
-    $benutzer->execute(['username' => MUSEUM_E2E_USERNAME]);
-    $benutzerId = $benutzer->fetchColumn();
-    if ($benutzerId === false) {
-        return;
+    $ids = $pdo->query(
+        "SELECT id FROM benutzer WHERE benutzername LIKE 'playwright\\_e2e%' ESCAPE '\\\\' FOR UPDATE"
+    )->fetchAll(PDO::FETCH_COLUMN);
+
+    $where = "anmerkung LIKE '[PLAYWRIGHT-E2E]%'";
+    $params = [];
+    if ($ids !== []) {
+        $platzhalter = implode(',', array_fill(0, count($ids), '?'));
+        // updated_by ist absichtlich kein Kriterium: Ein spaeterer Test darf
+        // einen bestehenden Museumsdatensatz bearbeiten, ohne dass das
+        // Fixture diesen beim Aufraeumen hart loescht.
+        $where .= " OR created_by IN ($platzhalter)";
+        $params = array_map('intval', $ids);
     }
 
-    // Das Konto ist ausschliesslich fuer diesen E2E-Lauf reserviert. Damit
-    // verschwinden auch Entwuerfe, falls der Browser vor dem UI-Loeschen
-    // abbricht. Abhaengige Exponatdaten besitzen ON DELETE CASCADE.
-    $pdo->prepare('DELETE FROM exponat WHERE created_by = :created_by OR updated_by = :updated_by')
-        ->execute(['created_by' => (int) $benutzerId, 'updated_by' => (int) $benutzerId]);
-    $pdo->prepare('DELETE FROM benutzer WHERE id = :id')->execute(['id' => (int) $benutzerId]);
+    $exponate = $pdo->prepare("SELECT id FROM exponat WHERE $where FOR UPDATE");
+    $exponate->execute($params);
+    $exponatIds = array_map('intval', $exponate->fetchAll(PDO::FETCH_COLUMN));
+    if ($exponatIds !== []) {
+        $exponatPlatzhalter = implode(',', array_fill(0, count($exponatIds), '?'));
+        $beilagen = $pdo->prepare(
+            "SELECT CONCAT(relativer_pfad, dateiname) FROM exponat_beilage WHERE exponat_id IN ($exponatPlatzhalter)"
+        );
+        $beilagen->execute($exponatIds);
+        $storage = museum_storage(dirname(__DIR__, 4));
+        foreach ($beilagen->fetchAll(PDO::FETCH_COLUMN) as $pfad) {
+            $storage->delete((string) $pfad);
+        }
+        $pdo->prepare("DELETE FROM exponat WHERE id IN ($exponatPlatzhalter)")->execute($exponatIds);
+    }
+
+    // Die UI loescht Benutzer nur logisch. Das Fixture entfernt alle eigens
+    // praefigierten Konten hart, damit auch ein Browserabbruch folgenlos ist.
+    $pdo->exec("DELETE FROM benutzer WHERE benutzername LIKE 'playwright\\_e2e%' ESCAPE '\\\\'");
+
+    // Abhaengige Kataloge muessen von unten nach oben entfernt werden.
+    foreach (['katalog_ablage', 'katalog_raum', 'katalog_standort', 'katalog_zustand'] as $tabelle) {
+        $pdo->exec("DELETE FROM $tabelle WHERE code LIKE 'e2e\\_%' ESCAPE '\\\\'");
+    }
 }
 
 $aktion = $argv[1] ?? '';

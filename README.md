@@ -208,17 +208,20 @@ nichts.
 Standardlauf enthalten. Er wird mit `--include-snapshot` zugeschaltet und
 benötigt zusätzlich `MUSEUM_TEST_DB_ROOT_PASS`.
 
-Browser-E2E-Test (Login, vollständiges Exponat anlegen und über die Oberfläche
-wieder löschen):
+Browser-E2E-Suite für die kritischen Arbeitsabläufe:
 
 ```powershell
 pwsh src/scripts/run-e2e.ps1
 ```
 
-Der Runner erstellt ausschließlich in `museum_v2` ein kurzlebiges
-Admin-Testkonto, startet Playwright mit Chromium in einem eigenen
-Docker-Container und entfernt Konto sowie Testdaten auch nach einem
-fehlgeschlagenen Test. Berichte und Fehler-Traces liegen anschließend unter
+Die vier voneinander isolierten Szenarien prüfen Exponat-CRUD, Suche,
+Beilagen-Upload und Duplikaterkennung, Bewertungen, Versicherungsreport,
+öffentliche Besucherseite, hierarchische Katalogpflege samt Zusammenführung
+sowie Benutzer-Einladung und Rollenrechte. Der Runner erstellt ausschließlich
+in `museum_v2` ein kurzlebiges Admin-Testkonto, startet Playwright mit Chromium
+in einem eigenen Docker-Container und entfernt Konten, Exponate, hochgeladene
+Dateien und E2E-Katalogwerte auch nach einem fehlgeschlagenen Test. Berichte
+und Fehler-Traces liegen anschließend unter
 `src/client/playwright-report/` beziehungsweise `src/client/test-results/`.
 Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
 `src/client/` direkt `npm run test:e2e` verwenden. Mit

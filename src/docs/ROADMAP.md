@@ -1,6 +1,6 @@
 # Museum-Archiv - Roadmap
 
-**Stand:** 2026-08-15
+**Stand:** 2026-08-20
 **Status:** Produktivbetrieb bei World4You; lokale Entwicklung vollständig über Docker Desktop
 
 ---
@@ -132,21 +132,25 @@
 **Frontend-Tests:**
 - [x] Vitest Setup für Unit-Tests
 - [x] React Testing Library für Komponenten-Tests
-- [ ] Playwright für E2E-Tests (Grundgerüst und erster kritischer Flow umgesetzt)
+- [x] Playwright-E2E-Infrastruktur mit isoliertem Docker-Runner und sicherem Fixture
   - [x] Login, vollständiges Exponat anlegen und löschen
+  - [x] Katalog-Hierarchie, Bearbeiten, Stilllegen und referenzierte Zusammenführung
+  - [x] Benutzer-Einladung, Passwortvergabe und Rollenbegrenzung
+  - [x] Suche, Medien-Upload, Metadaten, Duplikaterkennung und Besucherseite
+  - [x] Bewertung und Versicherungsreport
   - [ ] Logout und Sitzungsablauf
   - [ ] Exponat bearbeiten
-  - [ ] Medien-Upload
   - [ ] Druckansichten
 
 **Backend-Tests:**
-- [x] Datenbank-Integrationstests (rund 35 Skripte unter `src/api/tests/integration/`)
+- [x] Datenbank-Integrationstests (33 Standardskripte unter `src/api/tests/integration/`)
 - [x] API-Endpunkt-Tests ueber echte HTTP-Aufrufe gegen einen eingebetteten Server
 - [x] Docker-Abnahme fuer DB, Auth/CSRF, Medien, Backup und Persistenz manuell durchgefuehrt und dokumentiert
 - [x] Gemeinsamer Runner, der alle Integrationstests isoliert ausfuehrt und bilanziert
 - [ ] PHPUnit Setup (nur sinnvoll, wenn die vorhandenen Skripte davon profitieren)
 
-**Zeitrahmen:** Die vorhandene Suite laeuft gesammelt; offen bleiben Browser-E2E-Tests und die optionale Bewertung von PHPUnit
+**Zeitrahmen:** Die kritischen Browserablaeufe und die PHP-Suite laufen gesammelt;
+offen bleiben einzelne ergaenzende Browserfaelle und die optionale Bewertung von PHPUnit
 
 ---
 
@@ -295,6 +299,14 @@
 ---
 
 ## Changelog
+
+**2026-08-20 (Testautomatisierung):**
+- Gemeinsamen PHP-Test-Runner mit isolierten Prozessen und Gesamtbilanz eingefuehrt
+- Playwright-Suite auf vier kritische Browserablaeufe fuer Exponate, Kataloge,
+  Benutzer, Beilagen, Besucherseite, Bewertungen und Versicherungsreport erweitert
+- Ausfallsicheres E2E-Fixture bereinigt Konten, Exponate, Beilagendateien und
+  reservierte Katalogwerte auch nach Testabbruechen
+- Docker-, Headed- und UI-Testablaeufe sowie deren Sicherheitsgrenzen dokumentiert
 
 **2026-08-15 (WebDAV):**
 - Auf den produktiven WebDAV-Speicher umgeschaltet; `config/storage.profile.php` am Server auf `'remote'` bestätigt

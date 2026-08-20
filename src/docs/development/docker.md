@@ -182,15 +182,23 @@ Der vollstaendige Lauf inklusive Restore-Test lautet:
 docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --include-snapshot
 ```
 
-### Playwright-E2E-Test
+### Playwright-E2E-Tests
 
-Der erste echte Browsertest deckt einen vollständigen schreibenden Ablauf ab:
+Die Browser-Suite besteht aus vier unabhaengigen Szenarien:
 
-1. als kurzlebiger Test-Admin anmelden,
-2. ein fachlich vollständiges Exponat vom Typ `Sonstiges` erfassen,
-3. Abschluss und Detailansicht prüfen,
-4. das Exponat über den Bestätigungsdialog löschen,
-5. prüfen, dass die Detailroute den gelöschten Datensatz nicht mehr liefert.
+1. Login, vollstaendiges Exponat anlegen, anzeigen und ueber den
+   Bestaetigungsdialog loeschen;
+2. Standort, Raum und Ablage hierarchisch anlegen sowie einen referenzierten
+   Zustand bearbeiten, stilllegen, reaktivieren und zusammenfuehren;
+3. Exponat ueber die Volltextsuche finden, Bildbeilage hochladen, Metadaten und
+   Titelbild speichern, Duplikat abweisen, Bewertung erfassen, Besucherseite
+   ohne interne Anmerkung pruefen und Wert im Versicherungsreport finden;
+4. Erfasser-Konto anlegen, Einladungslink einloesen, Passwort selbst setzen,
+   anmelden, fehlende Adminrechte pruefen und das Konto wieder loeschen.
+
+Die Szenarien laufen absichtlich mit einem Worker. Sie veraendern gemeinsame
+Kataloge und pruefen damit auch deren sofortige Aktualisierung in anderen
+Masken; parallele Ausfuehrung wuerde diese fachliche Abhaengigkeit verdecken.
 
 Der Docker-Runner benötigt keine lokale Node- oder Browserinstallation:
 
@@ -201,9 +209,12 @@ pwsh src/scripts/run-e2e.ps1
 `run-e2e.ps1` erzeugt über das CLI-only-Fixture
 `src/api/tests/e2e/fixture.php` ein zufälliges Passwort für das reservierte
 Konto `playwright_e2e`, reicht es nur als Prozessumgebung an den einmaligen
-Playwright-Container weiter und räumt Konto sowie alle von ihm angelegten
-Exponate in `finally` hart auf. Das Fixture verweigert jede Datenbank außer
-`museum_v2`. Die Anwendung muss über den regulären Compose-Stack laufen.
+Playwright-Container weiter und raeumt in `finally` alle E2E-Konten, Exponate,
+Beilagendateien und Katalogwerte hart auf. E2E-Daten tragen reservierte
+Praefixe (`playwright_e2e`, `[PLAYWRIGHT-E2E]`, `e2e_`). Das Fixture verweigert
+jede Datenbank ausser `museum_v2`. Die Anwendung muss ueber den regulaeren
+Compose-Stack laufen; produktive Datenbanken und echter Mailversand gehoeren
+nicht zum Testumfang.
 
 Fehler-Screenshots und Traces landen in `src/client/test-results/`, der
 HTML-Bericht in `src/client/playwright-report/`; beide Verzeichnisse sind von
@@ -217,6 +228,10 @@ npm run test:e2e
 npm run test:e2e -- --headed      # Browserablauf sichtbar beobachten
 npm run test:e2e:ui
 ```
+
+Der Docker-Lauf ist immer headless. `--headed` und der UI-Modus sind fuer den
+lokalen Lauf gedacht, weil das Browserfenster des Linux-Testcontainers nicht
+auf den Windows-Desktop durchgereicht wird.
 
 Vor C-Tests auf einer bereits bestehenden v2-Datenbank einmalig die idempotente Migration anwenden:
 
@@ -373,7 +388,13 @@ aus; Journal, Cache und insbesondere Klartext-Dumps unter `.nachtlauf/` dürfen
 niemals direkt per URL erreichbar sein. `apache_uploads.php` legt eine geheime
 Probe ab und verlangt für den echten Apache-Abruf HTTP 403.
 
-Stand nach D7 und Review: Die lokale `.env` steht auf `museum_v2`, der regulaere Stack antwortet ohne Override. 18 Frontend-Testdateien mit 74 Tests und 20 v2-Integrationstests sind grün, ebenso der PHP-Syntaxcheck über alle Dateien und der Produktionsbuild. Der D1-Test prüft die EXPLAIN-Pläne aller Filtergruppen und weist für jede beteiligte Tabelle einen Indexzugriff ohne `type=ALL` nach. Der D2-Test belegt den FULLTEXT-Zugriffsplan und den escaped `LIKE`-Fallback für Komposita. Der D3-Test rechnet den Versicherungsreport gegen eine von Hand gebildete Kontrollsumme, der D4-Test prüft Einzelblatt, gefilterte Liste und CSV, der D5-Test erzeugt einen Konsistenzbefund und lässt ihn wieder verschwinden, der D6-Test verifiziert Report und Dump einschließlich aller 50 Tabellen und 4 Views, und der D7-Test schreibt ein gelesenes Formular verlustfrei zurück. Der repo-weite ESLint-Lauf ist ohne Befund; die frühere Meldung `react-hooks/set-state-in-effect` ist mit `UploadMediaDialog.tsx` entfallen.
+Aktueller automatisierter Stand: 141 Frontendtests in 27 Testdateien, 33
+PHP-Integrationstests und vier Playwright-Szenarien sind gruen. Ebenso
+erfolgreich sind der PHP-Syntaxcheck des E2E-Fixtures, der ESLint-Lauf fuer die
+Playwright-Dateien sowie der TypeScript-/Vite-Produktionsbuild. Die
+Integrationstests decken unter anderem Abfrageplaene, Volltextsuche,
+Versicherungsreport, Druck und CSV, Konsistenzpruefungen, Sicherungen und das
+verlustfreie Schreiben gelesener Formulare ab.
 
 Erstes Admin-Konto in `museum_v2` anlegen oder ein gesperrtes Admin-Konto reaktivieren, ohne das Passwort in Dateien oder Argumenten abzulegen:
 
@@ -460,7 +481,8 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 140 Frontendtests in 26 Testdateien, TypeScript/Vite-Build und die vollständige PHP-Integrationssuite erfolgreich.
+- 141 Frontendtests in 27 Testdateien, 33 PHP-Integrationstests und 4
+  Playwright-E2E-Szenarien erfolgreich; TypeScript/Vite-Build ebenfalls gruen.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
 - Bild-Upload, GD-Verarbeitung, Abruf und Loeschung ueber die echte API erfolgreich; Medienbestand danach wieder `0`.
