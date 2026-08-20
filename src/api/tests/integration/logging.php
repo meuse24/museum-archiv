@@ -107,6 +107,7 @@ try {
     ob_start();
     $blockedStatus = museum_log_status();
     $blockedEvents = museum_log_recent_events();
+    museum_log_event('error', 'blocked_path_test');
     $warnings = (string) ob_get_clean();
     assertLogging($warnings === '', 'Blocked logger path emitted output into the API response');
     assertLogging($blockedStatus['enabled'] && !$blockedStatus['readable'] && !$blockedStatus['writable'], 'Blocked logger status is incorrect');

@@ -15,7 +15,7 @@ function museum_log_file(): ?string
         return trim((string) $file);
     }
     $configFile = dirname(__DIR__, 2) . '/config/log.php';
-    if (!is_file($configFile)) { return null; }
+    if (!@is_file($configFile)) { return null; }
     try {
         $config = require $configFile;
     } catch (Throwable $error) {
@@ -94,7 +94,7 @@ function museum_log_archive_pattern(string $logFile): string
 /** Muss unter dem exklusiven Lock der zugehoerigen Lockdatei aufgerufen werden. */
 function museum_log_rotate_locked(string $logFile): void
 {
-    if (!is_file($logFile)) { return; }
+    if (!@is_file($logFile)) { return; }
     clearstatcache(true, $logFile);
     $size = @filesize($logFile);
     $mtime = @filemtime($logFile);
@@ -144,7 +144,7 @@ function museum_log_event(string $level, string $event, array $context = []): vo
         if (!preg_match('/^[a-z][a-z0-9_]{0,79}$/D', $event)) { $event = 'invalid_event'; }
 
         $dir = dirname($logFile);
-        if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) {
+        if (!@is_dir($dir) && !@mkdir($dir, 0750, true) && !@is_dir($dir)) {
             museum_log_fallback($logFile, 'directory_unavailable'); return;
         }
         @chmod($dir, 0750);
