@@ -23,6 +23,23 @@ services:
       backend:
         condition: service_started
 
+  e2e:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: docker/e2e/Dockerfile
+    environment:
+      PLAYWRIGHT_BASE_URL: http://frontend:5175/archiv/
+      MUSEUM_E2E_MANAGED: "1"
+      MUSEUM_E2E_USERNAME: ${MUSEUM_E2E_USERNAME:-}
+      MUSEUM_E2E_PASSWORD: ${MUSEUM_E2E_PASSWORD:-}
+    volumes:
+      - ./src/client/playwright-report:/workspace/src/client/playwright-report
+      - ./src/client/test-results:/workspace/src/client/test-results
+    depends_on:
+      frontend:
+        condition: service_started
+
   backend:
     build:
       context: .

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+src/client/playwright-report/
+src/client/test-results/
 /uploads/
 .env
 .env.*.local

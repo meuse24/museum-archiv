@@ -132,20 +132,21 @@
 **Frontend-Tests:**
 - [x] Vitest Setup für Unit-Tests
 - [x] React Testing Library für Komponenten-Tests
-- [ ] Playwright für E2E-Tests (kritische User Flows)
-  - Login/Logout
-  - Exponat anlegen/bearbeiten/löschen
-  - Medien-Upload
-  - Druckansichten
+- [ ] Playwright für E2E-Tests (Grundgerüst und erster kritischer Flow umgesetzt)
+  - [x] Login, vollständiges Exponat anlegen und löschen
+  - [ ] Logout und Sitzungsablauf
+  - [ ] Exponat bearbeiten
+  - [ ] Medien-Upload
+  - [ ] Druckansichten
 
 **Backend-Tests:**
 - [x] Datenbank-Integrationstests (rund 35 Skripte unter `src/api/tests/integration/`)
 - [x] API-Endpunkt-Tests ueber echte HTTP-Aufrufe gegen einen eingebetteten Server
 - [x] Docker-Abnahme fuer DB, Auth/CSRF, Medien, Backup und Persistenz manuell durchgefuehrt und dokumentiert
-- [ ] Gemeinsamer Runner, der alle Integrationstests in einem Lauf ausfuehrt und bilanziert
+- [x] Gemeinsamer Runner, der alle Integrationstests isoliert ausfuehrt und bilanziert
 - [ ] PHPUnit Setup (nur sinnvoll, wenn die vorhandenen Skripte davon profitieren)
 
-**Zeitrahmen:** Die Abdeckung steht; offen ist die Bequemlichkeit eines Sammellaufs
+**Zeitrahmen:** Die vorhandene Suite laeuft gesammelt; offen bleiben Browser-E2E-Tests und die optionale Bewertung von PHPUnit
 
 ---
 

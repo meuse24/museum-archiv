@@ -58,6 +58,9 @@ export default defineConfig({
         host: host,
         port: port,
         https: https,
+        // Der optionale Playwright-Container erreicht Vite ueber den Compose-
+        // Servicenamen. Andere Hostnamen bleiben weiterhin gesperrt.
+        allowedHosts: ['frontend'],
         watch: {
             usePolling: usePolling,
             interval: usePolling ? 300 : undefined,

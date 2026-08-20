@@ -151,40 +151,71 @@ Am 12. August 2026 wurde der externe Dump erfolgreich importiert. Die Docker-Wer
 docker compose exec frontend npm test
 docker compose exec frontend npm run build
 docker compose exec backend sh -lc 'find /var/www/html/src -name "*.php" -print0 | xargs -0 -n1 php -l'
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/database.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/detailtypen.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/nummernkreis.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/benutzer.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/email_auth_http.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/kataloge.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalogverwaltung.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalog_zusammenfuehren.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/katalog_frische.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_service.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_http.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/besucherzugriff.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/abschlussvalidator.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/serienerfassung.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/sicherung.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/keine_festen_dbnamen.php
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/beilagen.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/bildkompression.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wartung_cursor.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/storage_profile.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/php_limits.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/mediencache.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/webdav_download.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/speicherstatus.php
-docker compose exec -T backend php /var/www/html/src/api/tests/integration/apache_uploads.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_liste.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/exponat_suche.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/wert_bericht.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/pruefliste.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/bericht_http.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/druck_export.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/ansicht_formular.php
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/integration/nachtlauf.php
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/run.php
 docker compose exec backend php -m
+```
+
+Der PHP-Runner erkennt die Testdateien automatisch und fuehrt jede in einem
+eigenen Prozess aus. So beeinflussen globale Hilfsfunktionen, temporaere
+HTTP-Server und geaenderte Umgebungsvariablen keinen Folgetest. `-u www-data`
+verhindert, dass Tests mit Medienzugriff root-eigene Verzeichnisse unter
+`uploads/` hinterlassen. Der Runner gibt je Test `PASS` oder `FAIL`, die
+Laufzeit und am Ende eine Bilanz aus; sobald ein Test fehlschlaegt, endet er
+mit Exit-Code 1.
+
+Nuetzliche Teilaufrufe:
+
+```powershell
+# Erkannte Standardtests anzeigen
+docker compose exec -T backend php /var/www/html/src/api/tests/run.php --list
+
+# Nur Tests mit "benutzer" im Dateinamen ausfuehren
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/run.php --filter=benutzer
+```
+
+`testumgebung.php` ist eine Hilfsdatei und wird nie als Test gestartet.
+`snapshot_restore.php` bleibt im Standardlauf ebenfalls ausgenommen, weil er
+eine leere temporaere Datenbank erstellt und dafuer erweiterte Rechte braucht.
+Der vollstaendige Lauf inklusive Restore-Test lautet:
+
+```powershell
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --include-snapshot
+```
+
+### Playwright-E2E-Test
+
+Der erste echte Browsertest deckt einen vollständigen schreibenden Ablauf ab:
+
+1. als kurzlebiger Test-Admin anmelden,
+2. ein fachlich vollständiges Exponat vom Typ `Sonstiges` erfassen,
+3. Abschluss und Detailansicht prüfen,
+4. das Exponat über den Bestätigungsdialog löschen,
+5. prüfen, dass die Detailroute den gelöschten Datensatz nicht mehr liefert.
+
+Der Docker-Runner benötigt keine lokale Node- oder Browserinstallation:
+
+```powershell
+pwsh src/scripts/run-e2e.ps1
+```
+
+`run-e2e.ps1` erzeugt über das CLI-only-Fixture
+`src/api/tests/e2e/fixture.php` ein zufälliges Passwort für das reservierte
+Konto `playwright_e2e`, reicht es nur als Prozessumgebung an den einmaligen
+Playwright-Container weiter und räumt Konto sowie alle von ihm angelegten
+Exponate in `finally` hart auf. Das Fixture verweigert jede Datenbank außer
+`museum_v2`. Die Anwendung muss über den regulären Compose-Stack laufen.
+
+Fehler-Screenshots und Traces landen in `src/client/test-results/`, der
+HTML-Bericht in `src/client/playwright-report/`; beide Verzeichnisse sind von
+Git ausgeschlossen. Für lokale Fehlersuche mit installiertem Node und
+Playwright-Browser stehen außerdem zur Verfügung:
+
+```powershell
+Set-Location src/client
+npx playwright install chromium  # einmalig
+npm run test:e2e
+npm run test:e2e -- --headed      # Browserablauf sichtbar beobachten
+npm run test:e2e:ui
 ```
 
 Vor C-Tests auf einer bereits bestehenden v2-Datenbank einmalig die idempotente Migration anwenden:

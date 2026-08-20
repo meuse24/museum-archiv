@@ -191,17 +191,39 @@ docker compose exec frontend npm test
 Backend (Integrationstests gegen die echte Datenbank `museum_v2`):
 
 ```bash
-docker compose exec -T -e MUSEUM_DB_NAME=museum_v2 backend \
-  php /var/www/html/src/api/tests/integration/benutzer.php
+docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend \
+  php /var/www/html/src/api/tests/run.php
 ```
 
-Jede Datei unter `src/api/tests/integration/` ist ein eigenständiger Test und
-wird einzeln aufgerufen. Die Tests verweigern die Ausführung, wenn die
-konfigurierte Datenbank nicht `museum_v2` heißt, und laufen überwiegend in einer
-Transaktion mit anschließendem Rollback. Mailversendende Pfade nutzen
-`MUSEUM_MAIL_TRANSPORT=null` und verschicken nichts.
+Der Runner startet jede Datei unter `src/api/tests/integration/` in einem
+eigenen PHP-Prozess, bilanziert bestandene und fehlgeschlagene Tests und endet
+bei einem Fehler mit Exit-Code 1. Mit `--filter=benutzer` lässt sich eine
+Teilmenge ausführen, `--list` zeigt die erkannten Tests. Die Suite verweigert
+die Ausführung, wenn `MUSEUM_DB_NAME` nicht ausdrücklich `museum_v2` ist, und
+die Tests räumen ihre Daten per Transaktion oder `finally` wieder auf.
+Mailversendende Pfade nutzen `MUSEUM_MAIL_TRANSPORT=null` und verschicken
+nichts.
 
-`snapshot_restore.php` benötigt zusätzlich `MUSEUM_TEST_DB_ROOT_PASS`.
+`snapshot_restore.php` ist wegen seiner erweiterten Datenbankrechte nicht im
+Standardlauf enthalten. Er wird mit `--include-snapshot` zugeschaltet und
+benötigt zusätzlich `MUSEUM_TEST_DB_ROOT_PASS`.
+
+Browser-E2E-Test (Login, vollständiges Exponat anlegen und über die Oberfläche
+wieder löschen):
+
+```powershell
+pwsh src/scripts/run-e2e.ps1
+```
+
+Der Runner erstellt ausschließlich in `museum_v2` ein kurzlebiges
+Admin-Testkonto, startet Playwright mit Chromium in einem eigenen
+Docker-Container und entfernt Konto sowie Testdaten auch nach einem
+fehlgeschlagenen Test. Berichte und Fehler-Traces liegen anschließend unter
+`src/client/playwright-report/` beziehungsweise `src/client/test-results/`.
+Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
+`src/client/` direkt `npm run test:e2e` verwenden. Mit
+`npm run test:e2e -- --headed` lässt sich der gesteuerte Browser beobachten;
+`npm run test:e2e:ui` öffnet zusätzlich Playwrights interaktive Testoberfläche.
 
 ---
 
