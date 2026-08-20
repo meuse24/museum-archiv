@@ -291,6 +291,18 @@ Schlägt der Katalogaufruf fehl, liegt es fast immer an einem der drei Punkte:
 
 ## 7 · Laufender Betrieb
 
+**Betriebsprotokoll.** Der Code wird zunaechst ohne aktive Logdatei
+ausgerollt. Anschliessend `config/log.remote.example.php` als nicht deployte
+`config/log.php` anlegen und den Pfad an das Hosting anpassen. Die Datei muss
+ausserhalb des Webverzeichnisses liegen; empfohlen sind `0750` fuer das
+Verzeichnis und `0640` fuer Log- und Lockdatei. Alternativ hat die
+Laufzeitvariable `MUSEUM_LOG_FILE` Vorrang. Im Adminbereich unter
+„Betriebsprotokoll“ Schreibbarkeit und einen erwarteten `auth_login`-Eintrag
+pruefen. Das eigene JSONL-Log rotiert taeglich beziehungsweise ab 10 MiB und
+entfernt nur passende Archive nach 30 Tagen. Tiefe Diagnose bleibt SSH
+vorbehalten. Zum Abschalten `config/log.php` entfernen; die Anwendung laeuft
+ohne Dateilog weiter.
+
 **Sicherung.** Ohne SSH über die Anwendung: Menü → Admin → SQL-Export
 beziehungsweise Vollbackup. Mit SSH lässt sich der Nachtlauf einrichten, der
 Konsistenzreport, geprüften Dump und Aufräumjob in einem Durchgang erledigt:

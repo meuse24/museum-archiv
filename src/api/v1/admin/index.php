@@ -55,6 +55,17 @@ function museum_wartung_budget(): ?int
 
 try {
     $actor = museum_require_role(['admin']);
+
+    if ($pathInfo === 'logs') {
+        // Keine Anfrageparameter beeinflussen Pfad, Umfang oder Filterung.
+        // Auch ein erfolgreicher Aufruf wird nicht selbst protokolliert.
+        header('Cache-Control: no-store');
+        museum_send_json([
+            'logging' => museum_log_status(),
+            'events' => museum_log_recent_events(100, 256 * 1024),
+        ]);
+    }
+
     $pdo = museum_pdo();
     // Nicht von Hand ausrechnen: im Repository liegt der Code unter src/, im
     // Deployment eine Ebene hoeher direkt im Webverzeichnis. Wer die Ebenen

@@ -176,13 +176,8 @@ function museum_beilage_journal(string $projectRoot, string $operation, array $c
     if (!is_string($line) || file_put_contents($journal, $line . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
         throw new RuntimeException('beilage_journal_write_failed');
     }
-    // CLI-Reparaturjobs laufen oft als root, Uploads als Webbenutzer. Die
-    // Gruppenrechte zu ergaenzen ist ein Reparaturversuch; scheitert er, weil
-    // die Datei einem anderen Benutzer gehoert, ist das kein Fehler - der
-    // Schreibzugriff oben ist ja bereits gelungen.
-    clearstatcache(true, $journal);
-    $permissions = fileperms($journal);
-    if ($permissions !== false && ($permissions & 0060) !== 0060) {
-        @chmod($journal, ($permissions & 0777) | 0060);
-    }
+    // CLI-Reparaturjobs und Webserver teilen die Gruppe. Rechte fuer andere
+    // Benutzer werden nach jedem erfolgreichen Schreiben entfernt. Scheitert
+    // das optionale chmod, bleibt die erfolgreiche Operation trotzdem gueltig.
+    @chmod($journal, 0660);
 }

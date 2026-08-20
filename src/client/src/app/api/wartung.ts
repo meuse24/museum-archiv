@@ -77,6 +77,38 @@ export type SpeicherHealth = {
   error?: string;
 };
 
+const LogEventSchema = z.object({
+  ts: z.string(),
+  level: z.enum(['debug', 'info', 'warning', 'error', 'critical']),
+  event: z.string(),
+  request_id: z.string(),
+  method: z.string().optional(),
+  route: z.string().optional(),
+  status: z.number().int().optional(),
+  actor_id: z.number().int().optional(),
+  context: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+});
+
+const BetriebsprotokollSchema = z.object({
+  logging: z.object({
+    enabled: z.boolean(),
+    readable: z.boolean(),
+    writable: z.boolean(),
+    size_bytes: z.number().int(),
+    last_event_at: z.string().nullable(),
+    retention_days: z.number().int(),
+    last_write_failed: z.boolean(),
+  }),
+  events: z.array(LogEventSchema).max(100),
+});
+
+export type Betriebsprotokoll = z.infer<typeof BetriebsprotokollSchema>;
+export type LogEvent = z.infer<typeof LogEventSchema>;
+
+export function ladeBetriebsprotokoll(): Promise<Betriebsprotokoll> {
+  return apiFetch<Betriebsprotokoll>('/admin/logs', { schema: BetriebsprotokollSchema });
+}
+
 export function ladeSpeicherstatus(): Promise<Speicherstatus> {
   return apiFetch<Speicherstatus>('/admin/speicher', { schema: SpeicherstatusSchema });
 }

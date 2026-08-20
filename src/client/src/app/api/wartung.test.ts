@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fuehreWartungAus, ladeSicherung, ladeSpeicherHealth, ladeSpeicherstatus, ladeWartungsbericht } from './wartung';
+import { fuehreWartungAus, ladeBetriebsprotokoll, ladeSicherung, ladeSpeicherHealth, ladeSpeicherstatus, ladeWartungsbericht } from './wartung';
 
 const echterFetch = global.fetch;
 
@@ -98,6 +98,29 @@ describe('ladeWartungsbericht', () => {
     ) as unknown as typeof fetch;
 
     await expect(ladeWartungsbericht()).rejects.toThrow('forbidden');
+  });
+});
+
+describe('ladeBetriebsprotokoll', () => {
+  afterEach(() => { global.fetch = echterFetch; });
+
+  it('validiert Status und bereinigte Ereignisse', async () => {
+    global.fetch = vi.fn(async () => antwort(JSON.stringify({
+      logging: { enabled: true, readable: true, writable: true, size_bytes: 42, last_event_at: null, retention_days: 30, last_write_failed: false },
+      events: [{ ts: '2026-08-21T10:00:00Z', level: 'error', event: 'internal_server_error', request_id: 'req-1', status: 500 }],
+    }), { headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+
+    await expect(ladeBetriebsprotokoll()).resolves.toMatchObject({ events: [{ request_id: 'req-1' }] });
+  });
+
+  it('weist mehr als 100 Ereignisse als schemawidrig ab', async () => {
+    const event = { ts: '2026-08-21T10:00:00Z', level: 'info', event: 'auth_login', request_id: 'req' };
+    global.fetch = vi.fn(async () => antwort(JSON.stringify({
+      logging: { enabled: true, readable: true, writable: true, size_bytes: 42, last_event_at: null, retention_days: 30, last_write_failed: false },
+      events: Array.from({ length: 101 }, () => event),
+    }), { headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+
+    await expect(ladeBetriebsprotokoll()).rejects.toThrow();
   });
 });
 

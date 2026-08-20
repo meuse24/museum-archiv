@@ -20,6 +20,7 @@ import { UserDialog, type UserFormValues } from './admin/UserDialog';
 import { DeleteUserDialog } from './admin/DeleteUserDialog';
 import { AdminSection } from './admin/AdminSection';
 import { BackupPanel } from './admin/BackupPanel';
+import { LogsPanel } from './admin/LogsPanel';
 
 const userSchema = z.object({
   username: z.string().min(1, 'Pflichtfeld'),
@@ -213,6 +214,8 @@ export function AdminPage() {
       <BackupPanel />
 
       <WartungsPanel />
+
+      <LogsPanel />
 
       <UserDialog
         form={form}

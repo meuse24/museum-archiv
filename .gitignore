@@ -15,6 +15,7 @@ src/config/db.remote.php
 src/config/webdav.remote.php
 src/config/mail.remote.php
 src/config/storage.profile.php
+src/config/log.php
 src/api/vendor/
 # Scratch notes with access data. The credentials belong in
 # src/config/webdav.remote.php, not next to the source.

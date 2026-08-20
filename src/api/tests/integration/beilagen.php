@@ -155,6 +155,12 @@ try {
     assertAttachment(!array_key_exists('dateiname', $presented) && !array_key_exists('relativer_pfad', $presented) && !array_key_exists('pruefsumme', $presented), 'Internal UUID/path/checksum leaked through API representation');
 
     $journal = $projectRoot . '/uploads/.beilagen-operations.jsonl';
+    museum_beilage_journal($projectRoot, 'permissions-new-file', ['beilage_id' => $missingId]);
+    @chmod($journal, 0666);
+    museum_beilage_journal($projectRoot, 'permissions-existing-file', ['beilage_id' => $missingId]);
+    clearstatcache(true, $journal);
+    $repairedJournalMode = fileperms($journal);
+    assertAttachment($repairedJournalMode !== false && ($repairedJournalMode & 0777) === 0660, 'Existing open journal was not repaired to mode 0660');
     $journalBefore = is_file($journal) ? filesize($journal) : 0;
     $pdo->prepare('UPDATE exponat SET objektnummer = :nummer WHERE id = :id')->execute(['nummer' => $objectNumber . '-KORR', 'id' => $exhibitId]);
     assertAttachment($storage->exists($mismatchPath), 'Object number change moved an attachment');
@@ -169,7 +175,7 @@ try {
     assertAttachment(!$pruefer->warAbgebrochen(), 'Unbudgeted run reported itself as incomplete');
     clearstatcache(true, $journal);
     $journalMode = fileperms($journal);
-    assertAttachment($journalMode !== false && ($journalMode & 0022) === 0022, 'Operations journal is not writable across CLI and web users');
+    assertAttachment($journalMode !== false && ($journalMode & 0777) === 0660, 'Operations journal does not have exact mode 0660');
     $types = array_unique(array_column($findings, 'typ'));
     foreach (['datei_fehlt', 'verwaiste_datei', 'groessenabweichung', 'pruefsummenabweichung', 'alte_tempdatei', 'upload_unvollendet'] as $type) {
         assertAttachment(in_array($type, $types, true), 'Repair job missed finding type ' . $type);

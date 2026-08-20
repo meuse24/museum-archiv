@@ -1,8 +1,8 @@
 # Schlanker Umsetzungsplan: Produktivlogging im Adminbereich
 
-Status: ueberarbeiteter Entwurf fuer eine zweite Meinung  
+Status: lokal umgesetzt und verifiziert; produktive Aktivierung/SSH-Schritte ausstehend
 Stand: 21. August 2026  
-Umfang: Planung; noch keine funktionale Umsetzung
+Umfang: Rechtefix, Logger, Fehler-Hooks, Admin-API und Adminanzeige umgesetzt
 
 ## 1. Entscheidung
 

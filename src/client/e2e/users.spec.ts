@@ -36,6 +36,12 @@ test('Admin lädt einen Erfasser ein und die Rollenbegrenzung greift', async ({ 
   await expect(userPage.getByText(/Passwort wurde gespeichert/)).toBeVisible();
   await login(userPage, username, password);
 
+  const logStatus = await userPage.evaluate(async () => {
+    const response = await fetch('/archiv/api/v1/admin/index.php?_path=logs', { credentials: 'include' });
+    return response.status;
+  });
+  expect(logStatus).toBe(403);
+
   await expect(userPage.getByRole('link', { name: 'Administration' })).toHaveCount(0);
   await expect(userPage.getByRole('link', { name: 'Kataloge' })).toHaveCount(0);
   await userPage.goto(`${appOrigin}/archiv/admin`);
