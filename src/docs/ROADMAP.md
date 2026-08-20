@@ -163,7 +163,9 @@ gesammelt. Optional bleibt die Bewertung von PHPUnit.
 
 **Aufgaben:**
 - [ ] Sentry aktivieren (Frontend)
-- [ ] PHP Error Logging optimieren
+- [x] PHP Error Logging optimieren: bereinigtes JSONL-Format, gemeinsame
+  Rotation/Append-Sperre, Fatal-/Exception-Erfassung und Adminanzeige; tiefe
+  Diagnose bleibt per SSH
 - [ ] Performance-Metriken sammeln (Core Web Vitals)
 - [ ] Uptime-Monitoring einrichten
 

@@ -53,7 +53,8 @@ zusammenführen, wobei bestehende Referenzen transaktional umgehängt werden.
 ohne Anmeldung, gedacht für QR-Codes an der Vitrine.
 
 **Administration.** Benutzerverwaltung mit E-Mail-Einladung, Kataloge,
-Datenbanksicherung als Download, Wartungsfunktionen und Speicherstatus.
+Datenbanksicherung als Download, Wartungsfunktionen, Speicherstatus und ein
+datenschutzbereinigtes Betriebsprotokoll für Administratoren.
 
 ---
 
@@ -317,6 +318,14 @@ Für den Provider automatisieren `src/scripts/run-world4you-maintenance.ps1` und
 `run-storage-maintenance.ps1` diese Läufe über SSH. Einzelheiten zur
 WebDAV-Umstellung stehen in [`src/docs/development/webdav.md`](src/docs/development/webdav.md).
 
+Das technische JSONL-Log ist standardmäßig deaktiviert. Produktiv wird es über
+`config/log.php` oder `MUSEUM_LOG_FILE` auf einen Pfad außerhalb des
+Webverzeichnisses gelegt. Es enthält keine IP-Adressen oder Querystrings,
+rotiert täglich beziehungsweise ab 10 MiB und bewahrt passende Archive 30 Tage
+auf. Admins sehen Status und höchstens 100 bereinigte Ereignisse; Stacktraces
+bleiben ausschließlich per SSH zugänglich. Details stehen in
+[`src/docs/features/logging.md`](src/docs/features/logging.md).
+
 ---
 
 ## Build und Deployment
@@ -354,6 +363,7 @@ Die realen Dateien bleiben lokal und sind in `.gitignore` eingetragen:
 | `src/config/webdav.remote.php` | WebDAV-Zugang |
 | `src/config/mail.remote.php` | SMTP über World4You |
 | `src/config/storage.profile.php` | gewählte Medienablage |
+| `src/config/log.php` | externe JSONL-Logdatei; optional, produktiv nicht deployt |
 
 Wichtige Umgebungsvariablen:
 
@@ -365,6 +375,7 @@ Wichtige Umgebungsvariablen:
 | `MUSEUM_APP_URL` | Basis der Links in E-Mails |
 | `MUSEUM_MAIL_TRANSPORT=null` | unterdrückt jeden Versand, für Tests |
 | `MUSEUM_STORAGE_PROFILE` | wählt die Medienablage |
+| `MUSEUM_LOG_FILE` | Pfad zur JSONL-Logdatei außerhalb des Webverzeichnisses |
 
 Zugangsdaten gehören weder in die Dokumentation noch in Commits, Logs,
 Kommandozeilen oder API-Antworten. Die vollständige Variablenliste steht in
@@ -379,6 +390,7 @@ Kommandozeilen oder API-Antworten. Die vollständige Variablenliste steht in
 | [`src/docs/ROADMAP.md`](src/docs/ROADMAP.md) | Stand und geplante Arbeiten |
 | [`src/docs/development/docker.md`](src/docs/development/docker.md) | lokale Umgebung, Start, Migration, Diagnose |
 | [`src/docs/features/email.md`](src/docs/features/email.md) | E-Mail-Authentifizierung, Konzept und Rollout |
+| [`src/docs/features/logging.md`](src/docs/features/logging.md) | Produktivlogging, Datenschutz, Betrieb und Diagnose |
 | [`src/docs/development/webdav.md`](src/docs/development/webdav.md) | WebDAV-Ablage beim Provider |
 | [`src/docs/api/api.md`](src/docs/api/api.md) | Endpunktreferenz, Antwortformate, Fehlercodes, Konfiguration |
 | [`src/docs/api/csrf-protection.md`](src/docs/api/csrf-protection.md) | CSRF-Verfahren |

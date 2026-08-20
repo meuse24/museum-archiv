@@ -410,6 +410,15 @@ Alle Routen erfordern die Rolle `admin` — ohne Sitzung `401`, als Erfasser
   `memory_limit`, `max_execution_time_seconds` und die daraus samt
   Anwendungslimit berechnete effektive Uploadgrenze aus. Zugangsdaten enthält
   die Antwort nicht.
+- `GET /api/v1/admin/logs` — Loggerstatus und höchstens 100 bereinigte
+  Ereignisse in absteigender Reihenfolge. Die Route akzeptiert keine Pfad-,
+  Filter-, Zeitraum-, Cursor- oder Limitparameter und antwortet mit
+  `Cache-Control: no-store`. Pro Ereignis werden nur Zeitpunkt, Level,
+  Event-Name, Request-ID sowie optional Methode, normalisierte Route,
+  HTTP-Status, interne Akteur-ID und freigegebene Zähler/IDs ausgeliefert.
+  Fehlermeldungen, Dateipfade, SQL-Texte, unbekannter Kontext und Stacktraces
+  verlassen den Server nicht. Die Antwortform ist
+  `{ logging: { enabled, readable, writable, size_bytes, last_event_at, retention_days, last_write_failed }, events: [...] }`.
 - `GET /api/v1/admin/wartung` — Bericht ohne Seiteneffekte:
   `{ geprueft_am, konsistenz: { befunde, items, abgeschnitten }, unvollstaendig: { datensaetze, abgeschnitten }, beilagen: { befunde, nach_typ, items } }`.
   Ist der Dateispeicher nicht erreichbar, steht unter `beilagen` stattdessen

@@ -22,6 +22,9 @@ describe('HelpToc', () => {
     expect(screen.getByText(/Bei lokaler Ablage enthält sie zusätzlich die Beilagen/)).toBeInTheDocument();
     expect(screen.getByText(/Bei WebDAV-Ablage sind die Beilagen nicht im ZIP/)).toBeInTheDocument();
     expect(screen.getByText(/versionierter Speicher-Snapshot/)).toBeInTheDocument();
+    expect(screen.getByText(/höchstens die letzten 100 bereinigten Ereignisse/)).toBeInTheDocument();
+    expect(screen.getByText(/IP-Adressen, Querystrings, Passwörter, Tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/Stacktraces erscheinen nie im Browser/)).toBeInTheDocument();
   });
 
   it('erklaert Recovery und sichere Benutzerverwaltung', () => {
@@ -49,7 +52,7 @@ describe('HelpToc', () => {
 
     const { unmount } = render(<>{info?.body}</>);
     expect(screen.getByText(/speziell für das Polizeimuseum Vorarlberg entwickelte Webanwendung/)).toBeInTheDocument();
-    expect(screen.getByText(/Stand der Hilfe: 15. August 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Stand der Hilfe: 21. August 2026/)).toBeInTheDocument();
     unmount();
 
     render(<>{danksagung?.body}</>);

@@ -27,7 +27,7 @@ export const tocItems: HelpTocItem[] = [
   { id: 'kataloge', label: '12. Kataloge und Aktenplan' },
   { id: 'berichte', label: '13. Versicherungsreport und Prüflisten' },
   { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
-  { id: 'sicherung', label: '15. Sicherung und Wartung (Admin)' },
+  { id: 'sicherung', label: '15. Sicherung, Wartung und Protokoll (Admin)' },
   { id: 'besuch', label: '16. Besucherseite (QR-Code/Vorlesen)' },
   { id: 'info', label: '17. Info' },
   { id: 'danksagung', label: '18. Danksagung' },
@@ -338,8 +338,8 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Die Administration gliedert sich in drei gleich aufgebaute Bereiche: Benutzerverwaltung,
-          Datensicherung und Wartung. Referenzdaten sind über den Knopf im Seitenkopf erreichbar.
+          Die Administration gliedert sich in vier gleich aufgebaute Bereiche: Benutzerverwaltung,
+          Datensicherung, Wartung und Betriebsprotokoll. Referenzdaten sind über den Knopf im Seitenkopf erreichbar.
         </Typography>
         <Typography variant="subtitle2" sx={{ mt: 1 }}>Benutzer anlegen und bearbeiten</Typography>
         <ol>
@@ -367,7 +367,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'sicherung',
-    title: '15. Sicherung und Wartung (Admin)',
+    title: '15. Sicherung, Wartung und Betriebsprotokoll (Admin)',
     body: (
       <>
         <p>
@@ -403,6 +403,20 @@ export const helpSections: HelpSection[] = [
           Datei nur vor. Reicht die Zeit nicht für alles, sagt die Meldung es — dann noch einmal
           ausführen.
         </p>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Betriebsprotokoll</Typography>
+        <p>
+          Der Bereich <code>Betriebsprotokoll</code> zeigt, ob das technische Logging aktiv, lesbar
+          und beschreibbar ist, sowie höchstens die letzten 100 bereinigten Ereignisse. Eine leere
+          Liste ist normal. <code>Neu laden</code> aktualisiert den Stand, ohne selbst einen neuen
+          Protokolleintrag zu erzeugen.
+        </p>
+        <ul>
+          <li>Die Tabelle enthält Zeitpunkt, Schweregrad, Ereignis, Route, HTTP-Status und eine gekürzte, kopierbare Request-ID.</li>
+          <li>IP-Adressen, Querystrings, Passwörter, Tokens, Cookies, E-Mail-Adressen und Request-Bodies werden nicht protokolliert.</li>
+          <li>Fehlermeldungen, Dateipfade, SQL-Texte und Stacktraces erscheinen nie im Browser. Sie bleiben der geschützten Diagnose per SSH vorbehalten.</li>
+          <li><strong>Deaktiviert</strong> ist ein zulässiger Zustand, solange kein Produktivlog konfiguriert wurde. <strong>Fehlerhaft</strong> bedeutet, dass ein Administrator die Serverkonfiguration prüfen muss.</li>
+          <li>Für eine Supportanfrage zuerst Zeitpunkt, Ereignis und vollständige Request-ID kopieren; keine Zugangsdaten oder Sicherungsdateien versenden.</li>
+        </ul>
       </>
     ),
   },
@@ -437,11 +451,13 @@ export const helpSections: HelpSection[] = [
           <li>Öffentliche Besucherseite mit QR-Code, Titelbild und Vorlesefunktion.</li>
           <li>Rollenbasierter Zugang, verifizierte E-Mail-Adressen und einmalige Einladungs-, Bestätigungs- und Reset-Links.</li>
           <li>Geprüfte Datenbank- und Vollsicherungen sowie Wartung für lokalen oder WebDAV-basierten Beilagenspeicher.</li>
+          <li>Datenschutzbereinigtes Betriebsprotokoll für Administratoren mit geschützter SSH-Tiefendiagnose.</li>
         </ul>
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Datenschutz und Verantwortung</Typography>
         <ul>
           <li>Öffentlich erscheinen nur Bezeichnung, Besonderheit und freigegebenes Titelbild eines über QR-Code aufgerufenen Exponats.</li>
           <li>Interne Anmerkungen, Bewertungen, Verwaltungsdaten und Benutzerkonten bleiben angemeldeten Berechtigten vorbehalten.</li>
+          <li>Das Betriebsprotokoll verzichtet auf IP-Adressen, Querystrings, E-Mail-Adressen und Zugangsdaten.</li>
           <li>Für fachliche Inhalte, Rechte an Bildern und die sichere externe Aufbewahrung von Sicherungen ist das Museum verantwortlich.</li>
           <li>Bei Fragen zu Konto, Daten oder Bedienung bitte an einen Administrator des Museum-Archivs wenden.</li>
         </ul>
@@ -450,9 +466,9 @@ export const helpSections: HelpSection[] = [
           <li>Frontend: React 19, TypeScript 5.9, MUI 7, React Router 7 und TanStack Query 5.</li>
           <li>Backend: PHP 8.2 oder neuer mit REST-API und PHPMailer 6.</li>
           <li>Datenbank: MariaDB 12.1, Datenmodell v2 mit 52 Tabellen und 4 Prüf-Views.</li>
-          <li>Qualitätssicherung: Vitest, React Testing Library und PHP-Integrationstests.</li>
+          <li>Qualitätssicherung: Vitest, React Testing Library, PHP-Integrationstests und Playwright.</li>
         </ul>
-        <Typography variant="body2" color="text.secondary">Stand der Hilfe: 15. August 2026</Typography>
+        <Typography variant="body2" color="text.secondary">Stand der Hilfe: 21. August 2026</Typography>
       </>
     ),
   },
