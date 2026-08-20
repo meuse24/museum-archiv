@@ -3,6 +3,7 @@ dist/
 src/client/playwright-report/
 src/client/test-results/
 /uploads/
+/pictures/
 .env
 .env.*.local
 *.log
