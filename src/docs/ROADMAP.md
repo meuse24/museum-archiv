@@ -1,6 +1,6 @@
 # Museum-Archiv - Roadmap
 
-**Stand:** 2026-08-20
+**Stand:** 2026-08-21
 **Status:** Produktivbetrieb bei World4You; lokale Entwicklung vollständig über Docker Desktop
 
 ---
@@ -58,9 +58,12 @@
 - [x] Native PHP-Installation 8.2.30 entfernen und PATH bereinigen
 - [x] Provider-Konfigurationen aus Git-Verfolgung nehmen und Vorlagen anlegen
 - [ ] MariaDB 12.1.2 einmalig in einer administrativen PowerShell deinstallieren
-- [ ] Frueher eingecheckte World4You-Zugangsdaten beim Provider rotieren
+- [x] Frueher eingecheckte World4You-Zugangsdaten beim Provider rotieren und
+  aktuelle Passwoerter gegen die lokal erreichbare Git-Historie pruefen
 
-**Status:** Technische Umsetzung und Abnahme abgeschlossen. Die beiden offenen Punkte benoetigen Windows-Administratorrechte beziehungsweise Providerzugriff; Details stehen in [`docker.md`](src/docs/development/docker.md).
+**Status:** Technische Umsetzung und Abnahme abgeschlossen. Offen bleibt nur
+die Deinstallation der inaktiven nativen MariaDB; sie benoetigt
+Windows-Administratorrechte. Details stehen in [`docker.md`](src/docs/development/docker.md).
 
 ### 1. Projekt-Reorganisation (ABGESCHLOSSEN)
 
@@ -138,9 +141,9 @@
   - [x] Benutzer-Einladung, Passwortvergabe und Rollenbegrenzung
   - [x] Suche, Medien-Upload, Metadaten, Duplikaterkennung und Besucherseite
   - [x] Bewertung und Versicherungsreport
-  - [ ] Logout und Sitzungsablauf
-  - [ ] Exponat bearbeiten
-  - [ ] Druckansichten
+  - [x] Logout und serverseitig ungueltige Sitzung
+  - [x] Exponat bearbeiten
+  - [x] Einzel-Druckblatt, gefilterte Druckliste und CSV-Download
 
 **Backend-Tests:**
 - [x] Datenbank-Integrationstests (33 Standardskripte unter `src/api/tests/integration/`)
@@ -149,8 +152,8 @@
 - [x] Gemeinsamer Runner, der alle Integrationstests isoliert ausfuehrt und bilanziert
 - [ ] PHPUnit Setup (nur sinnvoll, wenn die vorhandenen Skripte davon profitieren)
 
-**Zeitrahmen:** Die kritischen Browserablaeufe und die PHP-Suite laufen gesammelt;
-offen bleiben einzelne ergaenzende Browserfaelle und die optionale Bewertung von PHPUnit
+**Zeitrahmen:** Die kritischen Browserablaeufe und die PHP-Suite laufen
+gesammelt. Optional bleibt die Bewertung von PHPUnit.
 
 ---
 
@@ -307,6 +310,10 @@ offen bleiben einzelne ergaenzende Browserfaelle und die optionale Bewertung von
 - Ausfallsicheres E2E-Fixture bereinigt Konten, Exponate, Beilagendateien und
   reservierte Katalogwerte auch nach Testabbruechen
 - Docker-, Headed- und UI-Testablaeufe sowie deren Sicherheitsgrenzen dokumentiert
+- Suite um Logout, Sitzungsentzug nach Benutzerdeaktivierung, Bearbeitung sowie
+  Einzel-/Listendruck und CSV-Download auf sieben Browserablaeufe erweitert
+- Aktuelle Datenbank-, FTP-, WebDAV- und SMTP-Passwoerter ohne Treffer gegen
+  Klartext, URL- und Base64-Darstellung in der lokal erreichbaren Git-Historie geprueft
 
 **2026-08-15 (WebDAV):**
 - Auf den produktiven WebDAV-Speicher umgeschaltet; `config/storage.profile.php` am Server auf `'remote'` bestätigt

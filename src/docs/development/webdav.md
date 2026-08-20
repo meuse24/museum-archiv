@@ -58,9 +58,10 @@ zum Auflisten — deshalb hat jede Auflistung eine Frist, und deshalb ist der
 Lesecache in Phase 4 keine Kür.
 
 Die Zugangsdaten stehen in `src/config/webdav.remote.php`. `cloud.txt` ist
-inzwischen in `.gitignore` aufgenommen; die Datei gehört nach der Umstellung
-gelöscht. **Die Zugangsdaten standen früher in Git und sind vor dem
-Produktivstart zu rotieren.**
+inzwischen in `.gitignore` aufgenommen und vom Webspace geloescht. Die
+Zugangsdaten standen frueher in Git und wurden vor dem Produktivstart rotiert.
+Der exakte Abgleich vom 20.08.2026 fand das aktuelle WebDAV-Passwort weder als
+Klartext noch URL- oder Base64-kodiert in der lokal erreichbaren Git-Historie.
 
 ---
 

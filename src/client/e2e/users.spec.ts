@@ -40,9 +40,27 @@ test('Admin lädt einen Erfasser ein und die Rollenbegrenzung greift', async ({ 
   await expect(userPage.getByRole('link', { name: 'Kataloge' })).toHaveCount(0);
   await userPage.goto(`${appOrigin}/archiv/admin`);
   await expect(userPage.getByText('Nur für Admins sichtbar.')).toBeVisible();
-  await userContext.close();
 
   await invitationDialog.getByRole('button', { name: 'Schließen' }).click();
+  await page.getByRole('button', { name: `Aktionen für ${displayName}` }).click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const edit = page.getByRole('dialog', { name: /Benutzer bearbeiten/ });
+  await chooseOption(page, 'Status', 'Inaktiv');
+  await edit.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Benutzer aktualisiert')).toBeVisible();
+
+  const deactivatedStatus = await userPage.evaluate(async () => {
+    const response = await fetch('/archiv/api/v1/auth/index.php?_path=me', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    return response.status;
+  });
+  expect(deactivatedStatus).toBe(401);
+  await userPage.reload();
+  await expect(userPage).toHaveURL(/\/archiv\/login$/);
+  await userContext.close();
+
   await page.getByRole('button', { name: `Aktionen für ${displayName}` }).click();
   await page.getByRole('menuitem', { name: 'Löschen' }).click();
   const remove = page.getByRole('dialog', { name: 'Benutzer löschen?' });

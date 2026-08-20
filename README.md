@@ -214,10 +214,12 @@ Browser-E2E-Suite für die kritischen Arbeitsabläufe:
 pwsh src/scripts/run-e2e.ps1
 ```
 
-Die vier voneinander isolierten Szenarien prüfen Exponat-CRUD, Suche,
+Die sieben voneinander isolierten Szenarien prüfen Login und serverseitigen
+Logout, Exponat-CRUD und Bearbeitung, Suche,
 Beilagen-Upload und Duplikaterkennung, Bewertungen, Versicherungsreport,
 öffentliche Besucherseite, hierarchische Katalogpflege samt Zusammenführung
-sowie Benutzer-Einladung und Rollenrechte. Der Runner erstellt ausschließlich
+und Druckblatt, gefilterte Druckliste und CSV-Download sowie
+Benutzer-Einladung, Rollenrechte und Sitzungsentzug nach Deaktivierung. Der Runner erstellt ausschließlich
 in `museum_v2` ein kurzlebiges Admin-Testkonto, startet Playwright mit Chromium
 in einem eigenen Docker-Container und entfernt Konten, Exponate, hochgeladene
 Dateien und E2E-Katalogwerte auch nach einem fehlgeschlagenen Test. Berichte
@@ -356,7 +358,7 @@ Wichtige Umgebungsvariablen:
 |---|---|
 | `MUSEUM_DB_NAME`, `MUSEUM_DB_USER`, `MUSEUM_DB_PASSWORD` | Datenbankzugang |
 | `MUSEUM_DEBUG` | ausführliche Fehlerdetails in API-Antworten |
-| `MUSEUM_RATE_LIMIT_PER_MINUTE` | IP-Limit je Endpunktgruppe, Default 60 |
+| `MUSEUM_RATE_LIMIT_PER_MINUTE` | IP-Limit je Endpunktgruppe; Code-Default 60, lokaler Docker-Wert 600 |
 | `MUSEUM_APP_URL` | Basis der Links in E-Mails |
 | `MUSEUM_MAIL_TRANSPORT=null` | unterdrückt jeden Versand, für Tests |
 | `MUSEUM_STORAGE_PROFILE` | wählt die Medienablage |

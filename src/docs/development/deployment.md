@@ -320,6 +320,12 @@ Beim manuellen Weg vor und nach dem Upload den Schema-Status prüfen, dann
 ersten echten Datensatz eine Vorwärtsmigration dazu — kein erneuter Lauf von
 `01_ddl.sql`.
 
-**Zugangsdaten.** Alle früher einmal eingecheckten FTP-, Datenbank- und
-WebDAV-Zugangsdaten gelten als kompromittiert und müssen beim Provider
-gewechselt werden.
+**Zugangsdaten.** Alle frueher einmal eingecheckten FTP-, Datenbank-, WebDAV-
+und SMTP-Zugangsdaten wurden beim Provider gewechselt. Am 20.08.2026 wurden
+die vier aktuellen Passwoerter einzeln gegen alle lokal erreichbaren
+Git-Objekte geprueft. Der Vergleich suchte jeweils nach Klartext,
+URL-kodierter und Base64-kodierter Darstellung; fuer keines der aktuellen
+Passwoerter wurde ein Treffer gefunden. Die Werte selbst wurden weder
+protokolliert noch als Kommandozeilenargument uebergeben. Historische,
+inzwischen ungueltige Zugangsdaten bleiben in alten Commits sichtbar und
+gelten weiterhin als kompromittiert.

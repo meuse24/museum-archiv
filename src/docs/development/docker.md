@@ -33,12 +33,14 @@ Abgeschlossen:
 - Frontend-, PHP-, Auth/CSRF-, Medien-, Backup- und Persistenztests
 - Entfernung von nativem PHP 8.2.30 samt verwaistem PATH-Eintrag
 - Bereinigung der aktuellen Git-Dateien von bekannten Provider-Zugangsdaten
+- Rotation der Provider-Passwoerter und exakter Git-History-Abgleich der
+  aktuellen Datenbank-, FTP-, WebDAV- und SMTP-Passwoerter ohne Treffer
 
 Noch offen:
 
 - MariaDB 12.1.2 in einer als Administrator gestarteten PowerShell deinstallieren; der Befehl steht unter [Native Bereinigung](#native-bereinigung).
 
-Diese offenen Punkte verhindern den lokalen Docker-Betrieb nicht. Die native MariaDB ist inaktiv und Port 3306 bleibt frei.
+Dieser offene Punkt verhindert den lokalen Docker-Betrieb nicht. Die native MariaDB ist inaktiv und Port 3306 bleibt frei.
 
 Die WebDAV-Produktivumschaltung selbst ist seit 15.08.2026 abgeschlossen —
 siehe [`webdav.md`](webdav.md). Der oben genannte Stand vom 12. August
@@ -184,21 +186,32 @@ docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB
 
 ### Playwright-E2E-Tests
 
-Die Browser-Suite besteht aus vier unabhaengigen Szenarien:
+Die Browser-Suite besteht aus sieben unabhaengigen Szenarien:
 
-1. Login, vollstaendiges Exponat anlegen, anzeigen und ueber den
+1. Login und Logout pruefen, einschliesslich der danach serverseitig mit 401
+   abgewiesenen Sitzung;
+2. vollstaendiges Exponat anlegen, anzeigen und ueber den
    Bestaetigungsdialog loeschen;
-2. Standort, Raum und Ablage hierarchisch anlegen sowie einen referenzierten
+3. bestehendes Exponat laden, bearbeiten, erneut abschliessen und die
+   geaenderten internen wie oeffentlichen Angaben kontrollieren;
+4. Standort, Raum und Ablage hierarchisch anlegen sowie einen referenzierten
    Zustand bearbeiten, stilllegen, reaktivieren und zusammenfuehren;
-3. Exponat ueber die Volltextsuche finden, Bildbeilage hochladen, Metadaten und
+5. Exponat ueber die Volltextsuche finden, Bildbeilage hochladen, Metadaten und
    Titelbild speichern, Duplikat abweisen, Bewertung erfassen, Besucherseite
    ohne interne Anmerkung pruefen und Wert im Versicherungsreport finden;
-4. Erfasser-Konto anlegen, Einladungslink einloesen, Passwort selbst setzen,
-   anmelden, fehlende Adminrechte pruefen und das Konto wieder loeschen.
+6. Einzel-Druckblatt, gefilterte Druckliste und heruntergeladene CSV-Datei auf
+   die erwarteten Exponatdaten pruefen;
+7. Erfasser-Konto anlegen, Einladungslink einloesen, Passwort selbst setzen,
+   anmelden, fehlende Adminrechte pruefen, Konto deaktivieren, die dadurch
+   ungueltige Sitzung mit 401 nachweisen und das Konto wieder loeschen.
 
 Die Szenarien laufen absichtlich mit einem Worker. Sie veraendern gemeinsame
 Kataloge und pruefen damit auch deren sofortige Aktualisierung in anderen
 Masken; parallele Ausfuehrung wuerde diese fachliche Abhaengigkeit verdecken.
+Der allgemeine Request-Grenzwert des lokalen Docker-Backends liegt dafuer bei
+600 pro Minute. Die festen, deutlich niedrigeren Grenzen fuer Login, Token und
+Mail bleiben unveraendert. Der Code-Default und produktive Empfehlungen bleiben
+bei 60 allgemeinen Requests pro Minute.
 
 Der Docker-Runner benötigt keine lokale Node- oder Browserinstallation:
 
@@ -389,7 +402,7 @@ niemals direkt per URL erreichbar sein. `apache_uploads.php` legt eine geheime
 Probe ab und verlangt für den echten Apache-Abruf HTTP 403.
 
 Aktueller automatisierter Stand: 141 Frontendtests in 27 Testdateien, 33
-PHP-Integrationstests und vier Playwright-Szenarien sind gruen. Ebenso
+PHP-Integrationstests und sieben Playwright-Szenarien sind gruen. Ebenso
 erfolgreich sind der PHP-Syntaxcheck des E2E-Fixtures, der ESLint-Lauf fuer die
 Playwright-Dateien sowie der TypeScript-/Vite-Produktionsbuild. Die
 Integrationstests decken unter anderem Abfrageplaene, Volltextsuche,
@@ -481,7 +494,7 @@ Falls `C:\Program Files\MariaDB 12.1` danach noch existiert, den Ordner nicht lo
 
 - `docker compose config`, Image-Build und Drei-Container-Start erfolgreich; MariaDB ist `healthy`.
 - Anwendung, Vite-Client und Docker-Diagnose antworten mit HTTP 200.
-- 141 Frontendtests in 27 Testdateien, 33 PHP-Integrationstests und 4
+- 141 Frontendtests in 27 Testdateien, 33 PHP-Integrationstests und 7
   Playwright-E2E-Szenarien erfolgreich; TypeScript/Vite-Build ebenfalls gruen.
 - Login, Session-Lesen, CSRF und Logout ueber den Vite-Proxy erfolgreich.
 - Rueckgerollter DB-Schreibtest erfolgreich; migrierte Tabellenzahlen unveraendert.
