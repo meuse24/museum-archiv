@@ -5,6 +5,10 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   Stack,
   Table,
@@ -17,6 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { ladeBetriebsprotokoll, type LogEvent } from '../../api/wartung';
 import { AdminSection } from './AdminSection';
@@ -36,6 +41,62 @@ const ereignisNamen: Record<string, string> = {
   full_backup_completed: 'Vollsicherung abgeschlossen',
 };
 
+const fehlerHinweise: Record<string, { beschreibung: string; empfehlung: string }> = {
+  internal_server_error: {
+    beschreibung: 'Die angeforderte Aktion ist durch einen unerwarteten internen Fehler abgebrochen.',
+    empfehlung: 'Aktion einmal wiederholen. Tritt der Fehler erneut auf, Zeitpunkt und Request-ID an die technische Betreuung weitergeben.',
+  },
+  unhandled_exception: {
+    beschreibung: 'Im Backend ist eine nicht abgefangene Ausnahme aufgetreten.',
+    empfehlung: 'Nicht mehrfach weiterarbeiten. Zeitpunkt, Route und Request-ID für die technische Diagnose weitergeben.',
+  },
+  php_fatal_error: {
+    beschreibung: 'PHP musste die Verarbeitung wegen eines schweren Programmfehlers beenden.',
+    empfehlung: 'Die betroffene Aktion nicht wiederholen, bis die technische Betreuung den Fehler geprüft hat.',
+  },
+  db_error: {
+    beschreibung: 'Die Datenbank konnte die angeforderte Operation nicht erfolgreich abschließen.',
+    empfehlung: 'Verbindung kurz abwarten und einmal erneut versuchen. Bei Wiederholung die Request-ID weitergeben.',
+  },
+  auth_mail_failed: {
+    beschreibung: 'Eine Einladungs-, Bestätigungs- oder Passwort-E-Mail konnte nicht versendet werden.',
+    empfehlung: 'E-Mail-Adresse prüfen und den Versand später erneut auslösen. Das bestehende Konto bleibt erhalten.',
+  },
+  backup_incomplete: {
+    beschreibung: 'Die erzeugte Sicherung war unvollständig und wurde deshalb nicht ausgeliefert.',
+    empfehlung: 'Keine ältere oder teilweise Datei als neue Sicherung behandeln. Request-ID an die technische Betreuung weitergeben.',
+  },
+  wartung_abgebrochen: {
+    beschreibung: 'Der Wartungslauf konnte wegen eines nicht erreichbaren Speichers nicht abgeschlossen werden.',
+    empfehlung: 'Erreichbarkeit des Speichers prüfen und den Wartungslauf anschließend erneut starten.',
+  },
+  rate_limited: {
+    beschreibung: 'Zu viele Anfragen wurden innerhalb kurzer Zeit gestellt.',
+    empfehlung: 'Kurz warten und die Aktion danach einmal erneut ausführen.',
+  },
+  csrf_missing_token: {
+    beschreibung: 'Die Sicherheitsbestätigung der Sitzung fehlte bei einer schreibenden Aktion.',
+    empfehlung: 'Seite neu laden und die Aktion erneut ausführen. Bei Wiederholung neu anmelden.',
+  },
+  csrf_invalid_token: {
+    beschreibung: 'Die Sicherheitsbestätigung passte nicht zur aktuellen Sitzung.',
+    empfehlung: 'Seite neu laden oder neu anmelden und die Aktion danach erneut ausführen.',
+  },
+};
+
+function fehlerHinweis(event: LogEvent) {
+  return fehlerHinweise[event.event] ?? {
+    beschreibung: event.level === 'warning'
+      ? 'Die Anwendung hat einen ungewöhnlichen oder abgewiesenen Vorgang erkannt.'
+      : 'Die angeforderte Verarbeitung konnte nicht erfolgreich abgeschlossen werden.',
+    empfehlung: 'Bei wiederholtem Auftreten Zeitpunkt, Ereignis und Request-ID an die technische Betreuung weitergeben.',
+  };
+}
+
+function hatFehlerdetails(event: LogEvent): boolean {
+  return event.level === 'warning' || event.level === 'error' || event.level === 'critical';
+}
+
 function levelColor(level: LogEvent['level']): 'default' | 'info' | 'warning' | 'error' {
   if (level === 'critical' || level === 'error') return 'error';
   if (level === 'warning') return 'warning';
@@ -44,6 +105,7 @@ function levelColor(level: LogEvent['level']): 'default' | 'info' | 'warning' | 
 }
 
 export function LogsPanel() {
+  const [detailEvent, setDetailEvent] = useState<LogEvent | null>(null);
   const query = useQuery({
     queryKey: ['betriebsprotokoll'],
     queryFn: ladeBetriebsprotokoll,
@@ -87,7 +149,7 @@ export function LogsPanel() {
           ) : (
             <TableContainer>
               <Table size="small" aria-label="Letzte Betriebsereignisse">
-                <TableHead><TableRow><TableCell>Zeitpunkt</TableCell><TableCell>Level</TableCell><TableCell>Ereignis</TableCell><TableCell>Route / Status</TableCell><TableCell>Request-ID</TableCell></TableRow></TableHead>
+                <TableHead><TableRow><TableCell>Zeitpunkt</TableCell><TableCell>Level</TableCell><TableCell>Ereignis</TableCell><TableCell>Route / Status</TableCell><TableCell>Request-ID</TableCell><TableCell>Aktion</TableCell></TableRow></TableHead>
                 <TableBody>
                   {query.data?.events.map((event) => (
                     <TableRow key={`${event.ts}-${event.request_id}-${event.event}`}>
@@ -101,6 +163,9 @@ export function LogsPanel() {
                           <Tooltip title="Request-ID kopieren"><IconButton size="small" aria-label="Request-ID kopieren" onClick={() => void navigator.clipboard.writeText(event.request_id)}><ContentCopyRoundedIcon fontSize="inherit" /></IconButton></Tooltip>
                         </Stack>
                       </TableCell>
+                      <TableCell>
+                        {hatFehlerdetails(event) && <Button size="small" onClick={() => setDetailEvent(event)}>Details</Button>}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -109,6 +174,36 @@ export function LogsPanel() {
           )}
         </Stack>
       )}
+      <Dialog open={detailEvent !== null} onClose={() => setDetailEvent(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Fehlerdetails</DialogTitle>
+        {detailEvent && (
+          <DialogContent>
+            <Stack spacing={2}>
+              <Alert severity={levelColor(detailEvent.level) === 'error' ? 'error' : 'warning'}>
+                {ereignisNamen[detailEvent.event] ?? detailEvent.event.replaceAll('_', ' ')}
+              </Alert>
+              <div>
+                <Typography variant="subtitle2">Was ist passiert?</Typography>
+                <Typography variant="body2">{fehlerHinweis(detailEvent).beschreibung}</Typography>
+              </div>
+              <div>
+                <Typography variant="subtitle2">Was ist zu tun?</Typography>
+                <Typography variant="body2">{fehlerHinweis(detailEvent).empfehlung}</Typography>
+              </div>
+              <Stack spacing={0.5}>
+                <Typography variant="body2"><strong>Zeitpunkt:</strong> {new Date(detailEvent.ts).toLocaleString('de-AT')}</Typography>
+                <Typography variant="body2"><strong>Route / Status:</strong> {[detailEvent.method, detailEvent.route, detailEvent.status].filter((part) => part !== undefined).join(' · ') || 'nicht verfügbar'}</Typography>
+                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}><strong>Request-ID:</strong> <code>{detailEvent.request_id}</code></Typography>
+              </Stack>
+              <Alert severity="info">Technische Rohmeldungen, Dateipfade, SQL-Texte und Stacktraces bleiben ausschließlich per SSH verfügbar.</Alert>
+            </Stack>
+          </DialogContent>
+        )}
+        <DialogActions>
+          {detailEvent && <Button startIcon={<ContentCopyRoundedIcon />} onClick={() => void navigator.clipboard.writeText(detailEvent.request_id)}>Request-ID kopieren</Button>}
+          <Button variant="contained" onClick={() => setDetailEvent(null)}>Schließen</Button>
+        </DialogActions>
+      </Dialog>
     </AdminSection>
   );
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +45,15 @@ describe('LogsPanel', () => {
     expect(screen.queryByText(/Stacktrace/i)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: 'Request-ID kopieren' })[0]);
     expect(writeText).toHaveBeenCalledWith('abcdefghijklmnop');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Fehlerdetails' });
+    expect(within(dialog).getByText(/unerwarteten internen Fehler/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Aktion einmal wiederholen/)).toBeInTheDocument();
+    expect(within(dialog).getByText('abcdefghijklmnop')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Exception|SQL-Text:/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Request-ID kopieren' }));
+    expect(writeText).toHaveBeenLastCalledWith('abcdefghijklmnop');
   });
 
   it('kapselt einen API-Fehler', async () => {

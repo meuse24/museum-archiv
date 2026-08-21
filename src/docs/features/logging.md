@@ -50,8 +50,11 @@ kaputte Zeilen werden übersprungen. Clientparameter können keinen Dateipfad
 oder Leseumfang verändern.
 
 Der Browser erhält niemals Exceptionmeldungen, Dateipfade, SQL-Texte oder
-Stacktraces. Für die Tiefendiagnose per SSH dienen Zeitpunkt und vollständige
-Request-ID aus der Adminanzeige als Suchschlüssel.
+Stacktraces. Warnungen und Fehler bieten einen Detaildialog mit einer aus dem
+kontrollierten Ereigniscode abgeleiteten Beschreibung, einer sicheren
+Handlungsempfehlung, Route, Status und vollständiger Request-ID. Es wird dabei
+kein Rohtext aus der Logdatei nachgeladen. Für die Tiefendiagnose per SSH
+dienen Zeitpunkt und Request-ID als Suchschlüssel.
 
 ## Abnahme und Rückfall
 

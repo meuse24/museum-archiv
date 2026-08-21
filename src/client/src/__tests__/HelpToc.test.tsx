@@ -22,9 +22,20 @@ describe('HelpToc', () => {
     expect(screen.getByText(/Bei lokaler Ablage enthält sie zusätzlich die Beilagen/)).toBeInTheDocument();
     expect(screen.getByText(/Bei WebDAV-Ablage sind die Beilagen nicht im ZIP/)).toBeInTheDocument();
     expect(screen.getByText(/versionierter Speicher-Snapshot/)).toBeInTheDocument();
+  });
+
+  it('erklaert das Betriebsprotokoll als eigenen Adminbereich', () => {
+    const protokoll = helpSections.find((section) => section.id === 'betriebsprotokoll');
+    expect(protokoll?.title).toBe('16. Betriebsprotokoll (Admin)');
+
+    render(<>{protokoll?.body}</>);
+
     expect(screen.getByText(/höchstens die letzten 100 bereinigten Ereignisse/)).toBeInTheDocument();
     expect(screen.getByText(/IP-Adressen, Querystrings, Passwörter, Tokens/)).toBeInTheDocument();
     expect(screen.getByText(/Stacktraces erscheinen nie im Browser/)).toBeInTheDocument();
+    expect(screen.getAllByText('Details').length).toBeGreaterThan(0);
+    expect(screen.getByText(/eine bereinigte Beschreibung mit Handlungsempfehlung/)).toBeInTheDocument();
+    expect(screen.getByText(/Request-ID zusammen mit Zeitpunkt und ausgeführter Aktion/)).toBeInTheDocument();
   });
 
   it('erklaert Recovery und sichere Benutzerverwaltung', () => {

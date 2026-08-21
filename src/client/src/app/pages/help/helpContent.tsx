@@ -27,10 +27,11 @@ export const tocItems: HelpTocItem[] = [
   { id: 'kataloge', label: '12. Kataloge und Aktenplan' },
   { id: 'berichte', label: '13. Versicherungsreport und Prüflisten' },
   { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
-  { id: 'sicherung', label: '15. Sicherung, Wartung und Protokoll (Admin)' },
-  { id: 'besuch', label: '16. Besucherseite (QR-Code/Vorlesen)' },
-  { id: 'info', label: '17. Info' },
-  { id: 'danksagung', label: '18. Danksagung' },
+  { id: 'sicherung', label: '15. Sicherung und Wartung (Admin)' },
+  { id: 'betriebsprotokoll', label: '16. Betriebsprotokoll (Admin)' },
+  { id: 'besuch', label: '17. Besucherseite (QR-Code/Vorlesen)' },
+  { id: 'info', label: '18. Info' },
+  { id: 'danksagung', label: '19. Danksagung' },
 ];
 
 export const helpSections: HelpSection[] = [
@@ -367,7 +368,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'sicherung',
-    title: '15. Sicherung, Wartung und Betriebsprotokoll (Admin)',
+    title: '15. Sicherung und Wartung (Admin)',
     body: (
       <>
         <p>
@@ -403,7 +404,14 @@ export const helpSections: HelpSection[] = [
           Datei nur vor. Reicht die Zeit nicht für alles, sagt die Meldung es — dann noch einmal
           ausführen.
         </p>
-        <Typography variant="subtitle2" sx={{ mt: 2 }}>Betriebsprotokoll</Typography>
+      </>
+    ),
+  },
+  {
+    id: 'betriebsprotokoll',
+    title: '16. Betriebsprotokoll (Admin)',
+    body: (
+      <>
         <p>
           Der Bereich <code>Betriebsprotokoll</code> zeigt, ob das technische Logging aktiv, lesbar
           und beschreibbar ist, sowie höchstens die letzten 100 bereinigten Ereignisse. Eine leere
@@ -415,14 +423,26 @@ export const helpSections: HelpSection[] = [
           <li>IP-Adressen, Querystrings, Passwörter, Tokens, Cookies, E-Mail-Adressen und Request-Bodies werden nicht protokolliert.</li>
           <li>Fehlermeldungen, Dateipfade, SQL-Texte und Stacktraces erscheinen nie im Browser. Sie bleiben der geschützten Diagnose per SSH vorbehalten.</li>
           <li><strong>Deaktiviert</strong> ist ein zulässiger Zustand, solange kein Produktivlog konfiguriert wurde. <strong>Fehlerhaft</strong> bedeutet, dass ein Administrator die Serverkonfiguration prüfen muss.</li>
-          <li>Für eine Supportanfrage zuerst Zeitpunkt, Ereignis und vollständige Request-ID kopieren; keine Zugangsdaten oder Sicherungsdateien versenden.</li>
+          <li>Bei Warnungen und Fehlern öffnet <code>Details</code> eine bereinigte Beschreibung mit Handlungsempfehlung, Route, Status und vollständiger Request-ID.</li>
+          <li>Für eine Supportanfrage Zeitpunkt, Ereignis und vollständige Request-ID kopieren; keine Zugangsdaten oder Sicherungsdateien versenden.</li>
         </ul>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Request-ID verwenden</Typography>
+        <ol>
+          <li>Beim betroffenen Fehler <code>Details</code> öffnen und die Beschreibung lesen.</li>
+          <li>Die empfohlene Maßnahme höchstens einmal ausführen, sofern der Dialog eine Wiederholung empfiehlt.</li>
+          <li>Bleibt der Fehler bestehen, die vollständige Request-ID zusammen mit Zeitpunkt und ausgeführter Aktion an die technische Betreuung weitergeben.</li>
+        </ol>
+        <p>
+          Die Beschreibung wird aus einem bekannten Ereigniscode abgeleitet und enthält keine rohe
+          Servermeldung. Dadurch bleibt sie hilfreich, ohne möglicherweise sensible technische
+          Details offenzulegen.
+        </p>
       </>
     ),
   },
   {
     id: 'besuch',
-    title: '16. Besucherseite (QR-Code/Vorlesen)',
+    title: '17. Besucherseite (QR-Code/Vorlesen)',
     body: (
       <ul>
         <li>Aufruf über die Detailansicht: <code>Besucherseite</code> öffnet die öffentliche Ansicht, <code>QR-Code PNG</code> erzeugt ein Etikett zum Aufkleben.</li>
@@ -437,7 +457,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'info',
-    title: '17. Info',
+    title: '18. Info',
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -474,7 +494,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'danksagung',
-    title: '18. Danksagung',
+    title: '19. Danksagung',
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
