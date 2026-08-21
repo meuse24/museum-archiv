@@ -36,7 +36,7 @@ import { befundText, bewerteWartung, formatiereBytes, wartungsFehlerText } from 
  * ohne SSH gibt es beim Provider aber niemanden, der es anstiesse - geloeschte
  * Beilagen blieben dann fuer immer im Cloudspeicher liegen.
  */
-export function WartungsPanel() {
+export function WartungsPanel({ headingLevel = 'h2' }: { headingLevel?: 'h1' | 'h2' }) {
   const queryClient = useQueryClient();
   const [frageOffen, setFrageOffen] = useState(false);
   const [ergebnis, setErgebnis] = useState<WartungsLauf | null>(null);
@@ -73,6 +73,7 @@ export function WartungsPanel() {
       title="Wartung"
       description="Datenqualität, Speicher und Erreichbarkeit kontrollieren."
       icon={<BuildCircleRoundedIcon />}
+      headingLevel={headingLevel}
       action={(
         <Button
           variant="outlined"

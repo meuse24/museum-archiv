@@ -52,9 +52,10 @@ zusammenführen, wobei bestehende Referenzen transaktional umgehängt werden.
 **Besucheransicht.** Über einen Exponat-Code erreichbare öffentliche Seite
 ohne Anmeldung, gedacht für QR-Codes an der Vitrine.
 
-**Administration.** Benutzerverwaltung mit E-Mail-Einladung, Kataloge,
-Datenbanksicherung als Download, Wartungsfunktionen, Speicherstatus und ein
-datenschutzbereinigtes Betriebsprotokoll für Administratoren.
+**Administration.** Ein kompakter Menüeintrag führt zu einer eigenen
+Übersichtsseite mit vier getrennten Aufgabenseiten: Benutzerverwaltung,
+Datensicherung, Wartung und datenschutzbereinigtes Betriebsprotokoll. Kataloge
+und Referenzdaten bleiben davon getrennte fachliche Verwaltungsbereiche.
 
 ---
 

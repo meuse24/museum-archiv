@@ -24,9 +24,17 @@ describe('HelpToc', () => {
     expect(screen.getByText(/versionierter Speicher-Snapshot/)).toBeInTheDocument();
   });
 
+  it('erklaert Datensicherung und Wartung als getrennte Adminseiten', () => {
+    const sicherung = helpSections.find((section) => section.id === 'sicherung');
+    const wartung = helpSections.find((section) => section.id === 'wartung');
+
+    expect(sicherung?.title).toBe('15. Datensicherung (Admin)');
+    expect(wartung?.title).toBe('16. Wartung (Admin)');
+  });
+
   it('erklaert das Betriebsprotokoll als eigenen Adminbereich', () => {
     const protokoll = helpSections.find((section) => section.id === 'betriebsprotokoll');
-    expect(protokoll?.title).toBe('16. Betriebsprotokoll (Admin)');
+    expect(protokoll?.title).toBe('17. Betriebsprotokoll (Admin)');
 
     render(<>{protokoll?.body}</>);
 

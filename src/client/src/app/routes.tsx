@@ -14,6 +14,10 @@ import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 import { EmailVerificationPage, ForgotPasswordPage, InitialPasswordPage, PasswordResetPage, ResendVerificationPage } from './pages/AuthRecoveryPages';
 
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const UserManagementPage = lazy(() => import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage })));
+const BackupPage = lazy(() => import('./pages/BackupPage').then((m) => ({ default: m.BackupPage })));
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })));
+const OperationsLogPage = lazy(() => import('./pages/OperationsLogPage').then((m) => ({ default: m.OperationsLogPage })));
 const CatalogAdminPage = lazy(() => import('./pages/CatalogAdminPage').then((m) => ({ default: m.CatalogAdminPage })));
 const V2ExponatWizardPage = lazy(() => import('./pages/V2ExponatWizardPage').then((m) => ({ default: m.V2ExponatWizardPage })));
 const V2ExponateListPage = lazy(() => import('./pages/V2ExponateListPage').then((m) => ({ default: m.V2ExponateListPage })));
@@ -124,8 +128,8 @@ const Header = () => {
                   <MenuItem key="catalogs" component={Link} to="/kataloge" onClick={menu.handleClose} selected={location.pathname === '/kataloge'}>
                     Kataloge
                   </MenuItem>,
-                  <MenuItem key="admin" component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname === '/admin'}>
-                    Admin
+                  <MenuItem key="admin" component={Link} to="/admin" onClick={menu.handleClose} selected={location.pathname.startsWith('/admin')}>
+                    Administration
                   </MenuItem>,
               ] : []),
               <MenuItem key="help" component={Link} to="/hilfe" onClick={menu.handleClose} selected={location.pathname.startsWith('/hilfe')}>
@@ -311,6 +315,10 @@ export function AppRoutes() {
             </RouteErrorBoundary>
           }
         />
+        <Route path="/admin/benutzer" element={<RouteErrorBoundary fallbackPath="/admin"><LazyPage><UserManagementPage /></LazyPage></RouteErrorBoundary>} />
+        <Route path="/admin/datensicherung" element={<RouteErrorBoundary fallbackPath="/admin"><LazyPage><BackupPage /></LazyPage></RouteErrorBoundary>} />
+        <Route path="/admin/wartung" element={<RouteErrorBoundary fallbackPath="/admin"><LazyPage><MaintenancePage /></LazyPage></RouteErrorBoundary>} />
+        <Route path="/admin/betriebsprotokoll" element={<RouteErrorBoundary fallbackPath="/admin"><LazyPage><OperationsLogPage /></LazyPage></RouteErrorBoundary>} />
         <Route path="*" element={<Divider textAlign="center">Not Found</Divider>} />
       </Route>
     </Routes>

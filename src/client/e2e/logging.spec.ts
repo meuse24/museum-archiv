@@ -3,7 +3,14 @@ import { login } from './support';
 
 test('Admin sieht nur das bereinigte Betriebsprotokoll', async ({ page }) => {
   await login(page);
-  await page.goto('admin#betriebsprotokoll');
+  await page.goto('admin');
+  await expect(page.getByRole('navigation', { name: 'Administrationsbereiche' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hauptmenü' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Administration' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Benutzerverwaltung' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Administration' }).click();
+  await page.getByRole('link', { name: /Betriebsprotokoll/ }).click();
+  await expect(page).toHaveURL(/\/archiv\/admin\/betriebsprotokoll$/);
   await expect(page.getByRole('heading', { name: 'Betriebsprotokoll' })).toBeVisible();
   await expect(page.getByText(/Logging ist (deaktiviert|aktiv|konfiguriert)/)).toBeVisible();
 

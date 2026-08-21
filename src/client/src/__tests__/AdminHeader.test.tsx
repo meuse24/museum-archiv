@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
 import { AdminHeader } from '../app/pages/admin/AdminHeader';
+import { AdminBackLink } from '../app/pages/admin/AdminBackLink';
 import { AdminSection } from '../app/pages/admin/AdminSection';
 
 describe('Admin layout', () => {
@@ -30,5 +31,31 @@ describe('Admin layout', () => {
     expect(screen.getByRole('heading', { name: 'Testbereich', level: 2 })).toBeInTheDocument();
     expect(screen.getByText('Beschreibung des Bereichs')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Aktion' })).toBeInTheDocument();
+  });
+
+  it('gibt eigenständigen Adminseiten einen Rückweg zur Übersicht', () => {
+    render(
+      <MemoryRouter>
+        <AdminBackLink />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Admin-Übersicht' })).toHaveAttribute('href', '/admin');
+  });
+
+  it('verwendet auf eigenständigen Seiten genau eine Hauptüberschrift', () => {
+    render(
+      <AdminSection
+        id="wartung"
+        title="Wartung"
+        description="System prüfen"
+        icon={<span>Icon</span>}
+        headingLevel="h1"
+      >
+        Inhalt
+      </AdminSection>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Wartung', level: 1 })).toBeInTheDocument();
   });
 });

@@ -297,15 +297,15 @@ ausgerollt. Anschliessend `config/log.remote.example.php` als nicht deployte
 muss er wegen `open_basedir` unter `/home/.sites/128/site639/tmp/` liegen, aber
 weiterhin ausserhalb des Webverzeichnisses. Empfohlen sind `0750` fuer das
 Verzeichnis und `0640` fuer Log- und Lockdatei. Alternativ hat die
-Laufzeitvariable `MUSEUM_LOG_FILE` Vorrang. Im Adminbereich unter
+Laufzeitvariable `MUSEUM_LOG_FILE` Vorrang. Auf der eigenständigen Adminseite
 „Betriebsprotokoll“ Schreibbarkeit und einen erwarteten `auth_login`-Eintrag
 pruefen. Das eigene JSONL-Log rotiert taeglich beziehungsweise ab 10 MiB und
 entfernt nur passende Archive nach 30 Tagen. Tiefe Diagnose bleibt SSH
 vorbehalten. Zum Abschalten `config/log.php` entfernen; die Anwendung laeuft
 ohne Dateilog weiter.
 
-**Sicherung.** Ohne SSH über die Anwendung: Menü → Admin → SQL-Export
-beziehungsweise Vollbackup. Mit SSH lässt sich der Nachtlauf einrichten, der
+**Sicherung.** Ohne SSH über die Anwendung: Menü → Administration →
+Datensicherung → Datenbanksicherung beziehungsweise Vollsicherung. Mit SSH lässt sich der Nachtlauf einrichten, der
 Konsistenzreport, geprüften Dump und Aufräumjob in einem Durchgang erledigt:
 
 ```bash

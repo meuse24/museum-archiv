@@ -10,7 +10,7 @@ import { formatiereBytes } from './wartungUtils';
 
 type BackupHint = { message: string; severity: 'info' | 'success' | 'error' };
 
-export function BackupPanel() {
+export function BackupPanel({ headingLevel = 'h2' }: { headingLevel?: 'h1' | 'h2' }) {
   const [hint, setHint] = useState<BackupHint | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -39,6 +39,7 @@ export function BackupPanel() {
       title="Datensicherung"
       description="Datenbank und Beilagen sicher herunterladen."
       icon={<BackupRoundedIcon />}
+      headingLevel={headingLevel}
     >
       <Stack spacing={2}>
         {hint && <Alert severity={hint.severity}>{hint.message}</Alert>}

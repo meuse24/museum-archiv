@@ -8,9 +8,10 @@ type AdminSectionProps = {
   icon: ReactNode;
   action?: ReactNode;
   children: ReactNode;
+  headingLevel?: 'h1' | 'h2';
 };
 
-export function AdminSection({ id, title, description, icon, action, children }: AdminSectionProps) {
+export function AdminSection({ id, title, description, icon, action, children, headingLevel = 'h2' }: AdminSectionProps) {
   const titleId = `${id}-title`;
 
   return (
@@ -45,7 +46,7 @@ export function AdminSection({ id, title, description, icon, action, children }:
             {icon}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography id={titleId} variant="h6" component="h2">{title}</Typography>
+            <Typography id={titleId} variant={headingLevel === 'h1' ? 'h4' : 'h6'} component={headingLevel}>{title}</Typography>
             <Typography variant="body2" color="text.secondary">{description}</Typography>
           </Box>
         </Stack>

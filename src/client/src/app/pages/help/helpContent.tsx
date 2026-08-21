@@ -27,11 +27,12 @@ export const tocItems: HelpTocItem[] = [
   { id: 'kataloge', label: '12. Kataloge und Aktenplan' },
   { id: 'berichte', label: '13. Versicherungsreport und Prüflisten' },
   { id: 'benutzer', label: '14. Benutzerverwaltung (Admin)' },
-  { id: 'sicherung', label: '15. Sicherung und Wartung (Admin)' },
-  { id: 'betriebsprotokoll', label: '16. Betriebsprotokoll (Admin)' },
-  { id: 'besuch', label: '17. Besucherseite (QR-Code/Vorlesen)' },
-  { id: 'info', label: '18. Info' },
-  { id: 'danksagung', label: '19. Danksagung' },
+  { id: 'sicherung', label: '15. Datensicherung (Admin)' },
+  { id: 'wartung', label: '16. Wartung (Admin)' },
+  { id: 'betriebsprotokoll', label: '17. Betriebsprotokoll (Admin)' },
+  { id: 'besuch', label: '18. Besucherseite (QR-Code/Vorlesen)' },
+  { id: 'info', label: '19. Info' },
+  { id: 'danksagung', label: '20. Danksagung' },
 ];
 
 export const helpSections: HelpSection[] = [
@@ -47,7 +48,7 @@ export const helpSections: HelpSection[] = [
         <ul>
           <li>Navigation über das Hamburger-Menü oben rechts.</li>
           <li>Ohne Anmeldung sind Login, Hilfe, Break &amp; Play sowie Einladung, E-Mail-Bestätigung und Passwort-Wiederherstellung erreichbar.</li>
-          <li>Nach der Anmeldung: Exponate, Versicherungsreport, Prüflisten — für Admins zusätzlich Kataloge und Admin.</li>
+          <li>Nach der Anmeldung: Exponate, Versicherungsreport und Prüflisten — für Admins zusätzlich Kataloge sowie die Administration.</li>
           <li>Die Besucherseite ist der einzige öffentlich erreichbare Bereich mit bewusst freigegebenen Exponatdaten.</li>
           <li>
             <strong>Mehrfachauswahlfelder</strong> (z. B. Ausrüstungsarten, Epochen) bleiben nach jedem Klick
@@ -339,12 +340,13 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Die Administration gliedert sich in vier gleich aufgebaute Bereiche: Benutzerverwaltung,
-          Datensicherung, Wartung und Betriebsprotokoll. Referenzdaten sind über den Knopf im Seitenkopf erreichbar.
+          Der Menüpunkt <strong>Administration</strong> öffnet eine Übersicht mit vier eigenständigen Seiten:
+          Benutzerverwaltung, Datensicherung, Wartung und Betriebsprotokoll. Diese zweistufige Navigation
+          hält das Hamburger-Menü kurz. Referenzdaten öffnen Sie über den Knopf auf der Übersicht.
         </Typography>
         <Typography variant="subtitle2" sx={{ mt: 1 }}>Benutzer anlegen und bearbeiten</Typography>
         <ol>
-          <li>Im Menüpunkt <code>Admin</code> <strong>Benutzer anlegen</strong> wählen und Benutzername, persönliche E-Mail-Adresse, Anzeigename und Rolle erfassen.</li>
+          <li>Im Hamburger-Menü <code>Administration</code> öffnen, anschließend <code>Benutzerverwaltung</code> wählen und <strong>Benutzer anlegen</strong> anklicken.</li>
           <li>Das Konto wird ohne Passwort gespeichert. Die Einladung wird automatisch verschickt und nennt den festgelegten Benutzernamen; der Empfänger setzt das Passwort selbst.</li>
           <li>Über das Aktionsmenü lassen sich Stammdaten bearbeiten, Konten stilllegen oder löschen. Eine geänderte E-Mail-Adresse muss erneut bestätigt werden; bis dahin ist keine neue Anmeldung möglich.</li>
         </ol>
@@ -368,11 +370,12 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'sicherung',
-    title: '15. Sicherung und Wartung (Admin)',
+    title: '15. Datensicherung (Admin)',
     body: (
       <>
         <p>
-          Im Bereich <code>Datensicherung</code> stehen zwei Sicherungen bereit. Beide werden vor der
+          Öffnen Sie im Hamburger-Menü <code>Administration</code> und auf der Übersicht die Seite <code>Datensicherung</code>.
+          Dort stehen zwei Sicherungen bereit. Beide werden vor der
           Auslieferung geprüft: Fehlt etwas, bricht der Vorgang mit einer Meldung ab, statt eine
           unbrauchbare Datei zu erzeugen.
         </p>
@@ -390,8 +393,16 @@ export const helpSections: HelpSection[] = [
           ihnen verloren. Ohne Cronjob beim Webhoster gibt es keine automatische Sicherung; machen
           Sie es zur Gewohnheit, etwa nach jeder Erfassungssitzung.
         </p>
+      </>
+    ),
+  },
+  {
+    id: 'wartung',
+    title: '16. Wartung (Admin)',
+    body: (
+      <>
         <p>
-          Der Bereich <code>Wartung</code> zeigt abgeschlossene Datensätze mit fehlenden Pflichtangaben,
+          Die eigenständige Seite <code>Wartung</code> zeigt abgeschlossene Datensätze mit fehlenden Pflichtangaben,
           Speicherbelegung, Erreichbarkeit des Beilagenspeichers und Auffälligkeiten bei den Beilagen —
           etwa eine Datei ohne Eintrag oder einen Eintrag ohne Datei. Entwürfe zählen bewusst nicht als
           unvollständige Abschlüsse. <code>Neu prüfen</code> aktualisiert den Befund, ändert aber keine Fachdaten.
@@ -409,11 +420,11 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'betriebsprotokoll',
-    title: '16. Betriebsprotokoll (Admin)',
+    title: '17. Betriebsprotokoll (Admin)',
     body: (
       <>
         <p>
-          Der Bereich <code>Betriebsprotokoll</code> zeigt, ob das technische Logging aktiv, lesbar
+          Die eigenständige Seite <code>Betriebsprotokoll</code> zeigt, ob das technische Logging aktiv, lesbar
           und beschreibbar ist, sowie höchstens die letzten 100 bereinigten Ereignisse. Eine leere
           Liste ist normal. <code>Neu laden</code> aktualisiert den Stand, ohne selbst einen neuen
           Protokolleintrag zu erzeugen.
@@ -442,7 +453,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'besuch',
-    title: '17. Besucherseite (QR-Code/Vorlesen)',
+    title: '18. Besucherseite (QR-Code/Vorlesen)',
     body: (
       <ul>
         <li>Aufruf über die Detailansicht: <code>Besucherseite</code> öffnet die öffentliche Ansicht, <code>QR-Code PNG</code> erzeugt ein Etikett zum Aufkleben.</li>
@@ -457,7 +468,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'info',
-    title: '18. Info',
+    title: '19. Info',
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -494,7 +505,7 @@ export const helpSections: HelpSection[] = [
   },
   {
     id: 'danksagung',
-    title: '19. Danksagung',
+    title: '20. Danksagung',
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>

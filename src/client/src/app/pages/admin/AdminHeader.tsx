@@ -13,7 +13,7 @@ export function AdminHeader() {
       <Stack spacing={0.5}>
         <Typography variant="h4" component="h1">Administration</Typography>
         <Typography variant="body2" color="text.secondary">
-          Benutzer, Sicherungen und Systemzustand zentral verwalten.
+          Wählen Sie den Administrationsbereich für Ihre aktuelle Aufgabe.
         </Typography>
       </Stack>
       <Button

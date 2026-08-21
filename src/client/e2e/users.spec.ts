@@ -8,7 +8,7 @@ test('Admin lädt einen Erfasser ein und die Rollenbegrenzung greift', async ({ 
   const password = `Playwright-${suffix}-9!`;
 
   await login(page);
-  await page.goto('admin');
+  await page.goto('admin/benutzer');
   await page.getByRole('button', { name: 'Benutzer anlegen' }).click();
   const create = page.getByRole('dialog', { name: 'Neuer Benutzer' });
   await create.getByRole('textbox', { name: 'Anzeigename' }).fill(displayName);

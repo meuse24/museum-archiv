@@ -104,7 +104,7 @@ function levelColor(level: LogEvent['level']): 'default' | 'info' | 'warning' | 
   return 'default';
 }
 
-export function LogsPanel() {
+export function LogsPanel({ headingLevel = 'h2' }: { headingLevel?: 'h1' | 'h2' }) {
   const [detailEvent, setDetailEvent] = useState<LogEvent | null>(null);
   const query = useQuery({
     queryKey: ['betriebsprotokoll'],
@@ -120,6 +120,7 @@ export function LogsPanel() {
       title="Betriebsprotokoll"
       description="Loggerstatus und die letzten bereinigten Ereignisse."
       icon={<ReceiptLongRoundedIcon />}
+      headingLevel={headingLevel}
       action={<Button variant="outlined" size="small" disabled={query.isFetching} onClick={() => void query.refetch()}>Neu laden</Button>}
     >
       {query.isLoading && <Stack direction="row" spacing={1} alignItems="center"><CircularProgress size={18} /><Typography variant="body2">Protokoll wird geladen …</Typography></Stack>}
