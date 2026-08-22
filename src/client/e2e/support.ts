@@ -76,7 +76,7 @@ export async function createCompletedExhibit(page: Page, values: {
   await page.getByRole('textbox', { name: /^Interne Anmerkung/ }).fill(values.note);
   await page.getByRole('textbox', { name: /^Bezeichnung/ }).fill(values.title);
   if (values.publicText) {
-    await page.getByRole('textbox', { name: /^Besonderheit/ }).fill(values.publicText);
+    await page.getByRole('textbox', { name: /^Beschreibung \(Text Besucherseite\)/ }).fill(values.publicText);
   }
   if (values.insured) await page.getByRole('checkbox', { name: 'Versichert' }).check();
   await page.getByRole('button', { name: 'Speichern & abschließen' }).click();

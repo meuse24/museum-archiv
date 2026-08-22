@@ -184,6 +184,10 @@ try {
             'Print sheet is missing the value: ' . $erwartet);
     }
     assertD4(str_contains($sheet['body'], 'Entwurf'), 'Print sheet does not mark a draft as such');
+    assertD4(
+        str_contains($sheet['body'], 'Beschreibung (Text Besucherseite)'),
+        'Print sheet does not use the public-description label'
+    );
     assertD4(!str_contains($sheet['body'], 'detailtyp_id'), 'Print sheet leaked a raw foreign key name');
 
     $missingSheet = d4HttpGet($baseUrl . '/exponate/index.php?_path=999999999/print', $cookieJar);
@@ -213,6 +217,10 @@ try {
     assertD4($csv['status'] === 200, 'CSV export did not answer 200');
     assertD4(str_starts_with($csv['body'], "\xEF\xBB\xBF"), 'CSV export has no UTF-8 BOM');
     assertD4(str_contains($csv['body'], 'Objektnummer;Bezeichnung;'), 'CSV export has no semicolon header');
+    assertD4(
+        str_contains($csv['body'], 'Beschreibung (Text Besucherseite)'),
+        'CSV export does not use the public-description column'
+    );
     foreach ([
         $objektnummer, 'Druckprobe ' . $suffix, $standort['standort'], $zustand['bezeichnung'], 'entwurf',
         $herkunft['bezeichnung'], 'AZ 12/1997', '1997',

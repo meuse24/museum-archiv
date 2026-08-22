@@ -23,7 +23,7 @@ test('Ein bestehendes Exponat wird geladen, bearbeitet und erneut abgeschlossen'
 
   await page.getByRole('textbox', { name: /^Bezeichnung/ }).fill(updatedTitle);
   await page.getByRole('textbox', { name: /^Interne Anmerkung/ }).fill(updatedNote);
-  await page.getByRole('textbox', { name: /^Besonderheit/ }).fill(updatedPublicText);
+  await page.getByRole('textbox', { name: /^Beschreibung \(Text Besucherseite\)/ }).fill(updatedPublicText);
   await page.getByRole('checkbox', { name: 'Versichert' }).check();
   await page.getByRole('button', { name: 'Speichern & abschließen' }).click();
 

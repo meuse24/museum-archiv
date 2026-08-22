@@ -48,6 +48,12 @@ describe('V2ExponatDetailPage', () => {
     mocks.download.mockResolvedValue('downloaded');
   });
 
+  it('bezeichnet den öffentlichen Text auch in der Detailansicht einheitlich', () => {
+    renderPage();
+    expect(screen.getByText('Beschreibung (Text Besucherseite)')).toBeInTheDocument();
+    expect(screen.getByText('Verliehen 1954.')).toBeInTheDocument();
+  });
+
   it('führt zur Besucherseite mit dem öffentlichen Code', () => {
     renderPage();
     const link = screen.getByRole('link', { name: 'Besucherseite' });

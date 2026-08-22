@@ -149,7 +149,7 @@ export function V2ExponatDetailPage() {
           ['Herkunftsakte', item.herkunft_akte],
           ['Zustand', item.zustand],
           ['Versichert', item.ist_versichert === null ? null : item.ist_versichert ? 'ja' : 'nein'],
-          ['Besonderheit', item.besonderheit],
+          ['Beschreibung (Text Besucherseite)', item.besonderheit],
           ['Anmerkung', item.anmerkung],
         ]}
       />

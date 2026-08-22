@@ -540,7 +540,7 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
           </TextField>
           <TextField label="Anmerkung zur Bewertung" value={ground.wertAnmerkung} onChange={(event) => setGround({ ...ground, wertAnmerkung: event.target.value })} />
           <TextField
-            label="Besonderheit (Text Besucherseite)"
+            label="Beschreibung (Text Besucherseite)"
             multiline
             minRows={2}
             value={ground.besonderheit}

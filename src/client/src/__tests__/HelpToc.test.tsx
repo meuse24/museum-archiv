@@ -63,6 +63,18 @@ describe('HelpToc', () => {
     expect(screen.getByText(/Die Mail und der Dialog nennen den Benutzernamen/)).toBeInTheDocument();
   });
 
+  it('verwendet für den öffentlichen Text die Bezeichnung der Eingabemaske', () => {
+    const exponat = helpSections.find((section) => section.id === 'exponat');
+    const besuch = helpSections.find((section) => section.id === 'besuch');
+
+    const { unmount } = render(<>{exponat?.body}</>);
+    expect(screen.getByText(/Beschreibung \(Text Besucherseite\):/)).toBeInTheDocument();
+    unmount();
+
+    render(<>{besuch?.body}</>);
+    expect(screen.getByText(/Vorgelesen wird die/)).toHaveTextContent('Beschreibung (Text Besucherseite)');
+  });
+
   it('enthaelt aktuelle Info und Danksagung', () => {
     const info = helpSections.find((section) => section.id === 'info');
     const danksagung = helpSections.find((section) => section.id === 'danksagung');

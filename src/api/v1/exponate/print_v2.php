@@ -106,7 +106,7 @@ function museum_exponat_print_response_v2(PDO $pdo, int $exponatId): void
         ['Herkunftsakte', $item['herkunft_akte']],
         ['Zustand', $item['zustand']],
         ['Versichert', $item['ist_versichert'] === null ? null : ($item['ist_versichert'] ? 'ja' : 'nein')],
-        ['Besonderheit', $item['besonderheit']],
+        ['Beschreibung (Text Besucherseite)', $item['besonderheit']],
         ['Anmerkung', $item['anmerkung']],
     ]);
 
@@ -246,7 +246,7 @@ function museum_exponat_print_list_response_v2(PDO $pdo): void
             . '</tr>';
     }
     echo '</tbody></table>';
-    echo '<div class="small" style="margin-top:12px;">Modell, Besonderheit, Anmerkung, Fach und die Detaildaten'
+    echo '<div class="small" style="margin-top:12px;">Modell, Beschreibung (Text Besucherseite), Anmerkung, Fach und die Detaildaten'
         . ' stehen auf dem Einzelblatt je Exponat und vollständig im CSV-Export.</div>';
     echo '</body></html>';
     exit;
@@ -297,7 +297,7 @@ function museum_exponat_export_response_v2(PDO $pdo): void
         'Standort', 'Raum', 'Ablage', 'Fach', 'Verfuegbarkeit',
         'Herkunftsart', 'Herkunft Name', 'Herkunft Jahr', 'Herkunft Akte',
         'Zustand', 'Versichert', 'Status',
-        'Besonderheit', 'Anmerkung', 'Erfasst am', 'Geaendert am',
+        'Beschreibung (Text Besucherseite)', 'Anmerkung', 'Erfasst am', 'Geaendert am',
     ], ';', '"', '');
 
     $offset = 0;

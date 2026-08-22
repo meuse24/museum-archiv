@@ -78,7 +78,7 @@ export function DataOrganizationHelpPage() {
         <Typography variant="subtitle2">Grunddaten: gelten für jedes Exponat</Typography>
         <Typography variant="body2" color="text.secondary">
           Dazu gehören unter anderem Objektnummer, Bezeichnung, Epoche, Standort, Herkunft, Zustand,
-          Verfügbarkeit, Modell, Besonderheit und interne Anmerkung. Eine Dienstmütze, ein Foto und ein Buch
+          Verfügbarkeit, Modell, Beschreibung (Text Besucherseite) und interne Anmerkung. Eine Dienstmütze, ein Foto und ein Buch
           besitzen diese gemeinsame Grundlage. So können Suche, Listen, Berichte und Exporte alle Exponate
           einheitlich behandeln.
         </Typography>
@@ -127,7 +127,7 @@ export function DataOrganizationHelpPage() {
 
         <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
           Katalogwerte beantworten wiederkehrende Fragen wie „Welche Art?“, „Welcher Zustand?“ oder „Wo liegt
-          das Objekt?“. Einmalige Besonderheiten des konkreten Stücks gehören dagegen in <strong>Besonderheit</strong>
+          das Objekt?“. Einmalige Besonderheiten des konkreten Stücks gehören dagegen in <strong>Beschreibung (Text Besucherseite)</strong>
           oder <strong>interne Anmerkung</strong>. Die Bezeichnung bleibt der lesbare Name des einzelnen Exponats.
         </Alert>
 

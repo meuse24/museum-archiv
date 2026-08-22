@@ -120,7 +120,7 @@ export function V2ExponateFilters({
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
         <TextField
           label="Volltextsuche"
-          placeholder="Bezeichnung, Modell, Besonderheit, Anmerkung"
+          placeholder="Bezeichnung, Modell, Beschreibung (Text Besucherseite), Anmerkung"
           size="small"
           value={filters.q}
           onChange={(event) => update({ q: String(event.target.value) })}

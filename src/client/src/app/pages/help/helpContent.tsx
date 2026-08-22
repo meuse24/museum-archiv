@@ -95,7 +95,7 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <ul>
-          <li>Die Volltextsuche durchsucht <strong>Bezeichnung, Modell, Besonderheit und interne Anmerkung</strong>.</li>
+          <li>Die Volltextsuche durchsucht <strong>Bezeichnung, Modell, Beschreibung (Text Besucherseite) und interne Anmerkung</strong>.</li>
           <li>Sie findet auch Wortteile: <code>Mantel</code> findet <code>Dienstmantel</code>.</li>
           <li>Filter: Gruppe, Detailtyp, Standort → Raum → Ablage, Epoche, Zustand, Erfassungsstatus.</li>
           <li>Die Filter bauen aufeinander auf: ein Raum lässt sich erst nach Wahl des Standorts auswählen.</li>
@@ -165,7 +165,7 @@ export const helpSections: HelpSection[] = [
         </ul>
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Die beiden Textfelder</Typography>
         <ul>
-          <li><strong>Besonderheit (Text Besucherseite):</strong> Was ist an diesem Stück bemerkenswert. Wird öffentlich angezeigt und vorgelesen.</li>
+          <li><strong>Beschreibung (Text Besucherseite):</strong> Was ist an diesem Stück bemerkenswert. Wird öffentlich angezeigt und vorgelesen.</li>
           <li><strong>Interne Anmerkung (nicht öffentlich):</strong> Notiz zur Erfassung. Nicht auf der Besucherseite — aber im Druckblatt und im CSV-Export.</li>
           <li>Beide Felder durchsucht die Volltextsuche.</li>
         </ul>
@@ -457,9 +457,9 @@ export const helpSections: HelpSection[] = [
     body: (
       <ul>
         <li>Aufruf über die Detailansicht: <code>Besucherseite</code> öffnet die öffentliche Ansicht, <code>QR-Code PNG</code> erzeugt ein Etikett zum Aufkleben.</li>
-        <li>Die Seite ist ohne Anmeldung erreichbar; sie zeigt Bezeichnung, Besonderheit und das Titelbild aus den Beilagen.</li>
-        <li>Vorgelesen wird die <strong>Besonderheit</strong> — nicht die interne Anmerkung. Was Besucher hören sollen, gehört also in dieses Feld.</li>
-        <li>Ist die Besonderheit leer, bleibt der Vorlese-Knopf grau.</li>
+        <li>Die Seite ist ohne Anmeldung erreichbar; sie zeigt Bezeichnung, Beschreibung und das Titelbild aus den Beilagen.</li>
+        <li>Vorgelesen wird die <strong>Beschreibung (Text Besucherseite)</strong> — nicht die interne Anmerkung. Was Besucher hören sollen, gehört also in dieses Feld.</li>
+        <li>Ist die Beschreibung leer, bleibt der Vorlese-Knopf grau.</li>
         <li>Schreiben Sie den Text zum Hören: ganze Sätze, ausgeschriebene Zahlen und Abkürzungen.</li>
         <li>Stimme und Geschwindigkeit lassen sich einstellen; auf iPhone/iPad muss der Lautlos-Schalter aus sein.</li>
         <li>Der Link enthält einen kurzen Code statt der Datenbank-ID, damit sich Nachbarnummern nicht durchprobieren lassen.</li>
@@ -486,7 +486,7 @@ export const helpSections: HelpSection[] = [
         </ul>
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Datenschutz und Verantwortung</Typography>
         <ul>
-          <li>Öffentlich erscheinen nur Bezeichnung, Besonderheit und freigegebenes Titelbild eines über QR-Code aufgerufenen Exponats.</li>
+          <li>Öffentlich erscheinen nur Bezeichnung, Beschreibung und freigegebenes Titelbild eines über QR-Code aufgerufenen Exponats.</li>
           <li>Interne Anmerkungen, Bewertungen, Verwaltungsdaten und Benutzerkonten bleiben angemeldeten Berechtigten vorbehalten.</li>
           <li>Das Betriebsprotokoll verzichtet auf IP-Adressen, Querystrings, E-Mail-Adressen und Zugangsdaten.</li>
           <li>Für fachliche Inhalte, Rechte an Bildern und die sichere externe Aufbewahrung von Sicherungen ist das Museum verantwortlich.</li>
