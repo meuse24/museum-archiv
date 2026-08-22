@@ -52,12 +52,17 @@ Original prompt: Lies zuerst AGENTS.md und game.md. Untersuche anschließend den
 Alle Pflichtgates aus `game.md` §12.3 wurden unabhängig neu ausgeführt, statt den
 vorherigen Bericht zu übernehmen. Dabei traten drei Abweichungen zutage:
 
-- **§5.2.1 war nicht erfüllt.** Der Score war im Wartezustand unsichtbar: `update()`
-  zeichnet den `DistanceMeter` nur im `playing`-Zweig, und `updateEntities` ließ ihn
-  nach einem Resize im Idle ebenfalls aus. Beide Stellen in `dino/src/core/runner.js`
-  zeichnen den Meter jetzt auch im Idle. Neuer Standalone-Test
-  „zeigt im Idle bereits Dino, Boden und den Startscore" misst dafür gezeichnete
-  Pixel im Score-Band und prüft zusätzlich den Resize im Wartezustand.
+- **§5.2.1 war nicht erfüllt.** Der Score war im Wartezustand unsichtbar. Ursache ist
+  `updateEntities` in `dino/src/core/runner.js`: der `DistanceMeter` wurde dort nur bei
+  `playing || crashed || paused` gezeichnet. Da `init()` den ersten Idle-Frame über
+  `adjustDimensions()` aufbaut, blieb das Score-Band leer. Der Meter wird jetzt in
+  jedem Zustand gezeichnet. Neuer Standalone-Test „zeigt im Idle bereits Dino, Boden
+  und den Startscore" misst kontrastierende Pixel im Score-Band, enthält eine
+  Kontrollprobe gegen einen falsch-positiven Detektor und prüft den Resize im
+  Wartezustand.
+  Mutationsprobe zur Absicherung: mit zurückgesetztem `updateEntities` fällt der Test
+  wie erwartet aus. Eine zunächst zusätzlich eingefügte Idle-Zeichnung in `update()`
+  erwies sich in derselben Probe als wirkungslos und wurde wieder entfernt.
 - **§7 „alle Lizenzverweise zeigen auf diese Datei" war nicht erfüllt.** 21 der 22
   Dino-Quelldateien verwiesen weiter auf eine nicht existierende `LICENSE`. Alle
   Header nennen jetzt `LICENSE.chromium`; es gibt keinen Verweis ohne Suffix mehr.
@@ -95,6 +100,266 @@ Ergebnisse der Nachprüfung:
 - Offen bleibt allein die Hostumgebung: WebKit startet unter Windows weiterhin mit
   `browserType.launch: spawn UNKNOWN` (12 Szenarien des `webkit-touch`-Projekts).
   Die Binärdatei ist vorhanden und startet direkt; die Suite läuft im Linux-Container.
+
+## Produktionsfehler: „Das Dino-Spiel antwortet nicht"
+
+Gemeldet für `https://meuse24.info/archiv/pausengame`: Der Hostfehler erschien im
+normalen Edge-Profil, während dieselbe Seite im InPrivate-Fenster einwandfrei lief.
+Der Unterschied zwischen beiden Fenstern ist ausschließlich der Browser-Cache.
+
+Ursache, live auf world4you nachgewiesen:
+
+- Weder `/archiv/index.html` noch `/archiv/dino/index.html` liefern einen
+  `Cache-Control`-Header. Apache liefert nur `Last-Modified`/`ETag`, worauf Browser
+  heuristisch cachen. Ein Profil kann `dino/index.html` deshalb tagelang halten.
+- Die gecachte Fassung stammt aus der Zeit vor dem Umbau. Sie importiert
+  `./src/core/runner.js` statt des gehashten Bundles.
+- Dieser alte Quellbaum lag noch vollständig auf dem Server: 111 Dateien, 904 KB,
+  einschließlich Source Maps und entfernter Zweige wie `alt_game_mode_manager.js`.
+  Das Deployment lud bis dahin nur hoch und löschte remote nichts. `curl` auf
+  `/archiv/dino/src/core/runner.js` lieferte HTTP 200 mit 44 692 Bytes.
+- Im Iframe lief daher das alte Spiel - und das kennt das Bridge-Protokoll aus
+  Phase 4 nicht. Es sendet nie `DINO_READY`, worauf nach 7 Sekunden der Host-Timeout
+  greift: genau die gemeldete Meldung. Die zuvor im Arbeitsverzeichnis liegende
+  Handshake-Wiederholung konnte daran nichts ändern; sie bleibt als Absicherung
+  gegen das Listener-Race erhalten.
+- Zwischenhypothese verworfen: Zuerst war ein MIME-Fehler angenommen worden, weil
+  der SPA-Fallback für `/archiv/dino/src/main.js` HTML lieferte. Diesen Dateinamen
+  gab es in der alten Struktur jedoch gar nicht; der real importierte Pfad existierte
+  sehr wohl. Die 404-Regel bleibt trotzdem sinnvoll - nach dem Aufräumen des
+  Altbestands ist sie der Pfad, den ein veraltetes Dokument nun tatsächlich trifft.
+
+Behoben in drei Schichten:
+
+- `src/client/public/.htaccess`: HTML-Einstiegsdokumente erhalten
+  `Cache-Control: no-cache`; fehlende statische Dateien werden vor dem SPA-Fallback
+  mit `404` beantwortet statt mit einem HTML-Dokument.
+- `src/scripts/build.mjs` schreibt `dist/assets/.htaccess` mit
+  `public, max-age=31536000, immutable`. Die Dateien dort tragen einen Inhalts-Hash,
+  nicht gehashte Dateien wie `favicon.png` bleiben bewusst außen vor.
+- `vite.config.ts` definiert `__BUILD_ID__`; `PausengamePage` hängt die Kennung an die
+  Iframe-URL. Damit wirkt die Korrektur sofort auch bei Besuchern, deren Cache das
+  tote Dokument noch hält. „Neu laden" setzt zusätzlich eine einmalige URL, statt
+  dieselbe Cache-Kopie erneut zu laden.
+
+Gates: App-Lint und `tsc -b` grün, 160 App-Unit-Tests (zwei neue Regeltests zur
+`.htaccess` inklusive Mutationsprobe), 33 Dino-Unit-Tests, 12 Pausengame-E2E und 39
+Dino-Standalone-E2E auf Chromium grün; WebKit weiterhin nur im Linux-Container.
+Produktionsbuild geprüft: `dist/assets/.htaccess` vorhanden, Iframe-URL im
+`PausengamePage`-Chunk trägt `?v=<build>`.
+
+Deployment und Aufräumen (auf Anweisung durchgeführt):
+
+- `src/scripts/deploy-world4you.ps1` ersetzt `dino/` remote jetzt vollständig, statt
+  es nur zu ergänzen. Ein Guard bricht ab, wenn unter `$RemoteRoot` keine
+  `index.html` liegt, und `dino\index.html` gehört zu den Pflichtartefakten des
+  Pakets - so kann nie gelöscht werden, ohne unmittelbar neu hochzuladen.
+- Deployment ausgeführt. `/archiv/dino/` enthält seither 3 Dateien mit 16 KB statt
+  111 Dateien mit 904 KB.
+
+Live-Abnahme auf `https://meuse24.info`:
+
+- `/archiv/index.html` und `/archiv/dino/index.html` antworten mit
+  `Cache-Control: no-cache`, `/archiv/assets/dino-D6ByWhzz.js` mit
+  `public, max-age=31536000, immutable`.
+- `/archiv/dino/src/core/runner.js`, `/archiv/dino/offline.js` und
+  `/archiv/dino/sprites/sprite-1x.png` liefern jetzt 404 statt eines HTML-Dokuments.
+- Browser-Smoke gegen die Produktion: Iframe-URL `dino/index.html?v=mt4d49t8`,
+  Stage-Zustand `ready`, kein Fehler-Alert, `render_game_to_text()` meldet
+  `mode: idle`, `speed: 6`. Screenshot geöffnet: Dino, Boden und Score sind sichtbar.
+  Einzige Konsolemeldungen sind die in den E2E-Tests exakt validierten Gast-401.
+
+## Feature: Serverseitiger Highscore
+
+Auftrag: Der Bestwert soll auf dem Webserver liegen - lokal im Docker-Stack wie in der
+Produktion - damit ihn weder ein Neustart noch ein anderer Spieler zuruecksetzt. Plan
+und Begruendungen stehen in `highscore.md`; die davon beruehrte Produktentscheidung in
+`game.md` §0 ist dort als revidiert gekennzeichnet.
+
+Umgesetzt:
+
+- `src/api/src/PausengameHighscore.php` haelt den Wert in
+  `uploads/.pausengame-highscore.json`. Gesperrt wird ueber die gesamte
+  Lese-Vergleichs-Schreib-Folge, geschrieben ueber temporaere Datei und `rename`.
+  `uploads/` wird vom Deployment nicht uebertragen und ueberlebt damit jedes Release;
+  von aussen ist das Verzeichnis gesperrt (lokal wie produktiv HTTP 403).
+- `src/api/v1/pausengame/index.php` bietet `GET` und `POST`, oeffentlich und ohne
+  CSRF-Token - es gibt keine Sitzung und keine fremden Daten, die ein Aufruf
+  veraendern koennte. Grenzen: Rate-Limit `pausengame`, ganzzahliger Wert 0..999999,
+  Uebernahme nur groesserer Werte.
+- Die erste Fassung ermittelte die Projektwurzel mit `dirname(__DIR__, 3)` und legte
+  die Datei dadurch unter `src/uploads/` an. Der Endpunkt verwendet jetzt das
+  vorhandene `museum_project_root()`, das genau diese Falle abfaengt.
+- `dino/src/persistence/remote_high_score_store.js` spricht mit dem Endpunkt: 4 s
+  Frist, `AbortController`, jeder Fehler endet in `null`. Das Spiel spricht selbst mit
+  der API, damit der gemeinsame Wert auch unter `/archiv/dino/index.html` ohne
+  Museum-Rahmen gilt und die Iframe-Grenze unveraendert bleibt.
+- Der `ScoreManager` fuehrt seither zwei Werte: den persoenlichen aus dem
+  `localStorage` und den gemeinsamen vom Server. Angezeigt wird das Maximum, lokal
+  gespeichert wird nur ein persoenlicher Rekord - ein fremder Wert ueberschreibt den
+  eigenen Speicher nie. Ein hoeherer lokaler Wert wird beim Start nachgetragen.
+- Weil der gemeinsame Wert erst nach dem Game-over eintreffen kann, wenn kein Frame
+  mehr laeuft, zeichnet `Runner.applyRemoteHighScore()` das Score-Band gezielt neu und
+  meldet den neuen Zustand an die Museum-Seite.
+- Im deterministischen Testmodus (`?testMode=1`) bleibt der Netzzugriff abgeschaltet,
+  damit die Standalone-Suite unabhaengig vom Backend bleibt.
+- „Highscore loeschen" setzt weiterhin nur den eigenen Wert zurueck; der gemeinsame
+  Rekord bleibt bewusst stehen. Der Bestaetigungsdialog sagt das jetzt ausdruecklich.
+
+Gates:
+
+- PHP-Integrationstest `pausengame_highscore.php`: Erstanlage, Monotonie, Wertebereich,
+  Bestand ueber einen zweiten Prozess, defekte Datei, keine zurueckbleibende
+  `.tmp`-Datei. Mutationsprobe: mit ausgehebelter Monotonie faellt der Test wie
+  erwartet aus.
+- 44 Dino-Unit-Tests (11 neu) fuer Remote-Store und ScoreManager, darunter
+  Zeitueberschreitung, Fehlerstatus, unbrauchbare Antwort und der Verzicht auf jeden
+  Aufruf ohne aktivierten Store.
+- Dino-Standalone-E2E 64/64 im Linux-Container einschliesslich WebKit; drei neue
+  Szenarien: angezeigter Serverwert, gemeldeter eigener Rekord, Spielstart ohne
+  erreichbaren Server. Auf Windows weiterhin 48/64, die 16 WebKit-Faelle scheitern
+  unveraendert an `browserType.launch: spawn UNKNOWN`.
+- Vollstaendige Container-Suite `run-e2e.ps1`: 39/39 (zuvor 32), darunter drei neue
+  Pausengame-Szenarien gegen das echte Backend. Zwei bestehende Tests pruefen den
+  angezeigten Wert und wurden mit einer festen Serverantwort vom tatsaechlichen
+  Bestand entkoppelt - sonst haengt ihre Erwartung an frueheren Testlaeufen.
+- App-Lint, Dino-Lint, `tsc -b`, Dino-`checkJs`, 160 App-Unit-Tests und
+  Produktionsbuild gruen.
+
+Nachtrag zur Anzeige:
+
+- „Highscore: 77" verschwieg, was den Wert ausmacht. Die Zeile lautet jetzt
+  `Rekord aller Spieler: 46 (22.08.2026)` und faellt ohne Serverantwort auf die
+  bisherige Form zurueck - ohne Datum wird nichts behauptet.
+- Dafuer traegt der Snapshot zwei neue Felder: `sharedHighScore` und
+  `sharedHighScoreAt`. Die Museumsseite fragt den Endpunkt bewusst nicht selbst ab,
+  sonst gaebe es zwei Quellen fuer dieselbe Zahl, die auseinanderlaufen koennen.
+  Der Protokoll-Guard prueft den Zeitstempel auf Laenge und Lesbarkeit als Datum.
+- `RemoteHighScoreStore` liefert seither `{ score, updatedAt }` statt einer blossen
+  Zahl; ein unbrauchbarer Zeitstempel kostet nur das Datum, nicht den Wert.
+- Gates dazu: 4 Protokoll-Unit-Tests erweitert, 44 Dino-Unit-Tests, 160 App-Tests,
+  Container-Suite 39/39 und Dino-Standalone 64/64 einschliesslich WebKit erneut gruen.
+
+Produktion:
+
+- Deployt und geprueft: `GET` liefert JSON mit `Cache-Control: private, no-cache`,
+  `POST` uebernimmt nur groessere Werte, `1000000` ergibt 422, `DELETE` 405, die
+  Zustandsdatei ist ueber HTTP nicht erreichbar (403).
+- Browser-Smoke auf `https://meuse24.info/archiv/pausengame` mit geleertem
+  `localStorage`: Der Serverwert erscheint als `HI 00077` im Canvas und in der
+  Highscore-Zeile. Keine Console- oder Page-Fehler ausser dem bekannten Gast-401.
+- Die beim Pruefen entstandenen Testwerte wurden anschliessend entfernt. Beim zweiten
+  Deployment stand bereits ein echter Spielerrekord von 46 in der Datei; er wurde nach
+  dem Pruefen mit seinem urspruenglichen Zeitstempel wiederhergestellt. Die Anzeige
+  auf `https://meuse24.info/archiv/pausengame` lautet entsprechend
+  `Rekord aller Spieler: 46 (22.08.2026)`.
+
+## Individualisierung: Kartenfarbe und Dino
+
+- Die Flaeche der Karte rund um das Spielfeld traegt jetzt das Gold der
+  Museum-Archiv-Kopfzeile (`#decd9c`). Sichtbar wird sie ueber den Body der
+  Spielseite - das iframe fuellt die Karte vollstaendig aus, die Stage-Farbe der
+  React-Seite greift nur waehrend des Ladens und im Fehlerfall.
+- Das Spielfeld bleibt blau. Zwischenfrage geklaert: Der Canvas-Hintergrund ist
+  nicht transparent, das Spiel malt seinen Himmel in `paintBackground()` selbst.
+  Beide Flaechen lassen sich deshalb unabhaengig faerben; ein Ausweichblau war
+  nicht noetig.
+- Der Dino laeuft in Gold, satter als die Karte: `rgb(206,159,47)`. Das blasse
+  Kartengold waere gegen den hellen Himmel schwer zu lesen. Die Filterkette wurde
+  nicht geschaetzt, sondern gemessen - eine Kandidatenliste wurde im Browser auf
+  den Sprite-Grauton angewandt und gegen den Zielton `#d4af37` verglichen.
+- Zwischenschritt verworfen: Zuerst waren Himmel, Boden und Wolken mit umgefaerbt.
+  Gemeint war nur die Karte; die Spielfarben stehen wieder auf ihren Werten.
+- Neu ist `dino/src/config/palette.js`. Die Farbfilter lagen zuvor als
+  Zeichenketten in sechs Entitaeten verstreut; jetzt steht jede Farbentscheidung
+  an einer Stelle. `styles/dino.css` fuehrt die Kartenfarbe als `--dino-card`.
+- Der Pixeldetektor der Standalone-Suite zaehlte bisher alles, was nicht
+  hellblau war - er haette auch die Sonne mitgezaehlt und waere an jeder neuen
+  Hintergrundfarbe zerbrochen. Er zaehlt jetzt gezielt die rot gefaerbten
+  Ziffern des Score-Bands.
+- Gates: Dino-Lint, `checkJs`, 44 Dino-Unit-Tests, App-Lint, `tsc -b`, 160
+  App-Unit-Tests, Dino-Standalone 64/64 im Container einschliesslich WebKit und
+  die vollstaendige Container-Suite 39/39. Beide Ansichten visuell abgenommen:
+  eingebettet unter `/archiv/pausengame` und eigenstaendig unter
+  `/archiv/dino/index.html`, im Idle und im laufenden Spiel.
+
+## Fehler: Score doppelt gezeichnet beim ersten Anzeigen
+
+Gemeldet mit Screenshot: Beim ersten Aufruf standen im HI-Feld zwei Zahlen
+uebereinander.
+
+- Ursache war `applyRemoteHighScore()` in `dino/src/core/runner.js`. Es zeichnete
+  nur den `DistanceMeter` nach, ohne das Canvas zu loeschen. Im Ruhezustand laeuft
+  kein Loop, der das erledigt - der nachgereichte Serverwert landete also auf dem
+  zuvor gezeichneten lokalen Wert. Sichtbar wird das, sobald sich die Ziffernbreite
+  aendert: Ueber 99999 waechst die Stellenzahl und der Text rueckt nach links.
+- Behoben ueber `Runner.redrawFrame()`: Das ist die Zeichenfolge, die zuvor in
+  `adjustDimensions().updateEntities` stand - `clearCanvas()`, Horizont, Hindernisse,
+  Dino, Score, Game-over-Panel. Beide Aufrufer teilen sie sich jetzt. Waehrend eines
+  Laufs zeichnet der Loop ohnehin jeden Frame, dort bleibt der Aufruf aus.
+- Regressionstest „zeichnet den nachgereichten Serverwert ohne Ziffernrest darunter":
+  lokaler Wert 11111, danach sechsstelliger Serverwert 956475 mit Verzoegerung. Die
+  Referenz entsteht im selben Dokument ueber einen Resize, der den Frame nachweislich
+  sauber neu aufbaut. Mutationsprobe: mit dem punktuellen Nachzeichnen 726 statt 670
+  Pixel - die 56 zusaetzlichen sind die Reste der alten Ziffern.
+- Zwei Testentwuerfe davor waren untauglich und wurden verworfen: Ein Wechsel von
+  00000 auf 88888 verdeckt die alten Ziffern vollstaendig, und ohne lokalen Vorwert
+  zeichnet das Spiel gar kein HI-Feld. Erst der reale Ablauf zeigt den Fehler.
+
+### Zwei Nebenbefunde
+
+- Der Pixeldetektor der Standalone-Suite war unter WebKit falsch-positiv: Er zaehlte
+  unbemalte Canvasflaeche, die als durchsichtiges Schwarz zurueckkommt. Die beiden
+  Score-Tests waeren dort auch bei komplett leerem Score-Band gruen gewesen. Er
+  verlangt jetzt deckende Pixel, misst ueber die volle Canvasbreite und unterscheidet
+  ueber die Helligkeit statt ueber den Farbton - `canvasCtx.filter` wirkt unter WebKit
+  nicht, die Ziffern sind dort grau statt rot. Damit laeuft die Suite mit 68/68 statt
+  zuvor 64/64, und die Score-Tests pruefen jetzt in allen vier Projekten wirklich den
+  Score.
+- Dabei ist aufgefallen, dass das Canvas unter WebKit/iPhone 13 mit 3510 px Breite bei
+  1170 px CSS-Breite angelegt wird - die Geraeteskalierung greift dort doppelt, und ein
+  Teil der Flaeche bleibt unbemalt. Das Spiel bleibt bedienbar und alle Szenarien sind
+  gruen; der Befund ist nicht Teil dieser Aenderung und bleibt offen.
+- Der E2E-Test „behaelt den gemeinsamen Bestwert" meldete bisher einen Zufallswert um
+  900000 und hob damit den Rekord der Entwicklungsumgebung auf etwas, das niemand mehr
+  erspielen kann - genau das war im gemeldeten Screenshot zu sehen. Er meldet jetzt
+  den aktuellen Bestand plus eins. Der lokale Bestand wurde zurueckgesetzt.
+
+Gates: App-Lint, Dino-Lint, `tsc -b`, Dino-`checkJs`, 160 App-Unit-Tests, 44
+Dino-Unit-Tests, Dino-Standalone 68/68 im Container einschliesslich WebKit und die
+vollstaendige Container-Suite 40/40.
+
+## Bedienung: Die ganze Karte steuert das Spiel
+
+Wunsch: Zeiger und Finger sollen nicht auf dem Spielfeld liegen muessen - dort
+verdecken sie genau das, was man im Blick behalten will.
+
+- `InputManager` hoert nicht mehr auf der Spielflaeche, sondern auf einer
+  Eingabeflaeche, standardmaessig `document.body`. Im eingebetteten Fall ist das
+  genau die Karte, weil das iframe sie vollstaendig ausfuellt; eigenstaendig ist es
+  die ganze Seite. `isPointerEventOnGameArea()` ist damit zu `acceptsPointer()`
+  geworden: angenommen wird, was auf der Flaeche liegt und kein Bedienelement ist.
+- `label` gehoert jetzt zu den Bedienelementen. Ein Klick auf die Beschriftung
+  „Reduzierte Geschwindigkeit" schaltet die Option und darf nicht zusaetzlich das
+  Spiel starten.
+- `styles/dino.css` setzt `touch-action: none` auf den Body. Sonst faengt der
+  Browser den Wisch als Scrollen oder Zoomen ab, bevor das Spiel ihn sieht.
+  Folge fuer Mobilgeraete: Ueber der Karte laesst sich die Museumsseite nicht mehr
+  per Wisch scrollen - genau das ist der Zweck, gescrollt wird daneben.
+- Tests: Klick und Tipp in der Ecke der Flaeche starten das Spiel und loesen einen
+  Sprung aus; ein Tipp auf „Sound aus" und auf die Optionsbeschriftung tut das
+  nicht; ein Wisch neben dem Spielfeld springt und duckt. Eingebettet deckt
+  `pausengame.spec.ts` den Klick auf den Kartenrand links neben dem Spielfeld ab.
+  Mutationsprobe: mit der alten Begrenzung auf das Spielfeld fallen der
+  Standalone- und der eingebettete Test wie erwartet aus.
+- Beim Pruefen zunaechst faelschlich fuer einen Fehler gehalten: Ein Wisch nach
+  unten duckte scheinbar nicht. Der Messaufbau schickte `pointerup` sofort mit -
+  Ducken haelt aber nur, solange der Finger liegt. Das Verhalten ist korrekt und
+  wird jetzt in beiden Phasen geprueft.
+
+Gates: App-Lint, Dino-Lint, `tsc -b`, Dino-`checkJs`, 160 App-Unit-Tests, 44
+Dino-Unit-Tests, Dino-Standalone 76/76 im Container einschliesslich WebKit und die
+vollstaendige Container-Suite 43/43.
 
 ## Review der Nachprüfungs-Findings
 

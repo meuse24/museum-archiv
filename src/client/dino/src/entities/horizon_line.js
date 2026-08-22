@@ -4,6 +4,7 @@
 import { assert } from '../utils/assert.js';
 import { FPS, IS_HIDPI } from '../config/constants.js';
 import { random } from '../utils/utils.js';
+import { GROUND_FILTER } from '../config/palette.js';
 export class HorizonLine {
     /**
      * Horizon Line.
@@ -50,9 +51,8 @@ export class HorizonLine {
     draw() {
         const runnerImageSprite = this.imageSpriteProvider.getRunnerImageSprite();
         assert(runnerImageSprite);
-        // Apply green color filter to the ground
         this.canvasCtx.save();
-        this.canvasCtx.filter = 'sepia(100%) saturate(500%) brightness(80%) hue-rotate(60deg)';
+        this.canvasCtx.filter = GROUND_FILTER;
         this.canvasCtx.drawImage(runnerImageSprite, this.sourceXPos[0], this.spritePos.y, this.sourceDimensions.width, this.sourceDimensions.height, this.xPos[0], this.yPos, this.dimensions.width, this.dimensions.height);
         this.canvasCtx.drawImage(runnerImageSprite, this.sourceXPos[1], this.spritePos.y, this.sourceDimensions.width, this.sourceDimensions.height, this.xPos[1], this.yPos, this.dimensions.width, this.dimensions.height);
         this.canvasCtx.restore();

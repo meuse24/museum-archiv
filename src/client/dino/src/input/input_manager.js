@@ -20,10 +20,20 @@ export const InputEventType = Object.freeze({
 });
 
 export class InputManager {
-    constructor(containerEl, canvas, callback) {
+    /**
+     * @param {HTMLElement} containerEl Spielflaeche mit dem Canvas.
+     * @param {HTMLCanvasElement} canvas
+     * @param {(event: object) => void} callback
+     * @param {HTMLElement} [surface] Flaeche, die Zeigereingaben annimmt.
+     *   Standardmaessig das gesamte Dokument: Wer auf einem kleinen Bildschirm
+     *   spielt, verdeckt mit Finger oder Zeiger sonst genau das Spielfeld, das
+     *   er im Blick behalten muss. Bedienelemente darin bleiben ausgenommen.
+     */
+    constructor(containerEl, canvas, callback, surface = undefined) {
         this.containerEl = containerEl;
         this.canvas = canvas;
         this.callback = callback;
+        this.surface = surface ?? document.body;
         this.ignoredKeyTargets = new Set();
         this.abortController = null;
         this.activePointerId = null;
@@ -46,12 +56,12 @@ export class InputManager {
         const options = { signal: this.abortController.signal };
         document.addEventListener('keydown', (event) => this.onKeyDown(event), options);
         document.addEventListener('keyup', (event) => this.onKeyUp(event), options);
-        this.containerEl.addEventListener('pointerdown', (event) => this.onPointerDown(event), options);
-        this.containerEl.addEventListener('pointermove', (event) => this.onPointerMove(event), options);
-        this.containerEl.addEventListener('pointerup', (event) => this.onPointerUp(event), options);
-        this.containerEl.addEventListener('pointercancel', (event) => this.onPointerCancel(event), options);
-        this.containerEl.addEventListener('lostpointercapture', (event) => this.onPointerCancel(event), options);
-        this.containerEl.addEventListener('contextmenu', (event) => this.onContextMenu(event), options);
+        this.surface.addEventListener('pointerdown', (event) => this.onPointerDown(event), options);
+        this.surface.addEventListener('pointermove', (event) => this.onPointerMove(event), options);
+        this.surface.addEventListener('pointerup', (event) => this.onPointerUp(event), options);
+        this.surface.addEventListener('pointercancel', (event) => this.onPointerCancel(event), options);
+        this.surface.addEventListener('lostpointercapture', (event) => this.onPointerCancel(event), options);
+        this.surface.addEventListener('contextmenu', (event) => this.onContextMenu(event), options);
     }
 
     onKeyDown(event) {
@@ -84,7 +94,7 @@ export class InputManager {
     }
 
     onPointerDown(event) {
-        if (!this.isPointerEventOnGameArea(event) || this.isInteractiveTarget(event.target)) return;
+        if (!this.acceptsPointer(event)) return;
         if (event.pointerType === 'mouse') {
             if (event.button === 0) {
                 event.preventDefault();
@@ -101,7 +111,7 @@ export class InputManager {
         this.pointerStartX = event.clientX;
         this.pointerStartY = event.clientY;
         this.pointerAction = null;
-        this.containerEl.setPointerCapture?.(event.pointerId);
+        this.surface.setPointerCapture?.(event.pointerId);
     }
 
     onPointerMove(event) {
@@ -121,7 +131,7 @@ export class InputManager {
 
     onPointerUp(event) {
         if (event.pointerType === 'mouse') {
-            if (!this.isPointerEventOnGameArea(event)) return;
+            if (!this.acceptsPointer(event)) return;
             if (event.button === 0) this.callback({ type: InputEventType.JUMP, value: false, originalEvent: event });
             if (event.button === 2) this.callback({ type: InputEventType.DUCK, value: false, originalEvent: event });
             return;
@@ -150,7 +160,7 @@ export class InputManager {
     }
 
     onContextMenu(event) {
-        if (this.isPointerEventOnGameArea(event) && !this.isInteractiveTarget(event.target)) {
+        if (this.acceptsPointer(event)) {
             event.preventDefault();
         }
     }
@@ -161,13 +171,18 @@ export class InputManager {
 
     isInteractiveTarget(target) {
         if (!(target instanceof Element)) return false;
-        const interactive = target.closest('button, a, input, select, textarea, [role="button"]');
+        // `label` gehoert dazu: Ein Klick auf die Beschriftung schaltet die
+        // zugehoerige Option und darf nicht zusaetzlich als Sprung gelten.
+        const interactive = target.closest('button, a, input, label, select, textarea, [role="button"]');
         return Boolean(interactive && interactive !== this.containerEl);
     }
 
-    isPointerEventOnGameArea(event) {
+    /** Nimmt die Eingabe an, sofern sie auf der Flaeche und nicht auf einem
+     * Bedienelement liegt. */
+    acceptsPointer(event) {
         const target = event.target;
-        return target instanceof Node && (target === this.canvas || target === this.containerEl || this.canvas.contains(target));
+        if (!(target instanceof Node) || !this.surface.contains(target)) return false;
+        return !this.isInteractiveTarget(target);
     }
 
     destroy() {

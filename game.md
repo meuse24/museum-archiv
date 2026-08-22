@@ -23,6 +23,8 @@ Verbindliche Produktentscheidungen:
 - Tastatur, Maus sowie ein einzelner Touch-/Pen-Pointer werden unterstützt. Gamepad- und Zwei-Finger-Steuerung entfallen.
 - Sound wird ausschließlich zur Laufzeit generiert; es werden keine Audio-Dateien oder Decoder-Pfade übernommen.
 - Der Highscore bleibt ausschließlich origin-lokal und personenbezugsfrei; es gibt keine Chrome- oder Server-Synchronisierung.
+  **Am 22. August 2026 revidiert:** Der Highscore bleibt personenbezugsfrei und der lokale Wert erhalten, wird aber zusätzlich
+  serverseitig als gemeinsamer Bestwert dieser Installation geführt. Siehe `highscore.md`. Eine Chrome-Synchronisierung bleibt ausgeschlossen.
 - Alt Game Mode, Enterprise-Disable, Chrome-Errorpage-Bridge und titelabhängiger Arcade-Modus werden entfernt. Fullscreen wird als eigenständige Museum-Funktion umgesetzt.
 - Produktions-Source-Maps für das Dino-Spiel sind deaktiviert und werden nicht ausgeliefert.
 - Beide Sprite-Dateien gehören zum Build. `sprite-2x.png` darf auf `sprite-1x.png` zurückfallen; ein Fehler von `sprite-1x.png` ist fatal und muss sichtbar gemeldet werden.

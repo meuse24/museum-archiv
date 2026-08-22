@@ -4,10 +4,25 @@ DirectoryIndex index.html
 # Default-IP-Limit fuer API-Endpunkte ohne strengeren, expliziten Grenzwert.
 SetEnv MUSEUM_RATE_LIMIT_PER_MINUTE 60
 
+# Einstiegsdokumente duerfen nie ungeprueft aus dem Browser-Cache kommen.
+# Sie verweisen auf gehashte Build-Artefakte; eine veraltete Kopie zeigt auf
+# Dateien, die nach dem naechsten Deployment nicht mehr existieren.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
 # Serve existing files/directories directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
+
+# Eine fehlende statische Datei darf nicht als SPA-Dokument beantwortet
+# werden. Ein Modulskript, das mit Content-Type text/html ausgeliefert wird,
+# scheitert sonst still an der MIME-Pruefung des Browsers.
+RewriteCond %{REQUEST_URI} \.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|json)$ [NC]
+RewriteRule ^ - [R=404,L]
 
 # SPA fallback
 RewriteRule ^ index.html [L]

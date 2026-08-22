@@ -13,6 +13,12 @@ const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 const usePolling = ['1', 'true', 'yes', 'on'].includes(`${process.env.VITE_USE_POLLING ?? ''}`.toLowerCase());
 const clientRoot = path.dirname(fileURLToPath(import.meta.url));
 
+// Kennung dieses Builds. Sie haengt an der iframe-URL des Dino-Spiels und
+// sorgt dafuer, dass ein neues Deployment nie das zuvor gecachte
+// dino/index.html eines Besuchers wiederverwendet - dessen gehashte
+// Skript-URLs existieren nach dem Deployment nicht mehr.
+const buildId = process.env.VITE_BUILD_ID || Date.now().toString(36);
+
 const httpsFlag = `${process.env.VITE_HTTPS ?? ''}`.toLowerCase();
 const useHttps = ['1', 'true', 'yes', 'on'].includes(httpsFlag);
 const certPath = process.env.VITE_HTTPS_CERT || '/etc/apache2/ssl/museum-archiv.crt';
@@ -34,6 +40,9 @@ if (useHttps) {
 export default defineConfig({
   base,
   plugins: [react()],
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId),
+  },
   build: {
     outDir: '../../dist',
     emptyOutDir: false,

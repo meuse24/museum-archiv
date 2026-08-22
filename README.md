@@ -239,9 +239,16 @@ Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
 
 Das Dino-Pausengame ist bewusst öffentlich erreichbar: eingebettet unter
 `/archiv/pausengame` und als eigenständige Seite unter `/archiv/dino/` oder
-`/archiv/dino/index.html`. Es verwendet keine Museums- oder Benutzerdaten;
-Highscore, Stummschaltung und Tempoeinstellung bleiben ausschließlich im
-lokalen Browser gespeichert.
+`/archiv/dino/index.html`. Es verwendet keine Museums- oder Benutzerdaten.
+Stummschaltung, Tempoeinstellung und der persönliche Highscore bleiben im
+lokalen Browser; zusätzlich führt der Server unter
+`/archiv/api/v1/pausengame/index.php` einen gemeinsamen Bestwert dieser
+Installation. Er liegt in `uploads/.pausengame-highscore.json`, wird vom
+Deployment nicht angefasst und enthält nur eine Zahl mit Zeitstempel.
+Angezeigt wird der höhere der beiden Werte, unter dem Spiel benannt und datiert
+als „Rekord aller Spieler: 46 (22.08.2026)"; „Highscore löschen" betrifft nur
+den eigenen. Wer den gemeinsamen Rekord zurücksetzen will, löscht die Datei auf
+dem Server. Entwurf und Begründungen stehen in `highscore.md`.
 
 Für Entwicklung und Prüfung im Verzeichnis `src/client/`:
 

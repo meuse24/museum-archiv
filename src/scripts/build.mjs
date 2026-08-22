@@ -122,4 +122,19 @@ writeFileSync(
   + '<IfModule !mod_authz_core.c>\n  Order allow,deny\n  Deny from all\n</IfModule>\n',
 );
 
+// Alle Dateien in assets/ tragen einen Inhalts-Hash im Namen. Sie duerfen
+// deshalb dauerhaft gecacht werden; eine Aenderung erzeugt immer einen neuen
+// Dateinamen. Die Einstiegsdokumente bleiben davon unberuehrt und
+// revalidieren gemaess der .htaccess im Wurzelverzeichnis bei jedem Aufruf.
+writeFileSync(
+  path.join(dest, 'assets', '.htaccess'),
+  [
+    '# Gehashte Build-Artefakte: unveraenderlich unter ihrem Dateinamen.',
+    '<IfModule mod_headers.c>',
+    '  Header set Cache-Control "public, max-age=31536000, immutable"',
+    '</IfModule>',
+    '',
+  ].join('\n'),
+);
+
 console.log('? Build complete: dist/ is FTP-ready');

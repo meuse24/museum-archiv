@@ -5,6 +5,7 @@ import { assert } from '../utils/assert.js';
 import { FPS, IS_HIDPI, IS_MOBILE } from '../config/constants.js';
 import { CollisionBox } from '../config/offline_sprite_definitions.js';
 import { getRandomNum, random } from '../utils/utils.js';
+import { CACTUS_FILTER } from '../config/palette.js';
 /**
  * Coefficient for calculating the maximum gap.
  */
@@ -112,10 +113,9 @@ export class Obstacle {
             sourceX += sourceWidth * this.currentFrame;
         }
         const isCactus = this.typeConfig.type.startsWith('cactus');
-        // Apply bright green color filter to cacti only
         this.canvasCtx.save();
         if (isCactus) {
-            this.canvasCtx.filter = 'sepia(100%) saturate(900%) brightness(135%) hue-rotate(90deg)';
+            this.canvasCtx.filter = CACTUS_FILTER;
         }
         this.canvasCtx.drawImage(this.imageSprite, sourceX, this.spritePos.y, sourceWidth * this.size, sourceHeight, this.xPos, this.yPos, this.typeConfig.width * this.size, this.typeConfig.height);
         this.canvasCtx.restore();

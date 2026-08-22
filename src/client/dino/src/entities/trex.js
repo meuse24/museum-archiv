@@ -3,6 +3,7 @@
 // found in the LICENSE.chromium file.
 import { assert } from '../utils/assert.js';
 import { deepFreeze, DEFAULT_DIMENSIONS, FPS, IS_HIDPI } from '../config/constants.js';
+import { TREX_FILTER } from '../config/palette.js';
 import { CollisionBox } from '../config/offline_sprite_definitions.js';
 import { getTimeStamp, random } from '../utils/utils.js';
 /**
@@ -209,9 +210,8 @@ export class Trex {
         const outputWidth = this.config.width;
         const runnerImageSprite = this.resourceProvider.getRunnerImageSprite();
         assert(runnerImageSprite);
-        // Apply gold color filter to the dino
         this.canvasCtx.save();
-        this.canvasCtx.filter = 'sepia(100%) saturate(300%) brightness(100%) hue-rotate(0deg)';
+        this.canvasCtx.filter = TREX_FILTER;
         if (IS_HIDPI) {
             sourceX *= 2;
             sourceY *= 2;
@@ -234,7 +234,7 @@ export class Trex {
             this.canvasCtx.drawImage(runnerImageSprite, sourceX, sourceY, sourceWidth, sourceHeight, this.xPos, this.yPos, outputWidth, outputHeight);
         }
         this.canvasCtx.globalAlpha = 1;
-        // Restore canvas state (remove gold filter)
+        // Restore canvas state (remove the colour filter)
         this.canvasCtx.restore();
         this.drawFire(outputWidth, outputHeight);
     }

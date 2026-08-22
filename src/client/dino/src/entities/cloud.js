@@ -3,6 +3,7 @@
 // found in the LICENSE.chromium file.
 import { assert } from '../utils/assert.js';
 import { IS_HIDPI } from '../config/constants.js';
+import { CLOUD_FILTER } from '../config/palette.js';
 import { getRandomNum } from '../utils/utils.js';
 export class Cloud {
     /**
@@ -34,8 +35,7 @@ export class Cloud {
     draw() {
         const runnerImageSprite = this.imageSpriteProvider.getRunnerImageSprite();
         this.canvasCtx.save();
-        // Apply blue color filter to clouds
-        this.canvasCtx.filter = 'sepia(100%) saturate(500%) brightness(70%) hue-rotate(180deg)';
+        this.canvasCtx.filter = CLOUD_FILTER;
         let sourceWidth = Config.WIDTH;
         let sourceHeight = Config.HEIGHT;
         const outputWidth = sourceWidth;

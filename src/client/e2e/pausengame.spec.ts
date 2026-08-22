@@ -27,12 +27,29 @@ function installDiagnostics(page: Page) {
   return problems;
 }
 
+const HIGHSCORE_ENDPOINT = '**/api/v1/pausengame/index.php*';
+
+/**
+ * Haelt den gemeinsamen Bestwert fuer einen Test auf einem festen Wert. Ohne
+ * das haengt jede Erwartung an der Anzeige am tatsaechlichen Serverbestand,
+ * den frueher gelaufene Tests bereits erhoeht haben koennen.
+ */
+async function pinSharedHighScore(page: Page, highScore: number) {
+  await page.route(HIGHSCORE_ENDPOINT, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json; charset=utf-8',
+    body: JSON.stringify({ high_score: highScore, updated_at: highScore > 0 ? '2026-08-22T12:00:00+00:00' : null }),
+  }));
+}
+
 test('bindet das öffentliche Spiel ohne Fokusdiebstahl ein und wird bereit', async ({ page }) => {
   const problems = installDiagnostics(page);
   await page.goto('pausengame');
 
   const frame = page.locator('iframe[title="Dino-Pausengame"]');
-  await expect(frame).toHaveAttribute('src', /\/archiv\/dino\/index\.html$/);
+  // Die Build-Kennung an der URL verhindert, dass ein Browser mit warmem
+  // Cache das Spieldokument eines frueheren Deployments wiederverwendet.
+  await expect(frame).toHaveAttribute('src', /\/archiv\/dino\/index\.html\?v=[a-z0-9]+$/);
   await expect(frame).toHaveAttribute('allow', 'fullscreen');
   await expect(page.getByRole('button', { name: 'Spiel starten' })).toBeEnabled();
   await page.waitForTimeout(200);
@@ -44,9 +61,37 @@ test('bindet das öffentliche Spiel ohne Fokusdiebstahl ein und wird bereit', as
   expect(problems).toEqual([]);
 });
 
+test('wiederholt den Ready-Handshake nach einer cachebedingt verlorenen ersten Anfrage', async ({ page }) => {
+  await page.route('**/dino/index.html*', (route) => route.fulfill({
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><html lang="de"><body><script>
+      setTimeout(() => {
+        window.addEventListener('message', (event) => {
+          if (event.origin !== location.origin || event.source !== window.parent) return;
+          if (event.data?.source !== 'museum-archiv-dino'
+            || event.data?.version !== 1
+            || event.data?.type !== 'DINO_REQUEST_READY') return;
+          window.parent.postMessage({
+            source: 'museum-archiv-dino',
+            version: 1,
+            type: 'DINO_READY',
+            payload: { muted: false, highScore: 0 }
+          }, location.origin);
+        });
+      }, 750);
+    </script></body></html>`,
+  }));
+
+  await page.goto('pausengame');
+  await expect(page.getByRole('button', { name: 'Spiel starten' })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('steuert Fokus, Pause, Sound, Neustart und bestätigten Highscore-Reset', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  await pinSharedHighScore(page, 0);
   await page.goto('pausengame');
   await expect(page.getByRole('button', { name: 'Spiel starten' })).toBeEnabled();
   const game = page.frameLocator('iframe[title="Dino-Pausengame"]');
@@ -88,6 +133,29 @@ test('wertet einen direkten Klick in die Spielfläche als explizite Aktivierung'
   const game = page.frameLocator('iframe[title="Dino-Pausengame"]');
   await game.locator('canvas').click({ position: { x: 80, y: 100 } });
   await expect(page.getByTestId('dino-stage')).toHaveAttribute('data-frame-state', 'active');
+});
+
+test('nimmt Klicks auf der Karte neben dem Spielfeld an', async ({ page }) => {
+  await pinSharedHighScore(page, 0);
+  await page.goto('pausengame');
+  await expect(page.getByTestId('dino-stage')).toHaveAttribute('data-frame-state', 'ready');
+
+  const stage = page.getByTestId('dino-stage');
+  const stageBox = await stage.boundingBox();
+  const canvasBox = await page.frameLocator('iframe[title="Dino-Pausengame"]').locator('canvas').boundingBox();
+  expect(stageBox).not.toBeNull();
+  expect(canvasBox).not.toBeNull();
+
+  // Linker Rand der Karte, deutlich neben dem Spielfeld: Von hier aus laesst
+  // sich spielen, ohne mit Zeiger oder Finger die Sicht zu verstellen.
+  const x = stageBox!.x + Math.max(8, (canvasBox!.x - stageBox!.x) / 2);
+  const y = stageBox!.y + stageBox!.height / 2;
+  expect(x).toBeLessThan(canvasBox!.x);
+
+  await page.mouse.click(x, y);
+  await expect(page.getByTestId('dino-stage')).toHaveAttribute('data-frame-state', 'active');
+  await expect.poll(() => page.frameLocator('iframe[title="Dino-Pausengame"]').locator('body')
+    .evaluate(() => JSON.parse(window.render_game_to_text()).mode)).toBe('running');
 });
 
 test('ignoriert fremde, unbekannte und um Zusatzfelder erweiterte Nachrichten', async ({ page }) => {
@@ -190,6 +258,7 @@ test('funktioniert über SPA-Navigation, Browserhistorie und Reload', async ({ p
 });
 
 test('verwendet in direkter und eingebetteter Ansicht denselben origin-lokalen Highscore', async ({ page }) => {
+  await pinSharedHighScore(page, 0);
   await page.goto('dino/index.html');
   await page.evaluate(() => localStorage.setItem('museumArchiv.dino.highScore.v1', '17'));
   await page.reload();
@@ -217,7 +286,7 @@ test('zeigt nach ausbleibender Bridge-Antwort den Host-Timeout', async ({ page }
   // Bewusst transportunabhaengig: ein gueltiges, aber spielfreies Dokument
   // laedt das iframe vollstaendig und antwortet trotzdem nie mit DINO_READY.
   // Ein Abbruch der Modul-URL wuerde dagegen nur im Vite-Dev-Modus greifen.
-  await page.route('**/dino/index.html', (route) => route.fulfill({
+  await page.route('**/dino/index.html*', (route) => route.fulfill({
     status: 200,
     contentType: 'text/html; charset=utf-8',
     body: '<!doctype html><html lang="de"><head><title>Ohne Spiel</title></head><body></body></html>',
@@ -229,9 +298,65 @@ test('zeigt nach ausbleibender Bridge-Antwort den Host-Timeout', async ({ page }
 });
 
 test('zeigt auch bei fehlendem Iframe-Dokument den Host-Timeout', async ({ page }) => {
-  await page.route('**/dino/index.html', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/dino/index.html*', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('pausengame');
 
   await expect(page.getByRole('alert')).toContainText('antwortet nicht', { timeout: HOST_TIMEOUT_EXPECT_MS });
   await expect(page.getByRole('button', { name: 'Neu laden' })).toBeEnabled();
+});
+
+
+test('behaelt den gemeinsamen Bestwert ueber geleerten Browserspeicher hinweg', async ({ page }) => {
+  // Genau ein Punkt ueber dem aktuellen Bestand: Der Test wird sichtbar, ohne
+  // den gemeinsamen Rekord der Entwicklungsumgebung dauerhaft auf einen Wert
+  // zu heben, den niemand mehr erspielen kann.
+  const endpoint = 'api/v1/pausengame/index.php';
+  const current = await (await page.request.get(endpoint)).json() as { high_score: number };
+  const score = current.high_score + 1;
+
+  const submitted = await page.request.post(`${endpoint}`, { data: { score } });
+  expect(submitted.ok()).toBe(true);
+  const stored = (await submitted.json()) as { high_score: number };
+  expect(stored.high_score).toBeGreaterThanOrEqual(score);
+
+  await page.goto('pausengame');
+  await expect(page.getByRole('button', { name: 'Spiel starten' })).toBeEnabled();
+
+  // Genau der Fall aus der Anforderung: ein anderer Spieler, ein anderes
+  // Geraet, ein geleerter Browserspeicher - der Rekord steht trotzdem.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  // Benannt und datiert: Der Wert ist der beste je auf diesem Server gemeldete.
+  await expect(page.getByText(new RegExp(`Rekord aller Spieler: ${stored.high_score} \\(\\d{2}\\.\\d{2}\\.\\d{4}\\)`))).toBeVisible();
+});
+
+test('weist unbrauchbare Highscore-Meldungen ab, ohne den Bestand zu aendern', async ({ page }) => {
+  const endpoint = 'api/v1/pausengame/index.php';
+  const before = await (await page.request.get(endpoint)).json() as { high_score: number };
+
+  for (const payload of [{ score: 'viele' }, { score: -1 }, { score: 1_000_000 }, {}]) {
+    const response = await page.request.post(endpoint, { data: payload });
+    expect(response.status()).toBe(422);
+  }
+
+  const after = await (await page.request.get(endpoint)).json() as { high_score: number };
+  expect(after.high_score).toBe(before.high_score);
+});
+
+
+test('behaelt den gemeinsamen Rekord, wenn der lokale Highscore geloescht wird', async ({ page }) => {
+  await pinSharedHighScore(page, 4711);
+  await page.goto('dino/index.html');
+  await page.evaluate(() => localStorage.setItem('museumArchiv.dino.highScore.v1', '30'));
+
+  await page.goto('pausengame');
+  await expect(page.getByText(/Rekord aller Spieler: 4711 \(22\.08\.2026\)/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Highscore löschen' }).click();
+  await expect(page.getByRole('dialog')).toContainText('gemeinsame');
+  await page.getByRole('button', { name: 'Löschen' }).click();
+
+  // Der eigene Wert ist weg, der gemeinsame Rekord steht weiter.
+  await expect(page.getByText(/Rekord aller Spieler: 4711 \(22\.08\.2026\)/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('museumArchiv.dino.highScore.v1'))).toBeNull();
 });

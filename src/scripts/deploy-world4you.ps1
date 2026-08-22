@@ -38,6 +38,7 @@ $required = @(
     'index.html',
     'assets',
     'api',
+    'dino\index.html',
     'database\v2\01_ddl.sql',
     'database\v2\03_verify.sql',
     'database\v2\migrations\20260815_01_email_auth_expand.sql',
@@ -64,6 +65,16 @@ foreach ($file in @('index.html', '.htaccess', 'favicon.png', 'logo.png')) {
         Invoke-Checked 'scp' ($scpOptions + @($source, "${sshTarget}:$RemoteRoot/$file"))
     }
 }
+# scp ergaenzt nur und loescht nie. Ohne diesen Schritt bleiben Altdateien
+# frueherer Spielstaende dauerhaft oeffentlich erreichbar und koennen von
+# zwischengespeicherten Dokumenten weiter geladen werden. Der Guard stellt
+# sicher, dass wirklich das Anwendungsverzeichnis getroffen wird, bevor
+# rekursiv geloescht wird; das Verzeichnis wird unmittelbar danach neu
+# hochgeladen.
+Write-Host 'Ersetze das Spielverzeichnis dino/ vollstaendig ...'
+$dinoReset = "test -f '$RemoteRoot/index.html' || { echo 'Kein Anwendungsverzeichnis unter $RemoteRoot' >&2; exit 1; }; rm -rf -- '$RemoteRoot/dino'"
+Invoke-Checked 'ssh' ($sshOptions + @($sshTarget, $dinoReset))
+
 foreach ($directory in @('assets', 'api', 'database', 'dino')) {
     $source = Join-Path $distRoot $directory
     if (Test-Path -LiteralPath $source) {

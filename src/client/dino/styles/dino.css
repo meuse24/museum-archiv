@@ -6,8 +6,11 @@
 
 :root {
   color-scheme: light;
+  /* Spielfeldfarben, deckungsgleich mit config/palette.js. */
   --dino-sky: #c5ebff;
   --dino-grass: #ecf8e6;
+  /* Flaeche um das Spielfeld: Gold der Museum-Archiv-Kopfzeile. */
+  --dino-card: #decd9c;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
@@ -15,7 +18,10 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--dino-sky);
+  background: var(--dino-card);
+  /* Die gesamte Flaeche steuert das Spiel; ein Wisch darf deshalb nicht als
+     Scrollen oder Zoomen beim Browser haengen bleiben. */
+  touch-action: none;
 }
 
 .dino-page {

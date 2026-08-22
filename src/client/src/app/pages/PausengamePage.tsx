@@ -25,20 +25,54 @@ type DinoFrameState = 'loading' | 'ready' | 'active' | 'paused' | 'error';
 
 const READY_TIMEOUT_MS = 7_000;
 
+// Gold der Kopfzeile: die Flaeche der Karte rund um das Spielfeld, samt Lade-
+// und Fehleranzeige. Das Spielfeld selbst bleibt blau - es malt seinen Himmel
+// im Canvas selbst. Die Spielseite fuehrt denselben Ton als `--dino-card`.
+const STAGE_BACKGROUND = '#decd9c';
+
+const RECORD_DATE_FORMAT = new Intl.DateTimeFormat('de-AT', {
+  day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
+/**
+ * Der gemeinsame Bestwert ist der beste je auf diesem Server gemeldete Lauf.
+ * Benannt wird er nur, wenn er auch der angezeigte Wert ist und sein Datum
+ * vorliegt - sonst bleibt es beim schlichten Highscore aus dem lokalen Browser.
+ */
+function formatHighScoreLine(snapshot: GameStateSnapshot | null, fallback: number): string {
+  const displayed = snapshot?.highScore ?? fallback;
+  const shared = snapshot?.sharedHighScore ?? 0;
+  const sharedAt = snapshot?.sharedHighScoreAt ?? null;
+  if (shared > 0 && shared >= displayed && sharedAt) {
+    const date = new Date(sharedAt);
+    if (!Number.isNaN(date.getTime())) {
+      return `Rekord aller Spieler: ${shared} (${RECORD_DATE_FORMAT.format(date)})`;
+    }
+  }
+  return `Highscore: ${displayed}`;
+}
+
 export function PausengamePage() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const readyTimerRef = useRef<number | null>(null);
+  const readyRetryRef = useRef<number | null>(null);
   const [frameState, setFrameState] = useState<DinoFrameState>('loading');
   const [snapshot, setSnapshot] = useState<GameStateSnapshot | null>(null);
   const [readyState, setReadyState] = useState({ muted: false, highScore: 0 });
   const [errorMessage, setErrorMessage] = useState('');
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const gameUrl = `${import.meta.env.BASE_URL}dino/index.html`;
+  // Die Build-Kennung gehoert zur URL, weil dino/index.html selbst keinen
+  // Inhalts-Hash traegt. Ohne sie laedt ein Browser mit warmem Cache das
+  // Dokument eines aelteren Deployments, dessen gehashte Skript-URLs es auf
+  // dem Server nicht mehr gibt - das Spiel meldet sich dann nie bereit.
+  const gameUrl = `${import.meta.env.BASE_URL}dino/index.html?v=${__BUILD_ID__}`;
 
   const clearReadyTimer = useCallback(() => {
     if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
+    if (readyRetryRef.current !== null) window.clearInterval(readyRetryRef.current);
     readyTimerRef.current = null;
+    readyRetryRef.current = null;
   }, []);
 
   const postToGame = useCallback((message: DinoParentMessage) => {
@@ -90,7 +124,14 @@ export function PausengamePage() {
     setErrorMessage('');
     setFrameState('loading');
     command('DINO_REQUEST_READY');
+    // Ein cache-warmer Frame kann seine erste Ready-Nachricht senden, bevor
+    // React den Parent-Listener installiert hat. Wiederholte idempotente
+    // Anfragen schließen dieses Race, ohne den 7-s-Fehlerpfad zu verlängern.
+    readyRetryRef.current = window.setInterval(() => {
+      command('DINO_REQUEST_READY');
+    }, 500);
     readyTimerRef.current = window.setTimeout(() => {
+      clearReadyTimer();
       setErrorMessage('Das Dino-Spiel antwortet nicht. Bitte laden Sie es neu.');
       setFrameState('error');
     }, READY_TIMEOUT_MS);
@@ -120,7 +161,10 @@ export function PausengamePage() {
     clearReadyTimer();
     setFrameState('loading');
     setErrorMessage('');
-    iframeRef.current?.contentWindow?.location.reload();
+    // Ein blosses reload() wuerde dieselbe - moeglicherweise defekte -
+    // Cache-Kopie erneut laden. Eine einmalige URL erzwingt einen frischen
+    // Abruf und macht die Schaltflaeche damit auch im Fehlerfall wirksam.
+    if (iframeRef.current) iframeRef.current.src = `${gameUrl}&r=${Date.now().toString(36)}`;
   };
 
   const requestFullscreen = () => {
@@ -146,7 +190,7 @@ export function PausengamePage() {
             border: '1px solid',
             borderColor: 'divider',
             borderRadius: 1,
-            backgroundColor: '#c5ebff',
+            backgroundColor: STAGE_BACKGROUND,
             '&:fullscreen': { width: '100vw', height: '100vh', border: 0, borderRadius: 0 },
             '& iframe': { width: '100%', height: '100%', border: 0, display: 'block' },
           }}
@@ -166,14 +210,14 @@ export function PausengamePage() {
               alignItems="center"
               justifyContent="center"
               spacing={1}
-              sx={{ position: 'absolute', inset: 0, backgroundColor: '#c5ebff' }}
+              sx={{ position: 'absolute', inset: 0, backgroundColor: STAGE_BACKGROUND }}
             >
               <CircularProgress size={28} />
               <Typography>Spiel wird geladen …</Typography>
             </Stack>
           )}
           {frameState === 'error' && (
-            <Stack justifyContent="center" spacing={1.5} sx={{ position: 'absolute', inset: 0, p: 2, backgroundColor: '#c5ebff' }}>
+            <Stack justifyContent="center" spacing={1.5} sx={{ position: 'absolute', inset: 0, p: 2, backgroundColor: STAGE_BACKGROUND }}>
               <Alert severity="error">{errorMessage}</Alert>
               <Button variant="contained" onClick={reloadGame}>Neu laden</Button>
             </Stack>
@@ -196,14 +240,17 @@ export function PausengamePage() {
         </Stack>
 
         <Typography variant="caption" textAlign="center" color="text.secondary">
-          Highscore: {snapshot?.highScore ?? readyState.highScore} · Inspiriert vom Chromium-Dino-Spiel.
+          {formatHighScoreLine(snapshot, readyState.highScore)} · Inspiriert vom Chromium-Dino-Spiel.
         </Typography>
       </Stack>
 
       <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)}>
         <DialogTitle>Highscore löschen?</DialogTitle>
         <DialogContent>
-          <DialogContentText>Der lokal in diesem Browser gespeicherte Highscore wird auf 0 gesetzt.</DialogContentText>
+          <DialogContentText>
+            Der lokal in diesem Browser gespeicherte Highscore wird auf 0 gesetzt. Der gemeinsame
+            Rekord dieser Installation bleibt bestehen und wird weiter angezeigt.
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setResetDialogOpen(false)}>Abbrechen</Button>

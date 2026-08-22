@@ -4,6 +4,7 @@
 import { assert } from '../utils/assert.js';
 import { IS_HIDPI, IS_RTL } from '../config/constants.js';
 import { getTimeStamp } from '../utils/utils.js';
+import { SCORE_FILTER } from '../config/palette.js';
 /**
  * Dimensions of each individual character in pixels.
  */
@@ -114,8 +115,7 @@ export class DistanceMeter {
             const highScoreX = this.x - (this.maxScoreUnits * 2) * Dimensions.WIDTH;
             this.canvasCtx.translate(highScore ? highScoreX : this.x, this.y);
         }
-        // Apply bright red color filter to score display
-        this.canvasCtx.filter = 'sepia(100%) saturate(900%) brightness(130%) hue-rotate(350deg)';
+        this.canvasCtx.filter = SCORE_FILTER;
         this.canvasCtx.drawImage(this.image, sourceX, sourceY, sourceWidth, sourceHeight, targetX, targetY, targetWidth, targetHeight);
         this.canvasCtx.restore();
     }

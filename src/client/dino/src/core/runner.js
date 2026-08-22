@@ -14,11 +14,13 @@ import { InputManager, InputEventType } from '../input/input_manager.js';
 import { CollisionDetector } from './collision_detector.js';
 import { AssetManager } from './asset_manager.js';
 import { ScoreManager } from './score_manager.js';
+import { RemoteHighScoreStore } from '../persistence/remote_high_score_store.js';
 import { AudioManager } from './audio_manager.js';
 import { LayoutManager } from './layout_manager.js';
 import { GameLoopController } from './game_loop_controller.js';
 import { VisualEffectsManager } from './visual_effects_manager.js';
 import { AccessibilityManager } from './accessibility_manager.js';
+import { GRASS_COLOR, SKY_COLOR, SUN_COLOR, SUN_GLOW_COLOR } from '../config/palette.js';
 var A11yStrings;
 (function (A11yStrings) {
     A11yStrings["ARIA_LABEL"] = "dinoGameA11yAriaLabel";
@@ -95,10 +97,6 @@ var RunnerEvents;
     RunnerEvents["LOAD"] = "load";
     RunnerEvents["POINTERUP"] = "pointerup";
 })(RunnerEvents || (RunnerEvents = {}));
-const SKY_COLOR = '#c5ebff';
-const GRASS_COLOR = '#ecf8e6';
-const SUN_COLOR = '#fff3b0';
-const SUN_GLOW_COLOR = '#fff7d6';
 const SUN_ALPHA = 0.55;
 const SUN_GLOW_ALPHA = 0.25;
 const SUN_SPEED = 0.006;
@@ -167,7 +165,13 @@ export class Runner {
         });
         this.collisionDetector = new CollisionDetector();
         this.assetManager = new AssetManager();
-        this.scoreManager = new ScoreManager();
+        // Der gemeinsame Bestwert kommt vom eigenen Backend. Im
+        // deterministischen Testmodus bleibt das Spiel bewusst offline,
+        // damit die Standalone-Suite ohne Backend auskommt.
+        this.scoreManager = new ScoreManager(
+            undefined,
+            new RemoteHighScoreStore({ enabled: !this.testMode }),
+        );
         this.audioManager = new AudioManager(this.config);
         this.layoutManager = new LayoutManager(this.outerContainerEl, this.config);
         this.accessibilityManager = new AccessibilityManager(this.config, Object.assign({}, defaultBaseConfig, normalModeConfig), normalModeConfig, slowModeConfig);
@@ -330,6 +334,7 @@ export class Runner {
         this.distanceMeter = new DistanceMeter(this.canvas, spriteDef.textSprite, distanceMeterDimensions.width, 
         /* imageSpriteProvider= */ this);
         this.scoreManager.loadHighScore(this.distanceMeter);
+        this.applyRemoteHighScore(this.scoreManager.syncSharedHighScore(this.distanceMeter));
         // Draw t-rex
         this.tRex = new Trex(this.canvas, spriteDef.tRex, /* resourceProvider= */ this);
         this.outerContainerEl.appendChild(slowSpeedCheckboxLabel);
@@ -377,20 +382,8 @@ export class Runner {
                     const dimensions = this.layoutManager.getDimensions();
                     this.distanceMeter.calcXpos(dimensions.width);
                     this.horizon.resize(dimensions.width, dimensions.height);
-                    this.clearCanvas();
-                    this.horizon.update(0, 0, false, /*showNightMode = */ false);
-                    for (const obstacle of this.horizon.obstacles) obstacle.draw();
-                    this.tRex.update(0);
-                    // Der Score bleibt in jedem Zustand sichtbar, auch im Idle.
-                    this.distanceMeter.update(0, Math.ceil(this.distanceRan));
-                    if (!this.playing && !this.crashed && !this.paused) {
-                        this.tRex.draw(0, 0);
-                    }
-                    // Game over panel
-                    if (this.crashed && this.gameOverPanel) {
-                        this.gameOverPanel.updateDimensions(dimensions.width);
-                        this.gameOverPanel.draw();
-                    }
+                    this.gameOverPanel?.updateDimensions(dimensions.width);
+                    this.redrawFrame();
                 }
             }
         };
@@ -449,6 +442,28 @@ export class Runner {
         }
         this.accessibilityManager.announcePhrase(getA11yString(A11yStrings.STARTED));
         // Handle tabbing off the page. Pause the current game.
+    }
+    /**
+     * Baut den ruhenden Frame vollstaendig neu auf.
+     *
+     * Solange kein Loop laeuft, loescht niemand das Canvas. Wer nur einzelne
+     * Elemente nachzeichnet, malt sie auf die alten darauf - der Score stuende
+     * dann doppelt uebereinander. Deshalb immer ueber `clearCanvas()`.
+     */
+    redrawFrame() {
+        if (!this.canvas || !this.distanceMeter || !this.horizon || !this.tRex) return;
+        this.clearCanvas();
+        this.horizon.update(0, 0, false, /*showNightMode = */ false);
+        for (const obstacle of this.horizon.obstacles) obstacle.draw();
+        this.tRex.update(0);
+        // Der Score bleibt in jedem Zustand sichtbar, auch im Idle.
+        this.distanceMeter.update(0, Math.ceil(this.distanceRan));
+        if (!this.playing && !this.crashed && !this.paused) {
+            this.tRex.draw(0, 0);
+        }
+        if (this.crashed && this.gameOverPanel) {
+            this.gameOverPanel.draw();
+        }
     }
     clearCanvas() {
         assert(this.canvasCtx);
@@ -601,12 +616,6 @@ export class Runner {
             this.tRex.update(deltaTime);
             this.scheduleNextUpdate();
         }
-        // Im Wartezustand zeichnet der laufende Loop den Score nicht mit. Der
-        // Startscore 00000 und ein vorhandener Highscore bleiben trotzdem
-        // sichtbar, weil hier auf denselben Pixeln neu gezeichnet wird.
-        if (!this.playing && !this.crashed && !this.paused && this.distanceMeter) {
-            this.distanceMeter.update(0, Math.ceil(this.distanceRan));
-        }
         this.notifyStateChanged();
     }
     /**
@@ -730,6 +739,22 @@ export class Runner {
             this.restart();
         }
     }
+    /**
+     * Zeichnet den Score neu, sobald eine Antwort des gemeinsamen Bestwerts
+     * eintrifft. Nach einem Game-over laeuft kein Frame mehr, der das von
+     * selbst taete. Fehler bleiben folgenlos: dann aendert sich schlicht nichts.
+     *
+     * @param {Promise<number | null>} pending
+     */
+    applyRemoteHighScore(pending) {
+        void pending.then((score) => {
+            if (score === null) return;
+            // Waehrend eines Laufs zeichnet der Loop den neuen Wert von selbst;
+            // im Ruhezustand muss der Frame dafuer neu aufgebaut werden.
+            if (!this.playing) this.redrawFrame();
+            this.notifyStateChanged();
+        }).catch(() => undefined);
+    }
     resetHighScore() {
         assert(this.distanceMeter);
         this.scoreManager.clearHighScore(this.distanceMeter);
@@ -812,6 +837,8 @@ export class Runner {
             })),
             score: visibleScore,
             highScore: this.scoreManager.getHighestScore(),
+            sharedHighScore: this.scoreManager.getSharedBest(),
+            sharedHighScoreAt: this.scoreManager.getSharedUpdatedAt(),
             speed: this.gameLoopController.getCurrentSpeed(),
             slowdown: this.hasSlowdown,
             muted: this.audioManager.isMuted(),
@@ -847,12 +874,12 @@ export class Runner {
         }
         assert(this.gameOverPanel);
         this.gameOverPanel.draw();
-        // Update the high score.
+        // Update the high score. Ob der Lauf ein persoenlicher Rekord ist und
+        // ob er den gemeinsamen Bestwert uebertrifft, entscheidet der
+        // ScoreManager - beide Grenzen koennen auseinanderliegen.
         const visibleScore = this.distanceMeter.getActualDistance(this.distanceRan);
-        if (visibleScore > this.scoreManager.getHighestScore()) {
-            assert(this.distanceMeter);
-            this.scoreManager.saveHighScore(this.distanceRan, this.distanceMeter);
-        }
+        this.scoreManager.saveHighScore(this.distanceRan, this.distanceMeter);
+        this.applyRemoteHighScore(this.scoreManager.submitSharedHighScore(visibleScore, this.distanceMeter));
         // Reset the time clock.
         this.gameLoopController.setTime(getTimeStamp());
         if (this.hasAudioCues) {

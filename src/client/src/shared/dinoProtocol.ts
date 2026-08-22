@@ -41,6 +41,10 @@ export type GameStateSnapshot = {
   }>;
   score: number;
   highScore: number;
+  /** Bestwert dieser Installation; 0, solange der Server nicht geantwortet hat. */
+  sharedHighScore: number;
+  /** ISO-Zeitpunkt des gemeinsamen Bestwerts, null ohne Serverantwort. */
+  sharedHighScoreAt: string | null;
   speed: number;
   slowdown: boolean;
   muted: boolean;
@@ -131,6 +135,19 @@ function isPlayer(value: unknown): value is GameStateSnapshot['player'] {
     && typeof value.ducking === 'boolean';
 }
 
+/**
+ * Der Zeitstempel kommt aus einer Datei auf dem Server und wird hier nur als
+ * Anzeigewert weitergereicht. Geprueft wird deshalb die Laenge und dass sich
+ * daraus ein Datum lesen laesst - nicht das genaue Format.
+ */
+function isSharedHighScoreTimestamp(value: unknown): value is string | null {
+  if (value === null) return true;
+  return typeof value === 'string'
+    && value.length > 0
+    && value.length <= 40
+    && !Number.isNaN(Date.parse(value));
+}
+
 function isObstacle(value: unknown): value is GameStateSnapshot['obstacles'][number] {
   return isRecord(value)
     && hasExactKeys(value, ['type', 'x', 'y', 'width', 'height'])
@@ -147,7 +164,8 @@ function isObstacle(value: unknown): value is GameStateSnapshot['obstacles'][num
 export function isGameStateSnapshot(value: unknown): value is GameStateSnapshot {
   if (!isRecord(value) || !hasExactKeys(value, [
     'coordinateSystem', 'mode', 'viewport', 'player', 'obstacles',
-    'score', 'highScore', 'speed', 'slowdown', 'muted',
+    'score', 'highScore', 'sharedHighScore', 'sharedHighScoreAt',
+    'speed', 'slowdown', 'muted',
   ])) return false;
   return value.coordinateSystem === 'logical canvas pixels; origin top-left; x right; y down'
     && ['idle', 'running', 'paused', 'crashed'].includes(String(value.mode))
@@ -157,6 +175,8 @@ export function isGameStateSnapshot(value: unknown): value is GameStateSnapshot 
     && value.obstacles.every(isObstacle)
     && isNonNegativeInteger(value.score)
     && isNonNegativeInteger(value.highScore)
+    && isNonNegativeInteger(value.sharedHighScore)
+    && isSharedHighScoreTimestamp(value.sharedHighScoreAt)
     && isFiniteNumber(value.speed)
     && value.speed >= 0
     && typeof value.slowdown === 'boolean'

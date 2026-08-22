@@ -21,6 +21,8 @@ const snapshot = {
   obstacles: [{ type: 'cactusSmall', x: 540, y: 105, width: 17, height: 35 }],
   score: 42,
   highScore: 80,
+  sharedHighScore: 80,
+  sharedHighScoreAt: '2026-08-22T12:00:00+00:00',
   speed: 6.2,
   slowdown: false,
   muted: true,
@@ -43,6 +45,11 @@ describe('Dino-Protokoll', () => {
 
   it('validiert den vollständigen sichtbaren Spielzustand rekursiv', () => {
     expect(isGameStateSnapshot(snapshot)).toBe(true);
+    expect(isGameStateSnapshot({ ...snapshot, sharedHighScore: 0, sharedHighScoreAt: null })).toBe(true);
+    expect(isGameStateSnapshot({ ...snapshot, sharedHighScoreAt: 'irgendwann' })).toBe(false);
+    expect(isGameStateSnapshot({ ...snapshot, sharedHighScoreAt: '' })).toBe(false);
+    expect(isGameStateSnapshot({ ...snapshot, sharedHighScore: -1 })).toBe(false);
+    expect(isGameStateSnapshot({ ...snapshot, sharedHighScore: 1.5 })).toBe(false);
     expect(isGameStateSnapshot({ ...snapshot, player: { ...snapshot.player, x: Number.NaN } })).toBe(false);
     expect(isGameStateSnapshot({ ...snapshot, viewport: { ...snapshot.viewport, extra: 1 } })).toBe(false);
     expect(isGameStateSnapshot({ ...snapshot, obstacles: [{ ...snapshot.obstacles[0], width: 0 }] })).toBe(false);
