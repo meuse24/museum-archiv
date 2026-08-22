@@ -136,7 +136,7 @@ const Header = () => {
                 Hilfe
               </MenuItem>,
               <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
-                Break & Play
+                Pausengame
               </MenuItem>,
               <Divider key="account-divider" />,
               <MenuItem key="change-password"
@@ -156,7 +156,7 @@ const Header = () => {
                 Hilfe
               </MenuItem>,
               <MenuItem key="game" component={Link} to="/pausengame" onClick={menu.handleClose} selected={location.pathname === '/pausengame'}>
-                Break & Play
+                Pausengame
               </MenuItem>,
           ]}
         </Menu>

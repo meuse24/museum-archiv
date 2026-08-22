@@ -7,6 +7,7 @@ const dest = path.join(root, 'dist');
 
 const targets = [
   path.join(dest, 'assets'),
+  path.join(dest, 'dino'),
   path.join(dest, '.vite'),
   path.join(dest, 'index.html'),
   path.join(dest, 'manifest.json'),

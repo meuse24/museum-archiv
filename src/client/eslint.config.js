@@ -27,4 +27,13 @@ export default defineConfig([
       globals: { ...globals.browser, ...globals.node, ...globals.vitest },
     },
   },
+  {
+    files: ['dino/**/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.vitest },
+    },
+  },
 ])

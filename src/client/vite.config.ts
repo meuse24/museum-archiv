@@ -1,4 +1,6 @@
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -9,6 +11,7 @@ const rawBase = process.env.VITE_BASE || '/archiv/';
 const proxyTarget = process.env.VITE_PROXY_TARGET || process.env.VITE_API_TARGET || 'http://localhost:8000';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 const usePolling = ['1', 'true', 'yes', 'on'].includes(`${process.env.VITE_USE_POLLING ?? ''}`.toLowerCase());
+const clientRoot = path.dirname(fileURLToPath(import.meta.url));
 
 const httpsFlag = `${process.env.VITE_HTTPS ?? ''}`.toLowerCase();
 const useHttps = ['1', 'true', 'yes', 'on'].includes(httpsFlag);
@@ -34,7 +37,13 @@ export default defineConfig({
   build: {
     outDir: '../../dist',
     emptyOutDir: false,
+    sourcemap: false,
+    assetsInlineLimit: 0,
     rollupOptions: {
+      input: {
+        app: path.resolve(clientRoot, 'index.html'),
+        dino: path.resolve(clientRoot, 'dino/index.html'),
+      },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;

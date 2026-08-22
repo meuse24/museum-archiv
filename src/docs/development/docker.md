@@ -246,6 +246,23 @@ npm run test:e2e -- --headed      # Browserablauf sichtbar beobachten
 npm run test:e2e:ui
 ```
 
+Das öffentliche Dino-Pausengame besitzt zusätzlich eine datenbankfreie
+Standalone-Suite und eine gezielte Museum-Integration. Für die Desktop-,
+Touch- und Mobile-Matrix werden lokal Chromium und WebKit benötigt:
+
+```powershell
+Set-Location src/client
+npx playwright install chromium webkit  # einmalig
+npm run verify:dino
+npm run test:pausengame:e2e              # regulärer Compose-Stack muss laufen
+```
+
+Die öffentliche Museum-Route lautet `/archiv/pausengame`. Das identische
+Standalone-Spiel ist in Entwicklung, Preview und Deployment direkt unter
+`/archiv/dino/` sowie `/archiv/dino/index.html` erreichbar und benötigt weder
+Login noch Datenbank-Fixture. Dino-Ergebnisse werden getrennt unter
+`test-results/dino/` und `playwright-report/dino/` abgelegt.
+
 Der Docker-Lauf ist immer headless. `--headed` und der UI-Modus sind fuer den
 lokalen Lauf gedacht, weil das Browserfenster des Linux-Testcontainers nicht
 auf den Windows-Desktop durchgereicht wird.

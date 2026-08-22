@@ -1,9 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { apiFetch, resetCsrf, ApiError } from '../../lib/api';
 import type { AuthUser } from '../api/types';
-import { useAuthMe } from '../api/hooks';
 import { AuthUserSchema } from '../api/schemas';
 
 type AuthContextValue = {
@@ -35,7 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(readSessionUser());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  useAuthMe(false);
+  const initialRefreshStarted = useRef(false);
 
   useEffect(() => {
     if (user) {
@@ -61,6 +60,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    if (initialRefreshStarted.current) return;
+    initialRefreshStarted.current = true;
     refresh().finally(() => setLoading(false));
   }, []);
 

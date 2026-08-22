@@ -2,6 +2,9 @@ node_modules/
 dist/
 src/client/playwright-report/
 src/client/test-results/
+src/client/output/web-game/
+src/client/vite.config.js
+src/client/vite.config.d.ts
 /uploads/
 /pictures/
 .env

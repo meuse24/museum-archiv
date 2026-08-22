@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dino-Pausengame – Museum-Archiv</title>
+  <link rel="stylesheet" href="./styles/dino.css">
+</head>
+<body>
+  <main class="dino-page">
+    <div id="main-content"></div>
+    <p id="dino-controls">Leertaste/↑: Springen · ↓: Ducken · Enter: Neustart</p>
+    <div class="game-actions">
+      <button id="reset-high-score" type="button">Highscore löschen</button>
+      <button id="toggle-sound" type="button">Sound aus</button>
+    </div>
+    <p class="credits">Inspiriert vom Chromium-Dino-Spiel.</p>
+    <section id="dino-error" class="hidden" role="alert" tabindex="-1">
+      <h1>Das Dino-Spiel konnte nicht gestartet werden</h1>
+      <p id="dino-error-message"></p>
+      <button id="reload-game" type="button">Neu laden</button>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -235,6 +235,26 @@ Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
 `npm run test:e2e -- --headed` lässt sich der gesteuerte Browser beobachten;
 `npm run test:e2e:ui` öffnet zusätzlich Playwrights interaktive Testoberfläche.
 
+### Dino-Pausengame
+
+Das Dino-Pausengame ist bewusst öffentlich erreichbar: eingebettet unter
+`/archiv/pausengame` und als eigenständige Seite unter `/archiv/dino/` oder
+`/archiv/dino/index.html`. Es verwendet keine Museums- oder Benutzerdaten;
+Highscore, Stummschaltung und Tempoeinstellung bleiben ausschließlich im
+lokalen Browser gespeichert.
+
+Für Entwicklung und Prüfung im Verzeichnis `src/client/`:
+
+```powershell
+npx playwright install chromium webkit  # einmalig für die Pflichtbrowser
+npm run verify:dino                     # Lint, JSDoc-Typecheck, Unit- und Standalone-E2E
+npm run test:pausengame:e2e             # Integration im laufenden Compose-Stack
+```
+
+Vite stellt die Direkt-URL auch lokal bereit, beispielsweise als
+`http://127.0.0.1:5180/archiv/dino/`. Architektur, Steuerung, Persistenz und
+Chromium-Lizenzherkunft sind in `src/client/dino/README.md` dokumentiert.
+
 ---
 
 ## Datenbank

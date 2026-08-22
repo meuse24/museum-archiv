@@ -3,15 +3,24 @@
   "private": true,
   "version": "1.0.6",
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
     "dev": "vite",
     "prebuild": "node ../scripts/clean-dist.mjs",
     "build": "tsc -b && vite build",
     "postbuild": "node ../scripts/build.mjs",
     "lint": "eslint .",
+    "lint:dino": "eslint dino",
     "preview": "vite preview",
     "build:verify": "npm run test && npm run build",
     "test": "vitest run",
+    "typecheck:dino": "tsc -p tsconfig.dino.json",
+    "test:dino:unit": "vitest run --config vitest.dino.config.ts",
+    "test:dino:e2e": "playwright test --config playwright.dino.config.ts",
+    "test:pausengame:e2e": "playwright test e2e/pausengame.spec.ts",
+    "verify:dino": "npm run lint:dino && npm run typecheck:dino && npm run test:dino:unit && npm run test:dino:e2e",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:watch": "vitest"

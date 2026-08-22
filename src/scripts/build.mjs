@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -73,6 +73,24 @@ const htaccessSrc = path.join(root, 'src', 'client', 'public', '.htaccess');
 const htaccessDest = path.join(dest, '.htaccess');
 if (existsSync(htaccessSrc)) {
   copyFileSync(htaccessSrc, htaccessDest);
+}
+
+const dinoSource = path.join(root, 'src', 'client', 'dino');
+const dinoDest = path.join(dest, 'dino');
+for (const name of ['README.md', 'LICENSE.chromium']) {
+  const source = path.join(dinoSource, name);
+  if (!existsSync(source)) throw new Error(`Dino-Dokument fehlt: ${name}`);
+  copyFileSync(source, path.join(dinoDest, name));
+}
+
+const builtFiles = readdirSync(dest, { recursive: true }).map(String);
+for (const marker of ['dino/index.html', 'sprite-1x-', 'sprite-2x-', 'dino-']) {
+  if (!builtFiles.some((name) => name.replaceAll('\\', '/').includes(marker))) {
+    throw new Error(`Dino-Buildartefakt fehlt: ${marker}`);
+  }
+}
+if (builtFiles.some((name) => name.startsWith('dino') && name.endsWith('.map'))) {
+  throw new Error('Dino-Source-Map darf nicht ausgeliefert werden');
 }
 
 // dist/ ist ausschliesslich das Deployment-Paket. Waehrend src/config/

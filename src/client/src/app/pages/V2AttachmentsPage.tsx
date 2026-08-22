@@ -31,6 +31,8 @@ import { useToast } from '../hooks/useToast';
 
 const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
 
+// Exported for its focused unit tests; keeping it beside the page avoids a runtime change.
+// eslint-disable-next-line react-refresh/only-export-components
 export function attachmentFehlerText(error: unknown): string {
   if (error instanceof ApiError && error.message === 'duplicate_titelbild') return 'Es gibt bereits ein aktives Titelbild.';
   if (error instanceof ApiError && error.message === 'duplicate_attachment') return 'Diese Datei wurde bereits hochgeladen.';
