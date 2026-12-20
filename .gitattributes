@@ -1,3 +1,9 @@
 # Shell-Skripte laufen im Linux-Container. Mit core.autocrlf=true wuerde der
 # Checkout unter Windows CRLF schreiben und der Interpreter am \r scheitern.
 *.sh text eol=lf
+
+# Binaerdateien nie umschreiben. Ein reines ASCII-PDF wuerde sonst als Text
+# erkannt und beim Checkout mit CRLF versehen; die xref-Offsets waeren falsch.
+*.pdf binary
+*.png binary
+*.zip binary
