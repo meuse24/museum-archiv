@@ -46,7 +46,7 @@ function besucherRequest(string $url, ?string $cookieJar = null): array
 }
 
 $config = museum_database_config();
-assertBesucher($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertBesucher($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = strtoupper(bin2hex(random_bytes(5)));
 $port = random_int(19400, 19590);

@@ -62,6 +62,9 @@ function sicherungRequest(string $url, string $cookieJar, string $method = 'GET'
     ];
 }
 
+// Prüf- und Aufräumläufe nur in der isolierten Testumgebung, nie gegen uploads/.
+require_once __DIR__ . '/../testdatenbank.php';
+museum_testlauf_pruefen();
 $config = museum_database_config();
 $pdo = museum_create_pdo($config);
 $suffix = bin2hex(random_bytes(6));
@@ -117,7 +120,7 @@ try {
 
     // Eine Sicherung enthaelt jeden Datensatz und jeden Passwort-Hash. Ohne
     // Sitzung darf keine der Routen etwas herausgeben.
-    foreach (['db-export', 'full-backup', 'wartung', 'speicher'] as $route) {
+    foreach (['db-export', 'full-backup', 'wartung', 'speicher', 'systemprofil', 'systeminitialisierung'] as $route) {
         $anonymous = sicherungRequest($baseUrl . '/admin/index.php?_path=' . $route, $anonymousJar);
         assertSicherung(
             $anonymous['status'] === 401,
@@ -134,7 +137,7 @@ try {
         $login['status'] === 200,
         'Login as erfasser failed with status ' . $login['status'] . ': ' . substr($login['body'], 0, 300)
     );
-    foreach (['db-export', 'full-backup', 'wartung', 'speicher'] as $route) {
+    foreach (['db-export', 'full-backup', 'wartung', 'speicher', 'systemprofil', 'systeminitialisierung'] as $route) {
         $verwehrt = sicherungRequest($baseUrl . '/admin/index.php?_path=' . $route, $erfasserJar);
         assertSicherung(
             $verwehrt['status'] === 403,
@@ -156,6 +159,22 @@ try {
     $csrf = sicherungRequest($baseUrl . '/auth/index.php?_path=csrf-token', $adminJar);
     $csrfData = json_decode($csrf['body'], true, 512, JSON_THROW_ON_ERROR);
     assertSicherung($csrf['status'] === 200 && is_string($csrfData['csrf_token'] ?? null), 'CSRF token could not be loaded');
+    $status = sicherungRequest($baseUrl . '/admin/index.php?_path=systemprofil', $adminJar);
+    $profil = json_decode($status['body'], true, 512, JSON_THROW_ON_ERROR);
+    assertSicherung($status['status'] === 200 && in_array($profil['umgebung'], ['development', 'staging', 'production'], true)
+        && is_bool($profil['aktiv']) && is_bool($profil['demo']) && !isset($profil['token']) && !isset($profil['bestand'])
+        && array_key_exists('sperrgrund', $profil), 'Fehlerhafter Profilstatus');
+    assertSicherung($profil['umgebung'] !== 'production' || (!$profil['aktiv'] && !$profil['demo']), 'Echtbetrieb nicht gesperrt');
+    $resetUrl = $baseUrl . '/admin/index.php?_path=systeminitialisierung-ausfuehren';
+    assertSicherung(sicherungRequest($resetUrl, $adminJar)['status'] === 405, 'Reset accepted GET');
+    assertSicherung(sicherungRequest($resetUrl, $adminJar, 'POST', [])['status'] === 403, 'Reset accepted missing CSRF');
+    $resetHeaders = ['X-CSRF-Token' => $csrfData['csrf_token']];
+    assertSicherung(in_array(sicherungRequest($resetUrl, $adminJar, 'POST', ['modus' => 'leer'], $resetHeaders)['status'],
+        [400, 403], true), 'Reset accepted missing confirmation');
+    assertSicherung(in_array(sicherungRequest($resetUrl, $adminJar, 'POST', [
+        'modus' => 'leer', 'bestaetigung' => 'RESET', 'token' => 'invalid',
+    ], $resetHeaders)['status'], [409, 403], true), 'Reset accepted missing preview');
+
     $wartungOhneBody = sicherungRequest(
         $baseUrl . '/admin/index.php?_path=wartung-ausfuehren',
         $adminJar,
@@ -264,10 +283,12 @@ try {
 
     if ($lokalerSpeicher) {
         $uploadsWurzel = $projektWurzel . '/uploads';
-        $probeExponat = (int) $pdo->query(
-            'SELECT id FROM exponat WHERE deleted_at IS NULL ORDER BY id LIMIT 1'
-        )->fetchColumn();
-        assertSicherung($probeExponat > 0, 'Test requires at least one exhibit');
+        // Auch mit einer frisch initialisierten Datenbank testen.
+        $probe = $pdo->prepare('INSERT INTO exponat (objektnummer, zuordnung_id, detailtyp_id) '
+            . 'SELECT ?, zuordnung_id, id FROM katalog_detailtyp WHERE code = \'dt_fahrzeug\'');
+        $probe->execute(['SICH-' . $suffix]);
+        assertSicherung($probe->rowCount() === 1, 'Missing fixture detail type');
+        $probeExponat = (int) $pdo->lastInsertId();
 
         $probeVerzeichnis = sprintf('beilagen/%03d/%06d', intdiv($probeExponat, 1000), $probeExponat);
         $probeDatei = 'test-' . $suffix . '.txt';
@@ -511,6 +532,10 @@ try {
         'dump taken through the direct call is incomplete'
     );
 
+    $ohneView = preg_replace('/^CREATE .*?VIEW `[^\n]+` AS .*$/mi', '', $ersterDump, 1, $entfernt);
+    assertSicherung($entfernt === 1 && !museum_backup_verify_sql($direkt, $ohneView)['vollstaendig'],
+        'missing CREATE VIEW was not detected');
+
     echo json_encode([
         'test' => 'sicherung',
         'status' => 'ok',
@@ -523,6 +548,10 @@ try {
     if (is_resource($process)) {
         proc_terminate($process);
         proc_close($process);
+    }
+    if (isset($probeExponat)) {
+        $pdo->prepare('DELETE FROM exponat WHERE id = ? AND objektnummer = ?')
+            ->execute([$probeExponat, 'SICH-' . $suffix]);
     }
     $pdo->prepare('DELETE FROM benutzer WHERE benutzername IN (:a, :b)')
         ->execute(['a' => $adminName, 'b' => $erfasserName]);

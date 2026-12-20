@@ -12,7 +12,7 @@ function assertExponatService(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertExponatService($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertExponatService($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $service = new ExponatService($pdo);
 $suffix = bin2hex(random_bytes(5));
@@ -45,10 +45,12 @@ try {
         'version' => 1,
         'detailtyp_id' => (int) $types['dt_buch'],
         'detail' => ['werktitel' => 'Testbuch', 'erscheinungsjahr' => 2026],
-        'wert' => ['betrag_eur' => '125.50', 'bewertungsjahr' => 2026],
+        'wert' => ['betrag_eur' => '125.50', 'bewertungsjahr' => 2026, 'schaetzer_id' => '', 'anmerkung' => ' 0 '],
     ]);
     assertExponatService($book !== null && $book['detailtyp_code'] === 'dt_buch', 'Detail type was not changed');
     assertExponatService($book['detail']['werktitel'] === 'Testbuch', 'Replacement detail was not written');
+    assertExponatService($book['wert']['anmerkung'] === '0' && $book['wert']['schaetzer_id'] === null,
+        'Wizard valuation must normalize empty estimator and preserve zero note');
     assertExponatService((string) $book['wert']['betrag_eur'] === '125.50', 'Value history was not written');
     assertExponatService((int) $pdo->query("SELECT COUNT(*) FROM exponat_abzeichen WHERE exponat_id = $id")->fetchColumn() === 0, 'Old detail row remains');
 

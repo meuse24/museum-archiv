@@ -26,7 +26,7 @@ function catalogId(PDO $pdo, string $table, ?string $where = null, array $params
 }
 
 $config = museum_database_config();
-assertAbschluss($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertAbschluss($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $service = new ExponatService($pdo);
 $suffix = bin2hex(random_bytes(5));

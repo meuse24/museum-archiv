@@ -1,3 +1,4 @@
+import { invalidateExhibitQueries } from '../api/exhibitCache';
 import {
   Alert,
   Box,
@@ -51,7 +52,7 @@ export function V2ValuationsPage() {
       anmerkung: note.trim() === '' ? null : note.trim(),
     }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+      await invalidateExhibitQueries(queryClient);
       setAmount('');
       setNote('');
       toast.success('Bewertung erfasst');

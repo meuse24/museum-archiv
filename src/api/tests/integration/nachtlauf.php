@@ -21,7 +21,7 @@ function d6Aufraeumen(string $verzeichnis): void
 }
 
 $config = museum_database_config();
-assertD6($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertD6($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = strtoupper(bin2hex(random_bytes(5)));
 $ziel = sys_get_temp_dir() . '/nachtlauf-test-' . strtolower($suffix);
@@ -85,7 +85,7 @@ try {
     foreach (['konsistenz', 'unvollstaendig', 'backup', 'beilagen', 'aufbewahrung'] as $abschnitt) {
         assertD6(isset($bericht[$abschnitt]), 'Nachtlauf report is missing the section ' . $abschnitt);
     }
-    assertD6($bericht['datenbank'] === 'museum_v2', 'Nachtlauf ran against the wrong database');
+    assertD6($bericht['datenbank'] === 'museum_test', 'Nachtlauf ran against the wrong database');
     assertD6($bericht['sauber'] === false, 'Nachtlauf called a database with a known defect clean');
 
     $gefunden = false;
@@ -154,7 +154,7 @@ try {
     // Backupverzeichnis darf durch --ziel nicht zum Kollateralschaden werden.
     $fremd = $ziel . '/fremdes-backup.sql';
     $fremdJson = $ziel . '/quartalsbericht.json';
-    $eigenDump = $ziel . '/museum_v2-20200101-000000.sql';
+    $eigenDump = $ziel . '/museum_test-20200101-000000.sql';
     $eigenReport = $ziel . '/nachtlauf-20200101-000000.json';
     foreach ([$fremd, $fremdJson, $eigenDump, $eigenReport] as $datei) {
         file_put_contents($datei, 'alt');
@@ -178,7 +178,7 @@ try {
     assertD6($dritterCode === 0, 'Nachtlauf with --ohne-backup failed');
     $dritte = json_decode(implode("\n", $dritteAusgabe), true, 512, JSON_THROW_ON_ERROR);
     assertD6($dritte['backup'] === 'uebersprungen', '--ohne-backup still wrote a dump');
-    assertD6(count(glob($ziel . '/museum_v2-*.sql') ?: []) === 2, 'Retention removed a fresh dump');
+    assertD6(count(glob($ziel . '/museum_test-*.sql') ?: []) === 2, 'Retention removed a fresh dump');
 
     // Der Report nennt die vollstaendige Zahl der Befunde, nicht die der
     // aufgelisteten Zeilen.

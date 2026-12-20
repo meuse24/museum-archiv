@@ -190,25 +190,32 @@ Frontend (Vitest, React Testing Library):
 docker compose exec frontend npm test
 ```
 
-Backend (Integrationstests gegen die echte Datenbank `museum_v2`):
+Backend (Integrationstests in einer eigenen Testdatenbank):
 
 ```bash
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend \
+docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS="<Root-Passwort aus .env>" backend \
   php /var/www/html/src/api/tests/run.php
 ```
 
-Der Runner startet jede Datei unter `src/api/tests/integration/` in einem
-eigenen PHP-Prozess, bilanziert bestandene und fehlgeschlagene Tests und endet
-bei einem Fehler mit Exit-Code 1. Mit `--filter=benutzer` lässt sich eine
-Teilmenge ausführen, `--list` zeigt die erkannten Tests. Die Suite verweigert
-die Ausführung, wenn `MUSEUM_DB_NAME` nicht ausdrücklich `museum_v2` ist, und
-die Tests räumen ihre Daten per Transaktion oder `finally` wieder auf.
+Der Runner baut bei jedem Lauf die Datenbank `museum_test` aus den
+Schemadateien neu auf und leitet Uploads, Cache und Sicherungen der Tests in
+eine eigene Ablage (`/tmp/museum-testlauf` im Backend-Container) um. Die
+Entwicklungsdatenbank `museum_v2` sowie `uploads/` und `backups/` bleiben
+unberührt. Demodaten oder eigene Erfassungen dort beeinflussen die Tests also
+nicht mehr. Das Root-Passwort ist `MUSEUM_DB_ROOT_PASSWORD` aus `.env` und wird
+nur für Aufbau und Rechtevergabe der Testdatenbank verwendet.
+
+Jede Datei unter `src/api/tests/integration/` läuft in einem eigenen
+PHP-Prozess. Der Runner bilanziert bestandene und fehlgeschlagene Tests und
+endet bei einem Fehler mit Exit-Code 1. Mit `--filter=benutzer` lässt sich
+eine Teilmenge ausführen, `--list` zeigt die erkannten Tests. Alle Tests
+verweigern eine andere Datenbank als `museum_test`. Tests mit Prüf- und
+Aufräumläufen starten zusätzlich nur mit der umgeleiteten Ablage.
 Mailversendende Pfade nutzen `MUSEUM_MAIL_TRANSPORT=null` und verschicken
 nichts.
 
-`snapshot_restore.php` ist wegen seiner erweiterten Datenbankrechte nicht im
-Standardlauf enthalten. Er wird mit `--include-snapshot` zugeschaltet und
-benötigt zusätzlich `MUSEUM_TEST_DB_ROOT_PASS`.
+`snapshot_restore.php` ist wegen seiner Laufzeit nicht im Standardlauf
+enthalten und wird mit `--include-snapshot` zugeschaltet.
 
 Browser-E2E-Suite für die kritischen Arbeitsabläufe:
 
@@ -221,17 +228,29 @@ Logout, Exponat-CRUD und Bearbeitung, Suche,
 Beilagen-Upload und Duplikaterkennung, Bewertungen, Versicherungsreport,
 öffentliche Besucherseite, hierarchische Katalogpflege samt Zusammenführung
 und Druckblatt, gefilterte Druckliste und CSV-Download sowie
-Benutzer-Einladung, Rollenrechte und Sitzungsentzug nach Deaktivierung. Der Runner erstellt ausschließlich
-in `museum_v2` ein kurzlebiges Admin-Testkonto, startet Playwright mit Chromium
-in einem eigenen Docker-Container und entfernt Konten, Exponate, hochgeladene
-Dateien und E2E-Katalogwerte auch nach einem fehlgeschlagenen Test. Berichte
-und Fehler-Traces liegen anschließend unter
-`src/client/playwright-report/` beziehungsweise `src/client/test-results/`.
-Das allgemeine Request-Limit wird nur fuer diesen Lauf ueber
-`docker-compose.e2e.yml` angehoben; der Runner stellt danach die regulaere
-Backend-Konfiguration mit 60 Requests pro Minute wieder her.
+Benutzer-Einladung, Rollenrechte und Sitzungsentzug nach Deaktivierung.
+
+Für die Dauer des Laufs startet der Runner das Backend über
+`docker-compose.e2e.yml` mit einer eigenen Datenbank `museum_e2e` und einer
+eigenen Ablage (`/tmp/museum-e2e` im Container). Beide werden zu Beginn aus den
+Grunddaten frisch aufgebaut. `museum_v2`, `uploads/` und `backups/` bleiben
+unberührt, die Ergebnisse hängen also nicht von Demodaten oder eigenen
+Erfassungen ab. Der Runner liest dafür `MUSEUM_DB_ROOT_PASSWORD` aus `.env`.
+Er legt ein kurzlebiges Admin-Testkonto an, startet Playwright mit Chromium in
+einem eigenen Docker-Container und entfernt Konten, Exponate, hochgeladene
+Dateien und E2E-Katalogwerte auch nach einem fehlgeschlagenen Test. Danach
+läuft das Backend wieder mit der regulären Konfiguration: `museum_v2` und
+60 Requests pro Minute. Während des Laufs ist die Entwicklungsumgebung im
+Browser deshalb auf die E2E-Daten umgestellt. Berichte und Fehler-Traces
+liegen anschließend unter `src/client/playwright-report/` beziehungsweise
+`src/client/test-results/`.
+
 Wer Node und den Playwright-Browser lokal installiert hat, kann alternativ in
-`src/client/` direkt `npm run test:e2e` verwenden. Mit
+`src/client/` direkt `npm run test:e2e` verwenden. Das Backend muss dafür
+vorher mit der E2E-Konfiguration laufen, sonst verweigert die Fixture den
+Start:
+`docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --force-recreate backend`.
+Danach mit `docker compose up -d --force-recreate backend` zurückschalten. Mit
 `npm run test:e2e -- --headed` lässt sich der gesteuerte Browser beobachten;
 `npm run test:e2e:ui` öffnet zusätzlich Playwrights interaktive Testoberfläche.
 
@@ -255,7 +274,7 @@ Für Entwicklung und Prüfung im Verzeichnis `src/client/`:
 ```powershell
 npx playwright install chromium webkit  # einmalig für die Pflichtbrowser
 npm run verify:dino                     # Lint, JSDoc-Typecheck, Unit- und Standalone-E2E
-npm run test:pausengame:e2e             # Integration im laufenden Compose-Stack
+npm run test:pausengame:e2e             # Backend mit docker-compose.e2e.yml (siehe Browser-E2E-Suite)
 ```
 
 Vite stellt die Direkt-URL auch lokal bereit, beispielsweise als
@@ -330,6 +349,84 @@ Rollen sind `erfasser` und `admin`. Konzept und Rollout stehen in
 
 ## Medienablage und Wartung
 
+### Systeminitialisierung in Entwicklung und Testbetrieb
+
+> Eine einfache Schritt-für-Schritt-Anleitung für Initialisierung und
+> Deployment steht in [`src/docs/development/initialisierung-und-deployment.md`](src/docs/development/initialisierung-und-deployment.md).
+
+Unter **Administration → Wartung → Systeminitialisierung** stehen die aktive
+Betriebsart, die Freigaben und gegebenenfalls der Sperrgrund. **Initialisierung
+prüfen** lädt die Vorschau. Die Betriebsart wird pro Installation in
+`config/system.profile.php` festgelegt und bleibt beim SSH-Deployment erhalten.
+Ein Wechsel der Betriebsart oder der Freigaben macht die Vorschau ungültig.
+
+| Funktion | Lokal | Live-Testbetrieb | Echtbetrieb |
+|---|---|---|---|
+| Leeres Archiv und Werkseinstellungen | Ja | Mit Reset-Freigabe | Gesperrt |
+| Demo-Archiv und JSON-Import | Ja | Mit Reset- und Demo-Freigabe | Gesperrt |
+| Datensicherung, Wartung und Migrationen | Ja | Ja | Ja |
+
+Lokal greift `development` in Docker mit dem Datenbankhost `mariadb`.
+Mit `MUSEUM_SYSTEMINIT=0` und neu erstelltem Backend-Container lassen sich
+alle Varianten abschalten. Im Live-Testbetrieb (`staging`) müssen
+`allow_system_reset` und `require_backup` aktiv sein, für Demo und JSON zusätzlich
+`allow_demo_data`. Der `backup_root` muss beschreibbar sein und außerhalb des
+Webroots liegen. Im Echtbetrieb (`production`) sind alle Reset-Varianten
+unabhängig von Freigaben gesperrt. Ohne Profil gilt auf dem Server Echtbetrieb.
+
+Vorher andere Archivfenster schließen und laufende Uploads sowie Wartungsjobs
+beenden. Alle Varianten entfernen auch bereits gelöschte Exponate, zugehörige
+Beilagen, Bewertungen und die Änderungshistorie. Die Objektnummern beginnen
+wieder bei 1. Interne IDs werden nicht zurückgesetzt.
+
+| Variante | Ergebnis |
+|---|---|
+| Leeres Archiv | Keine Exponate. Kataloge und Benutzer bleiben erhalten. |
+| Demo-Archiv | Ersetzt Kataloge und Aktenplan durch die Grunddaten und legt 90 abgeschlossene Exponate, 10 Entwürfe, 140 Bewertungen, 100 Titelbilder und ein PDF an, jeweils mit Beschriftung, Urheber und Aufnahmedatum. Die Prüfliste bleibt für die abgeschlossenen Exponate leer. Benutzerkonten und Anmeldetoken bleiben erhalten. |
+| Individuelle Initialisierung | Ersetzt die Sammlung durch 1 bis 500 Entwürfe aus einer JSON-Liste. |
+| Werkseinstellungen | Leert die Sammlung, ersetzt Kataloge und Aktenplan durch die Grunddaten und entfernt alle anderen Konten sowie alle Benutzertoken. Das angemeldete Administratorkonto bleibt erhalten. |
+
+Die Demo setzt die Kataloge bewusst zurück: Sie läuft nur lokal und im
+Testbetrieb, wo es keine gepflegten Kataloge zu schützen gibt. So entsteht auf
+jeder Installation derselbe Stand, auch wenn die Datenbank mit älteren
+Grunddaten angelegt oder ein Katalogeintrag geändert, deaktiviert oder
+zusammengeführt wurde. Leeres Archiv und JSON-Import lassen die Kataloge
+unverändert.
+
+Die JSON-Beispieldatei im Dialog enthält alle unterstützten Felder.
+`bezeichnung` ist Pflicht, der Detailtyp ist standardmäßig `dt_sonstiges`.
+Katalogangaben sind aktive Codes der jeweiligen Installation. `betrag_eur` und `bewertungsjahr` gehören
+zusammen. Die Datei enthält ausschließlich Grunddaten und optional eine
+Bewertung pro Objekt. Die Oberfläche akzeptiert bis zu 1 MB.
+
+Erst die Eingabe von `RESET` und der Klick auf **Archiv neu initialisieren**
+lösen die Änderung aus. Die Vorschau gilt fünf Minuten. Bei geändertem
+Bestand muss sie erneuert werden. Eine geprüfte Vollsicherung wird vor der
+Änderung unter `backups/systeminitialisierung/` außerhalb des Webverzeichnisses
+angelegt. Im Testbetrieb liegt sie unter `<backup_root>/systeminitialisierung/`.
+Bei einem Fehler vor dem Commit wird die Datenbanktransaktion
+zurückgerollt. Eine JSON-Liste wird vor der Sicherung vollständig geprüft,
+fehlerhafte Dateien erzeugen daher keine Sicherung. Scheitert ein Versuch erst
+nach der Sicherung, bleibt die ZIP-Datei erhalten. Sie enthält Benutzer- und
+Sammlungsdaten und ist geschützt aufzubewahren. ZIP-Dateien werden nie
+automatisch gelöscht. Der Dialog zeigt Anzahl und Größe der vorhandenen
+Sicherungen. Nicht mehr benötigte Dateien von Hand entfernen.
+Zwischendateien (`*.zip.tmp`, `*.zip.media`) eines abgebrochenen Laufs werden
+beim Laufzeitabbruch sofort, sonst beim nächsten Lauf nach einer Stunde
+entfernt. Die Initialisierung hebt die PHP-Laufzeitgrenze wenn möglich auf und
+verweigert den Start bei weniger als 20 Sekunden.
+
+Nach erfolgreichem Commit werden gesicherte, unveränderte Beilagendateien
+und ihre Cachekopien entfernt. Quarantäne, Betriebsprotokolle und vorhandene
+Sicherungen bleiben erhalten. Restdateien lassen sich in der Wartung prüfen.
+
+**Manuelle Wiederherstellung** erfolgt aus dem im Ergebnis genannten ZIP.
+Dazu `database.sql` zuerst in eine leere, getrennte Datenbank importieren,
+das zugehörige Verzeichnis `uploads/` aus demselben ZIP bereitstellen und
+Bestand und Beilagen prüfen. Der Dump ersetzt bestehende Tabellen im Ziel.
+Die Integrationstests mit `--include-snapshot` prüfen alle Varianten und den
+ZIP-Import ausschließlich in einer temporären Kopie.
+
 Die Ablage ist umschaltbar: lokales Dateisystem in der Entwicklung, WebDAV beim
 Provider. Ausgewählt wird sie über `src/config/storage.profile.php`
 beziehungsweise `MUSEUM_STORAGE_PROFILE`, unabhängig vom Datenbankprofil.
@@ -358,12 +455,15 @@ bleiben ausschließlich per SSH zugänglich. Details stehen in
 
 ## Build und Deployment
 
+> Kurzanleitung für Erstinstallation und Aktualisierung:
+> [`src/docs/development/initialisierung-und-deployment.md`](src/docs/development/initialisierung-und-deployment.md).
+
 ```bash
 docker compose run --rm frontend npm run build
 ```
 
-Der Build räumt `dist/` auf, kompiliert das Frontend, kopiert `src/api`,
-`src/config` und die `.htaccess` und setzt die Profildateien im Paket auf die
+Der Build räumt `dist/` auf, kompiliert das Frontend, kopiert die API,
+ausgewählte Konfigurationsvorlagen und die `.htaccess` und setzt die Profildateien im Paket auf die
 Remote-Konfiguration. Das Ergebnis ist eigenständig und per FTP oder SSH
 übertragbar.
 
@@ -382,11 +482,21 @@ Migration und Smoke-Test steht in
 
 ## Konfiguration und Geheimnisse
 
-Im Repository liegen ausschließlich `*.example.php`-Vorlagen mit Platzhaltern.
-Die realen Dateien bleiben lokal und sind in `.gitignore` eingetragen:
+Die lokalen Zugangsdaten sind in `.gitignore` und `.dockerignore` ausgeschlossen.
+Die PowerShell-Skripte lesen die gemeinsame Datei `.env.deployment` im Projektordner.
+Vor dem ersten Einsatz die Vorlage `.env.deployment.example` kopieren und ausfüllen.
+Die beiden Probeläufe bauen keine Verbindung auf.
+
+```powershell
+pwsh -File src/scripts/deploy-world4you.ps1 -PlanOnly
+pwsh -File src/scripts/run-world4you-maintenance.ps1 -PlanOnly
+```
 
 | Datei | Zweck |
 |---|---|
+| `.env` | Docker Compose und lokale Datenbank |
+| `.env.deployment` | SSH-Ziel, Schlüsselpfad, Anwendungsverzeichnis, Backup-Pfad und optionale FTPS-Daten |
+| `src/config/system.profile.php` | Lokaler Betriebsmodus und Freigaben für Initialisierung und Demo |
 | `src/config/db.remote.php` | Datenbank beim Provider |
 | `src/config/webdav.remote.php` | WebDAV-Zugang |
 | `src/config/mail.remote.php` | SMTP über World4You |
@@ -423,6 +533,7 @@ Kommandozeilen oder API-Antworten. Die vollständige Variablenliste steht in
 | [`src/docs/api/api.md`](src/docs/api/api.md) | Endpunktreferenz, Antwortformate, Fehlercodes, Konfiguration |
 | [`src/docs/api/csrf-protection.md`](src/docs/api/csrf-protection.md) | CSRF-Verfahren |
 | [`src/docs/database/Data_Migration.md`](src/docs/database/Data_Migration.md) | Schema, Migration, Datenherkunft |
+| [`src/docs/development/initialisierung-und-deployment.md`](src/docs/development/initialisierung-und-deployment.md) | Einfache Anleitung: Systeminitialisierung und Deployment |
 | [`src/docs/development/deployment.md`](src/docs/development/deployment.md) | Deployment zu World4You |
 | [`src/docs/architecture/`](src/docs/architecture/) | Entscheidungen zu Caching und UI-Bibliothek |
 | [`src/docs/features/`](src/docs/features/) | Fachliche Beschreibung Exponat und Exponat-Code |

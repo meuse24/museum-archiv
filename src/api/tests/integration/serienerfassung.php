@@ -26,7 +26,7 @@ function seriesCatalogId(PDO $pdo, string $table, ?string $where = null, array $
 }
 
 $config = museum_database_config();
-assertSeries($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertSeries($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $service = new ExponatService($pdo);
 $suffix = bin2hex(random_bytes(5));
@@ -42,7 +42,7 @@ try {
     $userId = (int) $pdo->lastInsertId();
     $detailtypId = (int) $pdo->query("SELECT id FROM katalog_detailtyp WHERE code = 'dt_kopfbedeckung'")->fetchColumn();
     $uniformartId = seriesCatalogId($pdo, 'katalog_uniformart', 'detailtyp_id = :id', ['id' => $detailtypId]);
-    $standortId = seriesCatalogId($pdo, 'katalog_standort');
+    $standortId = seriesCatalogId($pdo, 'katalog_standort', 'code = :code', ['code' => 'st_bregenz']);
     $raumId = seriesCatalogId($pdo, 'katalog_raum', 'standort_id = :id', ['id' => $standortId]);
     $ablageId = seriesCatalogId($pdo, 'katalog_ablage', 'raum_id = :id', ['id' => $raumId]);
     $herkunftId = seriesCatalogId($pdo, 'katalog_herkunftsart');

@@ -150,12 +150,26 @@ Am 12. August 2026 wurde der externe Dump erfolgreich importiert. Die Docker-Wer
 ## Tests
 
 ```powershell
+$rootLine = Get-Content .env | Where-Object { $_ -match '^MUSEUM_DB_ROOT_PASSWORD=' } | Select-Object -First 1
+$rootPass = ($rootLine -split '=', 2)[1]
+
 docker compose exec frontend npm test
 docker compose exec frontend npm run build
 docker compose exec backend sh -lc 'find /var/www/html/src -name "*.php" -print0 | xargs -0 -n1 php -l'
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/run.php
+docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php
 docker compose exec backend php -m
 ```
+
+Die Integrationstests laufen **nie gegen die Entwicklungsdatenbank**. Der
+Runner baut bei jedem Lauf die Datenbank `museum_test` aus `01_ddl.sql` bis
+`04_beilagen.sql` neu auf und lenkt über `MUSEUM_PROJECT_ROOT` Uploads, Cache,
+Wartungscursor und Sicherungen nach `/tmp/museum-testlauf` im Backend-Container.
+`museum_v2`, `uploads/` und `backups/` bleiben dadurch unberührt, auch wenn dort
+Demodaten oder eigene Erfassungen liegen. Für Aufbau und Rechtevergabe braucht
+der Runner `MUSEUM_TEST_DB_ROOT_PASS`. Testdatenbank und Testablage bleiben nach
+dem Lauf zur Fehlersuche stehen und werden beim nächsten Lauf ersetzt.
+Einzige Ausnahme ist `apache_uploads.php`: Er prüft den echten Apache und legt
+dafür kurz eine Probedatei in `uploads/` an, die er sofort wieder entfernt.
 
 Der PHP-Runner erkennt die Testdateien automatisch und fuehrt jede in einem
 eigenen Prozess aus. So beeinflussen globale Hilfsfunktionen, temporaere
@@ -172,17 +186,22 @@ Nuetzliche Teilaufrufe:
 docker compose exec -T backend php /var/www/html/src/api/tests/run.php --list
 
 # Nur Tests mit "benutzer" im Dateinamen ausfuehren
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 backend php /var/www/html/src/api/tests/run.php --filter=benutzer
+docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --filter=benutzer
 ```
 
 `testumgebung.php` ist eine Hilfsdatei und wird nie als Test gestartet.
 `snapshot_restore.php` bleibt im Standardlauf ebenfalls ausgenommen, weil er
-eine leere temporaere Datenbank erstellt und dafuer erweiterte Rechte braucht.
+zusätzlich eine leere temporaere Datenbank erstellt und deutlich länger läuft.
 Der vollstaendige Lauf inklusive Restore-Test lautet:
 
 ```powershell
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --include-snapshot
+docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --include-snapshot
 ```
+
+Einzelne Testdateien direkt zu starten ist nur nach einem Runner-Lauf möglich,
+mit `-e MUSEUM_DB_NAME=museum_test -e MUSEUM_PROJECT_ROOT=/tmp/museum-testlauf`.
+Tests mit Prüf- und Aufräumläufen verweigern sonst den Start. Einfacher ist
+`--filter` mit dem Dateinamen.
 
 ### Playwright-E2E-Tests
 
@@ -228,10 +247,18 @@ pwsh src/scripts/run-e2e.ps1
 Konto `playwright_e2e`, reicht es nur als Prozessumgebung an den einmaligen
 Playwright-Container weiter und raeumt in `finally` alle E2E-Konten, Exponate,
 Beilagendateien und Katalogwerte hart auf. E2E-Daten tragen reservierte
-Praefixe (`playwright_e2e`, `[PLAYWRIGHT-E2E]`, `e2e_`). Das Fixture verweigert
-jede Datenbank ausser `museum_v2`. Die Anwendung muss ueber den regulaeren
-Compose-Stack laufen; produktive Datenbanken und echter Mailversand gehoeren
-nicht zum Testumfang.
+Praefixe (`playwright_e2e`, `[PLAYWRIGHT-E2E]`, `e2e_`).
+
+Die Suite läuft nie gegen die Entwicklungsdatenbank. `docker-compose.e2e.yml`
+setzt für das Backend `MUSEUM_DB_NAME=museum_e2e` und
+`MUSEUM_PROJECT_ROOT=/tmp/museum-e2e`. `fixture.php prepare` baut diese
+Datenbank aus `01_ddl.sql` bis `04_beilagen.sql` und die Ablage bei jedem Lauf
+frisch auf. Dafür reicht der Runner `MUSEUM_DB_ROOT_PASSWORD` aus `.env` als
+`MUSEUM_TEST_DB_ROOT_PASS` nur über die Prozessumgebung weiter und entfernt den
+Wert direkt nach dem Aufbau. Das Fixture verweigert jede andere Datenbank als
+`museum_e2e`. `museum_v2`, `uploads/` und `backups/` bleiben unberührt, auch der
+gemeinsame Pausengame-Highscore. Die Integrationstests nutzen getrennt davon
+`museum_test`. Echter Mailversand gehört nicht zum Testumfang.
 
 Fehler-Screenshots und Traces landen in `src/client/test-results/`, der
 HTML-Bericht in `src/client/playwright-report/`; beide Verzeichnisse sind von
@@ -239,11 +266,18 @@ Git ausgeschlossen. Für lokale Fehlersuche mit installiertem Node und
 Playwright-Browser stehen außerdem zur Verfügung:
 
 ```powershell
+# Backend auf die E2E-Datenbank umschalten (sonst verweigert die Fixture)
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --force-recreate backend
+
 Set-Location src/client
 npx playwright install chromium  # einmalig
 npm run test:e2e
 npm run test:e2e -- --headed      # Browserablauf sichtbar beobachten
 npm run test:e2e:ui
+
+# Danach zurück auf museum_v2
+Set-Location ../..
+docker compose up -d --force-recreate backend
 ```
 
 Das öffentliche Dino-Pausengame besitzt zusätzlich eine datenbankfreie
@@ -254,8 +288,11 @@ Touch- und Mobile-Matrix werden lokal Chromium und WebKit benötigt:
 Set-Location src/client
 npx playwright install chromium webkit  # einmalig
 npm run verify:dino
-npm run test:pausengame:e2e              # regulärer Compose-Stack muss laufen
+npm run test:pausengame:e2e              # Backend mit docker-compose.e2e.yml, siehe oben
 ```
+
+`test:pausengame:e2e` verwendet dieselbe Playwright-Konfiguration und damit die
+E2E-Fixture. Das Backend muss dafür wie oben auf `museum_e2e` umgeschaltet sein.
 
 Die öffentliche Museum-Route lautet `/archiv/pausengame`. Das identische
 Standalone-Spiel ist in Entwicklung, Preview und Deployment direkt unter
@@ -396,7 +433,7 @@ MariaDB und vergleicht anschließend Datenbank- und Dateiprüfsummen:
 ```powershell
 $rootLine = Get-Content .env | Where-Object { $_ -match '^MUSEUM_DB_ROOT_PASSWORD=' } | Select-Object -First 1
 $rootPass = ($rootLine -split '=', 2)[1]
-docker compose exec -T -u www-data -e MUSEUM_DB_NAME=museum_v2 -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/integration/snapshot_restore.php
+docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --include-snapshot --filter=snapshot_restore
 ```
 
 Der Lauf schreibt `nachtlauf-<Zeitstempel>.json`, den Dump und dessen SHA-256-Datei. Die Rotation (`--aufbewahrung`) fasst ausschliesslich diese drei eigenen Namensmuster an; fremde Dateien im Zielverzeichnis bleiben erhalten. Er bricht mit Exit-Code 1 ab, wenn der Dump nicht jede Tabelle **und** jede View enthält. Stichprobe der Wiederherstellung in eine Wegwerf-Datenbank:

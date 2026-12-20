@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/repository.php';
+require_once __DIR__ . '/KatalogReferenzen.php';
 
 final class WertValidierungException extends InvalidArgumentException
 {
@@ -46,6 +47,29 @@ final class WertRepository extends MuseumRepository
      */
     public function anlegen(int $exponatId, int $benutzerId, array $daten): ?array
     {
+        $neueId = $this->transaction(function (PDO $pdo) use ($exponatId, $benutzerId, $daten): ?int {
+            $exists = $pdo->prepare('SELECT 1 FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE');
+            $exists->execute(['id' => $exponatId]);
+            if ($exists->fetchColumn() === false) {
+                return null;
+            }
+            return self::schreiben($pdo, $exponatId, $benutzerId, $daten);
+        });
+        if ($neueId === null) {
+            return null;
+        }
+
+        foreach ($this->historie($exponatId) as $zeile) {
+            if ($zeile['id'] === $neueId) {
+                return $zeile;
+            }
+        }
+        throw new RuntimeException('Die angelegte Bewertung konnte nicht gelesen werden');
+    }
+
+    /** Gemeinsamer Schreibpfad innerhalb der Transaktion des Aufrufers. */
+    public static function schreiben(PDO $pdo, int $exponatId, int $benutzerId, array $daten): int
+    {
         $betrag = $daten['betrag_eur'] ?? null;
         if (!is_numeric($betrag) || (float) $betrag < 0) {
             throw new WertValidierungException('betrag_eur ist ungueltig');
@@ -60,6 +84,9 @@ final class WertRepository extends MuseumRepository
                 throw new WertValidierungException('schaetzer_id ist ungueltig');
             }
             $schaetzerId = (int) $schaetzerId;
+            if (!KatalogReferenzen::aktiv($pdo, 'schaetzer_id', $schaetzerId)) {
+                throw new WertValidierungException('schaetzer_id ist nicht aktiv oder existiert nicht');
+            }
         } else {
             $schaetzerId = null;
         }
@@ -70,37 +97,20 @@ final class WertRepository extends MuseumRepository
         // Nicht `?: null` - "0" ist in PHP falsy und waere sonst verschwunden.
         $anmerkung = $anmerkung === null ? null : (trim($anmerkung) === '' ? null : trim($anmerkung));
 
-        $neueId = $this->transaction(function (PDO $pdo) use ($exponatId, $benutzerId, $betrag, $jahr, $schaetzerId, $anmerkung): ?int {
-            $exists = $pdo->prepare('SELECT 1 FROM exponat WHERE id = :id AND deleted_at IS NULL FOR UPDATE');
-            $exists->execute(['id' => $exponatId]);
-            if ($exists->fetchColumn() === false) {
-                return null;
-            }
-            $stmt = $pdo->prepare(
-                'INSERT INTO exponat_wert_historie '
-                . '(exponat_id, betrag_eur, bewertungsjahr, schaetzer_id, anmerkung, created_by) '
-                . 'VALUES (:exponat_id, :betrag_eur, :bewertungsjahr, :schaetzer_id, :anmerkung, :created_by)'
-            );
-            $stmt->execute([
-                'exponat_id' => $exponatId,
-                'betrag_eur' => $betrag,
-                'bewertungsjahr' => (int) $jahr,
-                'schaetzer_id' => $schaetzerId,
-                'anmerkung' => $anmerkung,
-                'created_by' => $benutzerId,
-            ]);
-            return (int) $pdo->lastInsertId();
-        });
-        if ($neueId === null) {
-            return null;
-        }
-
-        foreach ($this->historie($exponatId) as $zeile) {
-            if ($zeile['id'] === $neueId) {
-                return $zeile;
-            }
-        }
-        throw new RuntimeException('Die angelegte Bewertung konnte nicht gelesen werden');
+        $stmt = $pdo->prepare(
+            'INSERT INTO exponat_wert_historie '
+            . '(exponat_id, betrag_eur, bewertungsjahr, schaetzer_id, anmerkung, created_by) '
+            . 'VALUES (:exponat_id, :betrag_eur, :bewertungsjahr, :schaetzer_id, :anmerkung, :created_by)'
+        );
+        $stmt->execute([
+            'exponat_id' => $exponatId,
+            'betrag_eur' => $betrag,
+            'bewertungsjahr' => (int) $jahr,
+            'schaetzer_id' => $schaetzerId,
+            'anmerkung' => $anmerkung,
+            'created_by' => $benutzerId,
+        ]);
+        return (int) $pdo->lastInsertId();
     }
 
     /**

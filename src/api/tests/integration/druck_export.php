@@ -60,7 +60,7 @@ function d4HttpJson(string $url, string $cookieJar, string $method = 'GET', ?arr
 museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
-assertD4($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertD4($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = bin2hex(random_bytes(6));
 $username = 'prn_' . $suffix;

@@ -12,12 +12,15 @@ function assertKataloge(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertKataloge($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertKataloge($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $repository = new KatalogRepository($pdo);
 
 assertKataloge(count($repository->flach('zuordnungen')) === 8, 'Expected 8 assignments');
-assertKataloge(count($repository->flach('standorte')) === 3, 'Expected 3 locations');
+$standorte = array_column($repository->flach('standorte'), 'id', 'code');
+foreach (['st_frastanz', 'st_bregenz', 'st_feldkirch', 'st_nenzing'] as $code) {
+    assertKataloge(isset($standorte[$code]), 'Missing location ' . $code);
+}
 assertKataloge(count($repository->flach('ausruestungsarten')) === 10, 'Expected 10 equipment types');
 
 $zuordnung = $pdo->query("SELECT id FROM katalog_zuordnung WHERE code = 'papier_daten'")->fetchColumn();

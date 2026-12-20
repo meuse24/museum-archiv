@@ -17,22 +17,17 @@ const syncDir = (srcDir, destDir, filter) => {
   cpSync(srcDir, destDir, { recursive: true, force: true, filter });
 };
 
-// Reale Provider-Konfigurationen duerfen niemals im transportierbaren Paket
-// landen. Sie werden auf dem Zielsystem separat mit restriktiven Rechten
-// verwaltet; nur bereinigte *.example.php-Dateien gehoeren nach dist/.
-const sensitiveConfigPattern = /\.(?:local|remote)\.php$/;
-
-syncDir(
-  path.join(root, 'src', 'config'),
-  path.join(dest, 'config'),
-  (src) => !sensitiveConfigPattern.test(path.basename(src))
-);
-
-for (const name of ['db.local.php', 'db.remote.php', 'mail.remote.php', 'webdav.remote.php']) {
-  if (existsSync(path.join(dest, 'config', name))) {
-    throw new Error(`Sicherheitsfehler: ${name} darf nicht im Deployment-Paket liegen`);
-  }
+// Nur explizit freigegebene Vorlagen und statische Vorgaben ausliefern.
+const configDest = path.join(dest, 'config');
+rmSync(configDest, { recursive: true, force: true });
+mkdirSync(configDest, { recursive: true });
+for (const name of [
+  'db.remote.example.php', 'mail.remote.example.php', 'webdav.remote.example.php',
+  'log.remote.example.php', 'storage.profile.example.php', 'system.profile.example.php',
+]) {
+  copyFileSync(path.join(root, 'src', 'config', name), path.join(configDest, name));
 }
+writeFileSync(path.join(configDest, 'debug.php'), "<?php\ndeclare(strict_types=1);\nreturn false;\n");
 
 // Die Integrationstests gehoeren nicht ins Deployment: Sie legen Testdaten an
 // und wieder weg, und auf dem Webspace waeren sie per URL aufrufbar.

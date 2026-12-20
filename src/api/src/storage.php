@@ -43,9 +43,17 @@ interface MuseumStorageQuota
  * Repositorywurzelverzeichnis. Wer die Wurzel aus __DIR__ ableitet, landet
  * je nach Startpunkt auf src/ - und sucht uploads/ dann an einer Stelle, an
  * der es nicht existiert.
+ *
+ * MUSEUM_PROJECT_ROOT lenkt uploads/ und backups/ in eine andere Wurzel um.
+ * Gesetzt wird es ausschließlich vom Test-Runner, damit Prüf- und Aufräumläufe
+ * der Tests nie die Ablage der Entwicklungsumgebung berühren.
  */
 function museum_project_root(string $candidate): string
 {
+    $umgelenkt = getenv('MUSEUM_PROJECT_ROOT');
+    if (is_string($umgelenkt) && $umgelenkt !== '') {
+        return rtrim($umgelenkt, '/\\');
+    }
     $candidate = rtrim($candidate, '/\\');
     return basename($candidate) === 'src' ? dirname($candidate) : $candidate;
 }

@@ -6,6 +6,8 @@ Die lokale Docker-Umgebung ist **keine** Deployment-Umgebung. Für den Provider
 entsteht mit `npm run build` ein eigenständiges Paket in `dist/`, das per FTP
 hochgeladen wird. Diese Anleitung beschreibt den vollständigen Weg
 einschließlich Datenbank und erstem Admin-Konto.
+Eine vereinfachte Kurzfassung mit Systeminitialisierung steht in
+[`initialisierung-und-deployment.md`](initialisierung-und-deployment.md).
 
 ---
 
@@ -26,6 +28,52 @@ Aufruf gewählten.
 ---
 
 ## 1 · Zugangsdaten hinterlegen (einmalig, lokal)
+
+### Deployment und Fernwartung
+
+Die Datei `.env` im Projektstamm bleibt für Docker Compose reserviert.
+Für beide World4You-Skripte eine eigene `.env.deployment` anhand von
+`.env.deployment.example` anlegen. Vorhandene Zugangsdaten nicht überschreiben.
+UTF-8 verwenden. Pro Zeile steht ein Schlüssel mit Gleichheitszeichen, der
+Rest der Zeile ist der unveränderte Wert. Keine Shell-Ausdrücke verwenden.
+
+- `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER` und `DEPLOY_SSH_KEY` bestimmen den
+  SSH-Zugang. Der private Schlüssel verbleibt außerhalb des Projektordners.
+- `DEPLOY_REMOTE_ROOT`, `DEPLOY_BACKUP_ROOT` und `DEPLOY_PHP` bestimmen die
+  absoluten Serverpfade und den PHP-Befehl. Explizite Skriptparameter haben Vorrang.
+- `DEPLOY_URL` und `DEPLOY_ENVIRONMENT` beschreiben das erwartete Ziel.
+  Die Angaben werden lokal angezeigt. Sie schalten den Server nicht um und
+  verifizieren seinen tatsächlichen Betriebsmodus nicht.
+- Die optionalen `FTPS_*`-Felder sind für einen separaten Dateizugang reserviert.
+  Der automatisierte Transfer läuft weiterhin über SSH und SCP.
+
+Beide Skripte mit `-PlanOnly` aufrufen, um die Einstellungen ohne Upload oder
+Serververbindung zu prüfen. Das Deployment prüft dabei lokal den Schlüsselpfad.
+
+### Betriebsmodus pro Installation
+
+Die Vorlage `system.profile.example.php` auf dem Server bei Bedarf als
+`config/system.profile.php` hinterlegen. Ohne Profil gilt außerhalb der lokalen
+Docker-Entwicklung der geschützte Echtbetrieb. In `production` bleibt ein Reset
+auch mit aktivierten Freigaben gesperrt.
+
+Im Testbetrieb `environment` auf `staging` setzen. Für eine ausdrückliche
+Reset-Freigabe müssen `allow_system_reset` und `require_backup` beide `true` sein.
+Als `backup_root` ein vorhandenes, für PHP beschreibbares Verzeichnis außerhalb
+des Webroots angeben. Darunter wird `systeminitialisierung/` angelegt.
+`allow_demo_data` schaltet zusätzlich Demo und JSON-Import frei.
+Bei WebDAV kopiert die Initialisierung die zugehörigen Beilagen vor dem Reset
+temporär in den geschützten Sicherungsordner. Zusätzlich zum ZIP wird dafür
+freier Speicher in Größe der Beilagen benötigt. Dateien werden vor dem
+Datenbank-Commit im ZIP geprüft. Erst danach werden gesicherte und unveränderte
+Originale aus WebDAV entfernt. Beim manuellen Restore die gesicherten Dateien
+unter `uploads/beilagen/` auch in den konfigurierten WebDAV-Bestand zurückspielen.
+Für Tests eine eigene Datenbank und eine getrennte Medienablage verwenden.
+Die normale Datensicherung und die Wartung bleiben in allen Betriebsarten
+verfügbar. Datenbankmigrationen erfolgen weiterhin separat über die Kommandozeile.
+Die Konfiguration wird beim SSH-Deployment nicht überschrieben.
+
+### Anwendungskonfiguration
 
 `src/config/db.remote.php` mit den Werten aus der Providerverwaltung anlegen.
 Vorlage ist `db.remote.example.php`:

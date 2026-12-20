@@ -19,12 +19,9 @@ museum_apply_rate_limit('admin');
 $method = museum_allow_methods(['GET', 'POST']);
 $pathInfo = museum_request_path();
 
-// Genau ein Pfad veraendert etwas und ist deshalb der einzige, der POST
-// annimmt. Ohne diese Zuordnung waeren die lesenden Pfade ploetzlich auch
-// per POST erreichbar - und der schreibende per GET, also ohne CSRF-Schutz
-// und aus jedem Link heraus ausloesbar.
-$schreibenderPfad = 'wartung-ausfuehren';
-if (($method === 'POST') !== ($pathInfo === $schreibenderPfad)) {
+// Schreibende Aktionen ausschließlich per POST mit CSRF-Prüfung.
+$schreibend = in_array($pathInfo, ['wartung-ausfuehren', 'systeminitialisierung-ausfuehren'], true);
+if (($method === 'POST') !== $schreibend) {
     museum_send_error('method_not_allowed', 405);
 }
 
@@ -71,6 +68,48 @@ try {
     // Deployment eine Ebene hoeher direkt im Webverzeichnis. Wer die Ebenen
     // abzaehlt, trifft nur eines von beiden.
     $projectRoot = museum_project_root(dirname(__DIR__, 3));
+
+    if (in_array($pathInfo, ['systemprofil', 'systeminitialisierung', 'systeminitialisierung-ausfuehren'], true)) {
+        require_once __DIR__ . '/../../src/Systeminitialisierung.php';
+        header('Cache-Control: no-store');
+        $init = new Systeminitialisierung($pdo, $projectRoot, (int) $actor['id']);
+        $profil = $init->status();
+        if ($pathInfo === 'systemprofil') {
+            museum_send_json($profil);
+        }
+        if (!$profil['aktiv']) {
+            unset($_SESSION['initialisierung']);
+            if ($schreibend) { museum_send_error('initialisierung_deaktiviert', 403); }
+            museum_send_json($profil);
+        }
+        if (!$schreibend) {
+            $info = $init->vorschau();
+            $token = bin2hex(random_bytes(24));
+            $_SESSION['initialisierung'] = [
+                'profil' => $profil, 'token' => $token, 'stand' => $info['stand'], 'admin' => $actor['id'], 'bis' => time() + 300,
+            ];
+            unset($info['stand']);
+            museum_send_json($profil + ['token' => $token, 'bestand' => $info, 'sicherungen' => $init->sicherungen()]);
+        }
+        museum_csrf_verify();
+        $body = museum_read_json_body();
+        $vorschau = $_SESSION['initialisierung'] ?? null;
+        if (($body['bestaetigung'] ?? null) !== 'RESET' || !is_string($body['modus'] ?? null)) {
+            museum_send_error('bestaetigung_fehlt', 400);
+        }
+        if (!$vorschau || ($vorschau['profil'] ?? null) !== $profil || $vorschau['admin'] !== $actor['id'] || $vorschau['bis'] < time()
+            || !is_string($body['token'] ?? null) || !hash_equals($vorschau['token'], $body['token'])) {
+            museum_send_error('vorschau_abgelaufen', 409);
+        }
+        unset($_SESSION['initialisierung']);
+        try {
+            $ergebnis = $init->ausfuehren($body['modus'], $vorschau['stand'], $body['daten'] ?? null);
+        } catch (DomainException $e) {
+            museum_send_error('initialisierung_abgelehnt', 422, ['hinweis' => $e->getMessage()]);
+        }
+        museum_log_event('info', 'system_initialisiert', ['actor_id' => $actor['id'], 'modus' => $body['modus']]);
+        museum_send_json($ergebnis);
+    }
 
     if ($pathInfo === 'webdav-health') {
         $imageProcessing = museum_bild_umgebung();
@@ -182,7 +221,7 @@ try {
         ]);
     }
 
-    if ($pathInfo === $schreibenderPfad) {
+    if ($pathInfo === 'wartung-ausfuehren') {
         museum_csrf_verify();
         // Der Endpunkt bestand bereits ohne Request-Body. Das optionale
         // Quarantaene-Token darf alte Clients und curl-Abnahmen nicht

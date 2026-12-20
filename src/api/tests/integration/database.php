@@ -60,8 +60,8 @@ function assertIntegration(bool $condition, string $message): void
 
 $config = museum_database_config();
 assertIntegration(
-    $config['name'] === 'museum_v2',
-    'Integration test refused database ' . $config['name'] . '; expected museum_v2'
+    $config['name'] === 'museum_test',
+    'Integration test refused database ' . $config['name'] . '; expected museum_test'
 );
 
 $pdo = museum_create_pdo($config);
@@ -74,4 +74,4 @@ $repository->insertAndRollback($probeAktenzahl);
 assertIntegration(!$pdo->inTransaction(), 'Transaction remained open after rollback');
 assertIntegration(!$repository->exists($probeAktenzahl), 'Rollback left probe data behind');
 
-fwrite(STDOUT, "Database integration OK: read, write and rollback against museum_v2\n");
+fwrite(STDOUT, "Database integration OK: read, write and rollback against museum_test\n");

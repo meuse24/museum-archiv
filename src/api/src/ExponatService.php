@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/repository.php';
 require_once __DIR__ . '/Detailtypen.php';
+require_once __DIR__ . '/KatalogReferenzen.php';
+require_once __DIR__ . '/WertRepository.php';
 require_once __DIR__ . '/NummernkreisService.php';
 
 final class ExponatValidierungException extends InvalidArgumentException
@@ -83,7 +85,7 @@ final class ExponatService extends MuseumRepository
 
         return $this->transaction(function (PDO $pdo) use ($benutzerId, $daten, $detailtypId): array {
             $detailtyp = $this->detailtyp($pdo, $detailtypId);
-            $grunddaten = $this->grunddaten($daten);
+            $grunddaten = $this->grunddaten($pdo, $daten);
             $nummer = (new NummernkreisService($pdo))->naechsteObjektnummer();
 
             $spalten = ['objektnummer', 'zuordnung_id', 'detailtyp_id', 'created_by', 'updated_by'];
@@ -142,7 +144,7 @@ final class ExponatService extends MuseumRepository
                 ? $this->positiveId($daten['detailtyp_id'], 'detailtyp_id')
                 : $bisherigerDetailtyp;
             $detailtyp = $this->detailtyp($pdo, $detailtypId);
-            $grunddaten = $this->grunddaten($daten);
+            $grunddaten = $this->grunddaten($pdo, $daten);
             $set = [
                 'zuordnung_id = :zuordnung_id',
                 'detailtyp_id = :detailtyp_id',
@@ -279,7 +281,7 @@ final class ExponatService extends MuseumRepository
     {
         $stmt = $pdo->prepare(
             'SELECT id, code, zuordnung_id, detail_tabelle FROM katalog_detailtyp '
-            . 'WHERE id = :id AND aktiv = 1 AND deleted_at IS NULL'
+            . 'WHERE id = :id AND aktiv = 1 AND deleted_at IS NULL LOCK IN SHARE MODE'
         );
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch();
@@ -294,11 +296,12 @@ final class ExponatService extends MuseumRepository
     }
 
     /** @return array<string, mixed> */
-    private function grunddaten(array $daten): array
+    private function grunddaten(PDO $pdo, array $daten): array
     {
         $result = [];
         foreach (self::GRUNDFELDER as $feld) {
             if (array_key_exists($feld, $daten)) {
+                $this->referenzPruefen($pdo, $feld, $daten[$feld]);
                 $result[$feld] = is_bool($daten[$feld]) ? (int) $daten[$feld] : $daten[$feld];
             }
         }
@@ -306,6 +309,14 @@ final class ExponatService extends MuseumRepository
             throw new ExponatValidierungException('erfassungs_status ist ungueltig');
         }
         return $result;
+    }
+
+    private function referenzPruefen(PDO $pdo, string $feld, mixed $wert): void
+    {
+        if ($wert !== null && str_ends_with($feld, '_id')
+            && !KatalogReferenzen::aktiv($pdo, $feld, $this->positiveId($wert, $feld))) {
+            throw new ExponatValidierungException($feld . ' ist nicht aktiv oder existiert nicht');
+        }
     }
 
     private function detailErsetzen(PDO $pdo, int $exponatId, string $detailtypCode, mixed $detail): void
@@ -333,6 +344,7 @@ final class ExponatService extends MuseumRepository
         $parameter = ['exponat_id' => $exponatId];
         foreach ($erlaubt as $spalte) {
             if (array_key_exists($spalte, $detail)) {
+                $this->referenzPruefen($pdo, $spalte, $detail[$spalte]);
                 $spalten[] = $spalte;
                 $parameter[$spalte] = is_bool($detail[$spalte]) ? (int) $detail[$spalte] : $detail[$spalte];
             }
@@ -429,6 +441,7 @@ final class ExponatService extends MuseumRepository
                 . 'VALUES (:exponat_id, :catalog_id)'
             );
             foreach ($normalisiert as $catalogId) {
+                $this->referenzPruefen($pdo, $definition['column'], $catalogId);
                 $insert->execute(['exponat_id' => $exponatId, 'catalog_id' => $catalogId]);
             }
         }
@@ -481,34 +494,10 @@ final class ExponatService extends MuseumRepository
         if (!is_array($wert)) {
             throw new ExponatValidierungException('wert muss ein Objekt sein');
         }
-        $betrag = $wert['betrag_eur'] ?? null;
-        if (!is_numeric($betrag) || (float) $betrag < 0) {
-            throw new ExponatValidierungException('wert.betrag_eur ist ungueltig');
+        try {
+            WertRepository::schreiben($pdo, $exponatId, $benutzerId, $wert);
+        } catch (WertValidierungException $e) {
+            throw new ExponatValidierungException('wert.' . $e->getMessage(), 0, $e);
         }
-        $jahr = $this->positiveId($wert['bewertungsjahr'] ?? null, 'wert.bewertungsjahr');
-        if ($jahr < 1900 || $jahr > 2200) {
-            throw new ExponatValidierungException('wert.bewertungsjahr ist ungueltig');
-        }
-        $schaetzerId = $wert['schaetzer_id'] ?? null;
-        if ($schaetzerId !== null) {
-            $schaetzerId = $this->positiveId($schaetzerId, 'wert.schaetzer_id');
-        }
-        $anmerkung = $wert['anmerkung'] ?? null;
-        if ($anmerkung !== null && !is_string($anmerkung)) {
-            throw new ExponatValidierungException('wert.anmerkung ist ungueltig');
-        }
-        $stmt = $pdo->prepare(
-            'INSERT INTO exponat_wert_historie '
-            . '(exponat_id, betrag_eur, bewertungsjahr, schaetzer_id, anmerkung, created_by) '
-            . 'VALUES (:exponat_id, :betrag_eur, :bewertungsjahr, :schaetzer_id, :anmerkung, :created_by)'
-        );
-        $stmt->execute([
-            'exponat_id' => $exponatId,
-            'betrag_eur' => $betrag,
-            'bewertungsjahr' => $jahr,
-            'schaetzer_id' => $schaetzerId,
-            'anmerkung' => $anmerkung === null ? null : trim($anmerkung),
-            'created_by' => $benutzerId,
-        ]);
     }
 }

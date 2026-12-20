@@ -1,3 +1,4 @@
+import { invalidateExhibitQueries } from '../api/exhibitCache';
 import {
   Alert,
   Box,
@@ -67,7 +68,7 @@ export function V2ExponatDetailPage() {
   const remove = useMutation({
     mutationFn: () => deleteExponat(id, item?.version ?? 0),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['exponate'] });
+      await invalidateExhibitQueries(queryClient, true);
       toast.success('Exponat gelöscht');
       navigate('/exponate');
     },

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../src/pdo.php';
 require_once __DIR__ . '/../../src/auth.php';
 require_once __DIR__ . '/../../src/storage.php';
+require_once __DIR__ . '/../testdatenbank.php';
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -39,7 +40,7 @@ function museum_e2e_cleanup(PDO $pdo): void
             "SELECT CONCAT(relativer_pfad, dateiname) FROM exponat_beilage WHERE exponat_id IN ($exponatPlatzhalter)"
         );
         $beilagen->execute($exponatIds);
-        $storage = museum_storage(dirname(__DIR__, 4));
+        $storage = museum_storage(museum_project_root(dirname(__DIR__, 4)));
         foreach ($beilagen->fetchAll(PDO::FETCH_COLUMN) as $pfad) {
             $storage->delete((string) $pfad);
         }
@@ -62,10 +63,29 @@ if (!in_array($aktion, ['prepare', 'cleanup'], true)) {
     exit(2);
 }
 
+// Die Browser-Suite arbeitet nie mit der Entwicklungsdatenbank. Das Backend
+// muss mit docker-compose.e2e.yml laufen, das Datenbank und Ablage umlenkt.
 $config = museum_database_config();
-if ($config['name'] !== 'museum_v2') {
-    fwrite(STDERR, 'E2E-Fixture verweigert Datenbank ' . $config['name'] . "; erwartet wird museum_v2.\n");
+$wurzel = (string) getenv('MUSEUM_PROJECT_ROOT');
+if ($config['name'] !== MUSEUM_E2E_DB || $wurzel === '') {
+    fwrite(STDERR, 'E2E-Fixture verweigert Datenbank ' . $config['name'] . '; erwartet wird ' . MUSEUM_E2E_DB
+        . ". Backend mit docker-compose.e2e.yml starten (siehe src/scripts/run-e2e.ps1).\n");
     exit(2);
+}
+
+if ($aktion === 'prepare') {
+    // Jeder Lauf beginnt mit Grunddaten und leerer Ablage, unabhängig vom Vorlauf.
+    $rootPasswort = trim((string) getenv('MUSEUM_TEST_DB_ROOT_PASS'));
+    if ($rootPasswort === '') {
+        fwrite(STDERR, "E2E-Fixture braucht MUSEUM_TEST_DB_ROOT_PASS, um die Testdatenbank aufzubauen.\n");
+        exit(2);
+    }
+    try {
+        museum_testlauf_vorbereiten($rootPasswort, MUSEUM_E2E_DB, $wurzel);
+    } catch (Throwable $fehler) {
+        fwrite(STDERR, 'E2E-Testdatenbank konnte nicht aufgebaut werden: ' . $fehler->getMessage() . PHP_EOL);
+        exit(1);
+    }
 }
 
 $pdo = museum_create_pdo($config);

@@ -1,21 +1,27 @@
 param(
-    [string]$HostName = 'www48.world4you.com',
-    [string]$UserName = 'meuse24',
-    [string]$RemoteRoot = '/home/.sites/128/site639/web/archiv',
-    [string]$KeyPath = "$env:USERPROFILE\.ssh\museum_world4you_rsa",
-    [switch]$SkipBuild
+    [string]$HostName,
+    [string]$UserName,
+    [string]$RemoteRoot,
+    [string]$KeyPath,
+    [switch]$SkipBuild,
+    [ValidateRange(1, 65535)][int]$SshPort,
+    [string]$PhpExecutable,
+    [switch]$PlanOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $distRoot = Join-Path $projectRoot 'dist'
 
-if ($HostName -notmatch '^[A-Za-z0-9.-]+$' -or $UserName -notmatch '^[A-Za-z0-9._-]+$') {
-    throw 'Ungueltiger SSH-Host oder Benutzername.'
-}
-if ($RemoteRoot -notmatch '^/[A-Za-z0-9._/-]+$') {
-    throw 'Ungueltiger Remote-Pfad.'
-}
+. (Join-Path $PSScriptRoot 'world4you-config.ps1')
+$config = Get-World4YouConfig
+if (-not $PSBoundParameters.ContainsKey('HostName')) { $HostName = $config.HostName }
+if (-not $PSBoundParameters.ContainsKey('UserName')) { $UserName = $config.UserName }
+if (-not $PSBoundParameters.ContainsKey('RemoteRoot')) { $RemoteRoot = $config.RemoteRoot }
+if (-not $PSBoundParameters.ContainsKey('KeyPath')) { $KeyPath = $config.KeyPath }
+if (-not $PSBoundParameters.ContainsKey('SshPort')) { $SshPort = $config.Port }
+if (-not $PSBoundParameters.ContainsKey('PhpExecutable')) { $PhpExecutable = $config.Php }
+Assert-World4YouTarget -Server $HostName -Account $UserName -Php $PhpExecutable -Paths @($RemoteRoot)
 $resolvedKey = (Resolve-Path -LiteralPath $KeyPath).Path
 
 function Invoke-Checked([string]$Command, [string[]]$Arguments) {
@@ -25,6 +31,20 @@ function Invoke-Checked([string]$Command, [string[]]$Arguments) {
     }
 }
 
+if ($PlanOnly) {
+    [ordered]@{
+        environment = $config.Environment
+        url = $config.Url
+        host_name = $HostName
+        port = $SshPort
+        remote_root = $RemoteRoot
+        build = -not $SkipBuild
+        steps = @('schema_check', 'upload', 'replace_dino', 'schema_check')
+    } | ConvertTo-Json
+    exit 0
+}
+
+Write-Host "Deployment: $($config.Environment) / $($config.Url)"
 if (-not $SkipBuild) {
     Push-Location (Join-Path $projectRoot 'src\client')
     try {
@@ -51,9 +71,9 @@ foreach ($relativePath in $required) {
 }
 
 $sshTarget = "$UserName@$HostName"
-$sshOptions = @('-p', '22', '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
-$scpOptions = @('-P', '22', '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
-$schemaCommand = "cd $RemoteRoot && php83 api/bin/migrate-email-auth.php --status"
+$sshOptions = @('-p', [string]$SshPort, '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
+$scpOptions = @('-P', [string]$SshPort, '-i', $resolvedKey, '-c', 'aes256-ctr', '-o', 'MACs=hmac-sha2-256')
+$schemaCommand = "cd $RemoteRoot && $PhpExecutable api/bin/migrate-email-auth.php --status"
 
 Write-Host 'Pruefe produktives Datenbankschema vor dem Upload ...'
 Invoke-Checked 'ssh' ($sshOptions + @($sshTarget, $schemaCommand))

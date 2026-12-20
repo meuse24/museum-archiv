@@ -13,7 +13,7 @@ function assertD7(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertD7($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertD7($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = strtoupper(bin2hex(random_bytes(5)));
 $userId = null;

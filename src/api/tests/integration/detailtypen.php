@@ -13,8 +13,8 @@ function assertDetailtypen(bool $condition, string $message): void
 
 $config = museum_database_config();
 assertDetailtypen(
-    $config['name'] === 'museum_v2',
-    'Integration test refused database ' . $config['name'] . '; expected museum_v2'
+    $config['name'] === 'museum_test',
+    'Integration test refused database ' . $config['name'] . '; expected museum_test'
 );
 
 $pdo = museum_create_pdo($config);

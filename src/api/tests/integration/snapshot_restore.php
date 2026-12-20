@@ -10,10 +10,13 @@ function assertSnapshot(bool $condition, string $message): void
     if (!$condition) { throw new RuntimeException($message); }
 }
 
+// Prüf- und Aufräumläufe nur in der isolierten Testumgebung, nie gegen uploads/.
+require_once __DIR__ . '/../testdatenbank.php';
+museum_testlauf_pruefen();
 $config = museum_database_config();
-assertSnapshot($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertSnapshot($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
-$projectRoot = dirname(__DIR__, 4);
+$projectRoot = museum_project_root(dirname(__DIR__, 4));
 $storage = new LocalStorage($projectRoot);
 $suffix = bin2hex(random_bytes(5));
 $backupRoot = sys_get_temp_dir() . '/museum-snapshot-test-' . $suffix;
@@ -76,6 +79,7 @@ try {
         $ids[] = (int) $pdo->lastInsertId();
     }
 
+    $pdo->exec('UPDATE exponat_beilage SET ist_titelbild = 1 WHERE id = ' . $ids[0]);
     $result = museum_snapshot_erstellen($pdo, $storage, $backupRoot, time(), 90);
     $snapshot = $result['path'];
     assertSnapshot(is_dir($snapshot) && is_file($snapshot . '/manifest.json'), 'Snapshot was not published atomically');
@@ -137,11 +141,15 @@ try {
     );
     $restorePdo->exec((string) file_get_contents($restoreRoot . '/database.sql'));
     assertSnapshot((int) $restorePdo->query("SELECT COUNT(*) FROM exponat WHERE objektnummer = " . $restorePdo->quote($number))->fetchColumn() === 1, 'Empty-database restore lost the exhibit row');
+    assertSnapshot((int) $restorePdo->query('SELECT titelbild_key FROM exponat_beilage WHERE id = ' . $ids[0])->fetchColumn() === 1, 'Restore lost title image');
     $restoredRows = $restorePdo->query('SELECT id, pruefsumme FROM exponat_beilage WHERE exponat_id = ' . $exhibitId . ' ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
     assertSnapshot(count($restoredRows) === 2, 'Empty-database restore lost attachment rows');
     foreach ($fixtureEntries as $entry) {
         assertSnapshot(($restoredRows[$entry['beilage_id']] ?? null) === $entry['sha256'], 'Restored database checksum does not match restored file');
     }
+
+    require_once __DIR__ . '/../initialisierung_probe.php';
+    pruefeInitialisierung($restorePdo, $restoreRoot, $userId);
 
     fwrite(STDOUT, "Snapshot restore checks passed: empty MariaDB, PNG and PDF verified by SHA-256\n");
 } finally {

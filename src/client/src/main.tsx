@@ -31,7 +31,7 @@ const queryClient = new QueryClient({
       // refetchOnWindowFocus bleibt true (default) - für frische Daten
     },
     mutations: {
-      retry: 1,                        // 1 Retry für Mutations
+      retry: false, // Bei Antwortverlust kann der Server bereits gespeichert haben.
     },
   },
 });

@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../src/pdo.php';
 require_once __DIR__ . '/../../src/KatalogZusammenfuehrenService.php';
 
+require_once __DIR__ . '/../../src/ExponatService.php';
+
 function assertMerge(bool $condition, string $message): void
 {
     if (!$condition) {
@@ -12,7 +14,7 @@ function assertMerge(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertMerge($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertMerge($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $service = new KatalogZusammenfuehrenService($pdo);
 $suffix = bin2hex(random_bytes(5));
@@ -53,6 +55,16 @@ try {
     $result = $service->zusammenfuehren('admin', 'zustaende', $sourceId, $targetId);
     assertMerge($result['references_moved'] === 5, 'Expected exactly five moved references');
 
+    $exponate = new ExponatService($pdo);
+    foreach ([1 => ExponatKonfliktException::class, 2 => ExponatValidierungException::class] as $version => $fehler) {
+        try {
+            $exponate->aktualisieren(1, $exponatIds[0], ['version' => $version, 'zustand_id' => $sourceId]);
+            throw new RuntimeException('Merged reference was restored');
+        } catch (ExponatKonfliktException|ExponatValidierungException $e) {
+            assertMerge($e instanceof $fehler, 'Wrong exception after catalog merge');
+        }
+    }
+
     $targetCount = $pdo->prepare('SELECT COUNT(*) FROM exponat WHERE zustand_id = :target_id');
     $targetCount->execute(['target_id' => $targetId]);
     assertMerge((int) $targetCount->fetchColumn() === 5, 'Not all references point to the target');
@@ -75,6 +87,8 @@ try {
     $link->execute(['exponat_id' => $exponatIds[0], 'note_id' => $noteTarget]);
     $service->zusammenfuehren('admin', 'zustandsanmerkungen', $noteSource, $noteTarget);
 
+    assertMerge((int) $pdo->query('SELECT version FROM exponat WHERE id = ' . $exponatIds[0])->fetchColumn() === 3,
+        'm:n merge did not bump version exactly once');
     $linkCount = $pdo->prepare(
         'SELECT COUNT(*) FROM exponat_zustandsanmerkung '
         . 'WHERE exponat_id = :exponat_id AND zustandsanmerkung_id = :note_id'

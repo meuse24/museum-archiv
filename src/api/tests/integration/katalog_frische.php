@@ -66,7 +66,7 @@ function frischeRequest(string $url, string $cookieJar, string $method = 'GET', 
 museum_test_bremse_zuruecksetzen();
 
 $config = museum_database_config();
-assertFrische($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertFrische($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = bin2hex(random_bytes(6));
 $username = 'cat_' . $suffix;

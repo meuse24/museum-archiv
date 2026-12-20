@@ -31,8 +31,10 @@ Optionen:
   --list                Gefundene Tests auflisten, aber nicht ausfuehren
   --help                Diese Hilfe anzeigen
 
-Der Snapshot-Restore-Test benoetigt MUSEUM_TEST_DB_ROOT_PASS und ist wegen
-seiner erweiterten Datenbankrechte standardmaessig nicht Teil des Testlaufs.
+Jeder Lauf baut die Testdatenbank museum_test und eine eigene Ablage neu auf.
+Dafuer wird MUSEUM_TEST_DB_ROOT_PASS benoetigt. Die Entwicklungsdatenbank
+museum_v2 und das Verzeichnis uploads/ bleiben unberuehrt. Der
+Snapshot-Restore-Test ist wegen seiner Laufzeit standardmaessig ausgelassen.
 TEXT);
 }
 
@@ -160,18 +162,19 @@ try {
         exit(0);
     }
 
-    $datenbank = trim((string) getenv('MUSEUM_DB_NAME'));
-    if ($datenbank !== 'museum_v2') {
-        throw new RuntimeException(
-            'Testlauf verweigert Datenbank ' . ($datenbank === '' ? '(nicht gesetzt)' : $datenbank)
-            . '; MUSEUM_DB_NAME muss museum_v2 sein.'
-        );
+    // Die Tests laufen nie gegen die Entwicklungsdatenbank, sondern gegen eine
+    // frisch aufgebaute Testdatenbank mit eigener Ablage.
+    $rootPasswort = trim((string) getenv('MUSEUM_TEST_DB_ROOT_PASS'));
+    if ($rootPasswort === '') {
+        throw new RuntimeException('MUSEUM_TEST_DB_ROOT_PASS fehlt: Ohne Root-Zugang kann die Testdatenbank nicht aufgebaut werden.');
     }
-    if ($optionen['include_snapshot'] && trim((string) getenv('MUSEUM_TEST_DB_ROOT_PASS')) === '') {
-        throw new RuntimeException('--include-snapshot benoetigt MUSEUM_TEST_DB_ROOT_PASS.');
-    }
+    require_once __DIR__ . DIRECTORY_SEPARATOR . 'testdatenbank.php';
+    $umgebung = museum_testlauf_vorbereiten($rootPasswort);
 
-    fwrite(STDOUT, sprintf("PHP-Integrationssuite: %d Tests\n\n", count($tests)));
+    fwrite(STDOUT, sprintf(
+        "PHP-Integrationssuite: %d Tests\nTestdatenbank %s neu aufgebaut, Ablage %s\n\n",
+        count($tests), $umgebung['datenbank'], $umgebung['wurzel']
+    ));
     $start = microtime(true);
     $bestanden = 0;
     $fehlgeschlagen = [];

@@ -1,3 +1,4 @@
+import { invalidateExhibitQueries } from '../api/exhibitCache';
 import {
   Alert,
   Box,
@@ -62,7 +63,7 @@ export function CatalogAdminPage() {
   // Nicht nur die eigene Liste: ein umbenannter Wert muss auch in Wizard,
   // Listenfilter und Berichten sofort neu geladen werden.
   const refresh = async () => {
-    await invalidateCatalogQueries(queryClient);
+    await Promise.all([invalidateCatalogQueries(queryClient), invalidateExhibitQueries(queryClient)]);
   };
   const createMutation = useMutation({
     mutationFn: () => createCatalogItem(resourceKey, {

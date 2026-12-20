@@ -25,7 +25,7 @@ const adminAreas: Array<{ title: string; description: string; to: string; icon: 
   },
   {
     title: 'Wartung',
-    description: 'Speicherzustand, Datenkonsistenz und Aufräumarbeiten prüfen.',
+    description: 'Speicher und Daten prüfen, aufräumen oder das Archiv neu initialisieren.',
     to: '/admin/wartung',
     icon: <BuildRoundedIcon />,
   },

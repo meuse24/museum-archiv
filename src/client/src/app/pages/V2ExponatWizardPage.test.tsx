@@ -100,10 +100,13 @@ describe('V2ExponatWizardPage', () => {
       </MemoryRouter>,
     );
 
+    const listKey = ['exponate', 'status=entwurf'];
+    queryClient.setQueryData(listKey, []);
     await selectOption(user, 'Zuordnung', 'Uniformierung');
     expect(await screen.findByText('Detailtyp automatisch: Dienstgradabzeichen')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Entwurf anlegen und weiter' }));
     expect(mocks.create).toHaveBeenCalledWith(4);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
 
     await selectOption(user, 'Träger', 'Kragen');
     await selectOption(user, 'Verwendungsgruppe', 'Dienstführung');
@@ -139,9 +142,11 @@ describe('V2ExponatWizardPage', () => {
       erfassungs_status: 'abgeschlossen',
     }));
     expect(await screen.findByText(/EXP-2026-0001 wurde als abgeschlossen gespeichert/)).toBeInTheDocument();
+    queryClient.setQueryData(listKey, []);
     await user.click(screen.getByRole('button', { name: 'Weiteres gleichartiges Exponat erfassen' }));
     expect(mocks.duplicate).toHaveBeenCalledWith(99);
     expect(await screen.findByText(/EXP-2026-0002 · Dienstgradabzeichen/)).toBeInTheDocument();
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
 
     // Die Serienerfassung uebernimmt Werte - und sagt es. Frueher tat das

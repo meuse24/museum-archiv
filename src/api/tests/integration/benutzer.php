@@ -25,7 +25,7 @@ final class BenutzerTestMailer implements MuseumMailer
 }
 
 $config = museum_database_config();
-assertBenutzer($config['name'] === 'museum_v2', 'Integration test refused database ' . $config['name']);
+assertBenutzer($config['name'] === 'museum_test', 'Integration test refused database ' . $config['name']);
 $pdo = museum_create_pdo($config);
 $repository = new BenutzerRepository($pdo);
 $tokens = new BenutzerTokenService($pdo);

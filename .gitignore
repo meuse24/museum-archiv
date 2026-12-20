@@ -8,7 +8,11 @@ src/client/vite.config.d.ts
 /uploads/
 /pictures/
 .env
-.env.*.local
+.env.*
+!.env.example
+!.env.deployment.example
+/ftp.txt
+/ftps.txt
 *.log
 .DS_Store
 Thumbs.db
@@ -19,6 +23,10 @@ src/config/webdav.remote.php
 src/config/mail.remote.php
 src/config/storage.profile.php
 src/config/log.php
+src/config/system.profile.php
+src/config/*.remote.php
+src/config/*.key
+src/config/*.pem
 src/api/vendor/
 # Scratch notes with access data. The credentials belong in
 # src/config/webdav.remote.php, not next to the source.

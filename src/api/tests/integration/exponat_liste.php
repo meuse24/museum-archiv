@@ -12,7 +12,7 @@ function assertD1(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertD1($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertD1($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $repository = new ExponatListeRepository($pdo);
 $suffix = strtoupper(bin2hex(random_bytes(5)));

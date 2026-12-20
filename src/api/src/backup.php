@@ -139,6 +139,14 @@ function museum_backup_dump_sql(PDO $pdo): string
         $output .= "\n";
     }
 
+    // Generierte Spalten berechnet MariaDB beim Import selbst.
+    $generated = [];
+    $columns = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND IS_GENERATED = 'ALWAYS'");
+    foreach ($columns->fetchAll(PDO::FETCH_NUM) as [$table, $column]) {
+        $generated[$table][$column] = true;
+    }
+
     foreach ($tables as $table) {
         $quoted = '`' . str_replace('`', '``', $table) . '`';
 
@@ -159,6 +167,9 @@ function museum_backup_dump_sql(PDO $pdo): string
             $cols = [];
             $vals = [];
             foreach ($row as $col => $val) {
+                if (isset($generated[$table][$col])) {
+                    continue;
+                }
                 $cols[] = '`' . str_replace('`', '``', (string) $col) . '`';
                 $vals[] = $val === null ? 'NULL' : $pdo->quote((string) $val);
             }
@@ -244,7 +255,9 @@ function museum_backup_verify_sql(PDO $pdo, string $sql): array
     // Views muessen mit: ein Dump ohne die Pruef-Views importiert zwar, laesst
     // aber Prueflisten und Wertbericht danach ins Leere laufen.
     foreach ($views as $view) {
-        if (!str_contains($sql, 'VIEW `' . $view . '`')) {
+        $pattern = '/^CREATE\h+(?:ALGORITHM\h*=\h*\w+\h+)?(?:SQL SECURITY (?:DEFINER|INVOKER)\h+)?VIEW `'
+            . preg_quote($view, '/') . '`\h+AS\h+/mi';
+        if (!preg_match($pattern, $sql)) {
             $fehlend[] = $view . ' (View)';
         }
     }

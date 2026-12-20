@@ -13,7 +13,7 @@ function assertKatalogverwaltung(bool $condition, string $message): void
 }
 
 $config = museum_database_config();
-assertKatalogverwaltung($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertKatalogverwaltung($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $verwaltung = new KatalogVerwaltungService($pdo);
 $lesen = new KatalogRepository($pdo);

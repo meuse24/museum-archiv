@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/pdo.php';
+require_once __DIR__ . '/../../src/storage.php';
 require_once __DIR__ . '/testumgebung.php';
 
 function assertExponatHttp(bool $condition, string $message): void
@@ -82,8 +83,11 @@ function exponatHttpDownload(string $url, string $cookieJar, array $headers = []
 
 museum_test_bremse_zuruecksetzen();
 
+// Prüf- und Aufräumläufe nur in der isolierten Testumgebung, nie gegen uploads/.
+require_once __DIR__ . '/../testdatenbank.php';
+museum_testlauf_pruefen();
 $config = museum_database_config();
-assertExponatHttp($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertExponatHttp($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $suffix = bin2hex(random_bytes(6));
 $username = 'http_' . $suffix;
@@ -321,7 +325,7 @@ try {
     $storedImage = $pdo->prepare('SELECT relativer_pfad, dateiname, mime_typ, dateigroesse, pruefsumme FROM exponat_beilage WHERE id = :id');
     $storedImage->execute(['id' => $imageUpload['body']['id']]);
     $storedImage = $storedImage->fetch();
-    $storedImagePath = dirname(__DIR__, 4) . '/uploads/' . $storedImage['relativer_pfad'] . $storedImage['dateiname'];
+    $storedImagePath = museum_project_root(dirname(__DIR__, 4)) . '/uploads/' . $storedImage['relativer_pfad'] . $storedImage['dateiname'];
     $storedDimensions = getimagesize($storedImagePath);
     assertExponatHttp(
         str_ends_with($storedImage['dateiname'], '.jpg')
@@ -345,8 +349,8 @@ try {
     $storedPdf = $pdo->prepare('SELECT CONCAT(relativer_pfad, dateiname) AS path, pruefsumme FROM exponat_beilage WHERE id = :id');
     $storedPdf->execute(['id' => $uploaded['body']['id']]);
     $storedPdf = $storedPdf->fetch();
-    $storedPdfPath = dirname(__DIR__, 4) . '/uploads/' . (string) $storedPdf['path'];
-    $cacheTestPath = dirname(__DIR__, 4) . '/uploads/.cache/' . substr((string) $storedPdf['pruefsumme'], 0, 2) . '/' . $storedPdf['pruefsumme'] . '.bin';
+    $storedPdfPath = museum_project_root(dirname(__DIR__, 4)) . '/uploads/' . (string) $storedPdf['path'];
+    $cacheTestPath = museum_project_root(dirname(__DIR__, 4)) . '/uploads/.cache/' . substr((string) $storedPdf['pruefsumme'], 0, 2) . '/' . $storedPdf['pruefsumme'] . '.bin';
     @unlink($storedPdfPath);
     $cachedDownload = exponatHttpDownload($downloadUrl, $cookieJar);
     assertExponatHttp($cachedDownload['status'] === 200 && $cachedDownload['body'] === $download['body'], 'Second download missed the server cache');
@@ -456,7 +460,7 @@ try {
     }
     putenv('MUSEUM_IMAGE_MAX_EDGE_PX');
     foreach ($attachmentPaths as $attachmentPath) {
-        $absolute = dirname(__DIR__, 4) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
+        $absolute = museum_project_root(dirname(__DIR__, 4)) . '/uploads/' . str_replace('\\', '/', (string) $attachmentPath);
         if (is_file($absolute)) { @unlink($absolute); }
     }
 }

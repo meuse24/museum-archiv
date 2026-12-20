@@ -1,3 +1,5 @@
+import { catalogSelection } from './catalogSelection';
+import { invalidateExhibitQueries } from '../api/exhibitCache';
 import {
   Alert,
   Box,
@@ -295,6 +297,7 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
   const createMutation = useMutation({
     mutationFn: (id: number) => createV2ExhibitDraft(id),
     onSuccess: (created) => {
+      void invalidateExhibitQueries(queryClient);
       setDraft(created);
       setStep(1);
       toast.success(`Entwurf ${created.objektnummer} angelegt`);
@@ -336,8 +339,7 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
       });
     },
     onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: ['exponate'] });
-      queryClient.invalidateQueries({ queryKey: ['exponat'] });
+      void invalidateExhibitQueries(queryClient);
       setDraft(saved);
       setFinished(saved);
       setSubmitError(null);
@@ -348,6 +350,7 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
   const seriesMutation = useMutation({
     mutationFn: (sourceId: number) => duplicateV2Exhibit(sourceId),
     onSuccess: (copy) => {
+      void invalidateExhibitQueries(queryClient);
       setDraft(copy);
       setFinished(null);
       setSubmitError(null);
@@ -421,14 +424,14 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
 
       {step === 0 && (
         <Stack spacing={2}>
-          <TextField select label="Zuordnung" value={zuordnungId} onChange={(event) => {
+          <TextField select label="Zuordnung" {...catalogSelection(zuordnungId, zuordnungen.data)} onChange={(event) => {
             setZuordnungId(event.target.value);
             setDetailtypId('');
           }} required>
             {(zuordnungen.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           {(detailtypen.data?.length ?? 0) > 1 && (
-            <TextField select label="Detailtyp" value={detailtypId} onChange={(event) => setDetailtypId(event.target.value)} required>
+            <TextField select label="Detailtyp" {...catalogSelection(detailtypId, detailtypen.data)} onChange={(event) => setDetailtypId(event.target.value)} required>
               {detailtypen.data?.map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
             </TextField>
           )}
@@ -501,17 +504,17 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
           <MultiSelectField label="Epochen" value={ground.epocheIds} onChange={(selected) => setGround({ ...ground, epocheIds: ids(selected) })} helperText={MEHRFACHAUSWAHL_HINWEIS} required>
             {epochOptions.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
           </MultiSelectField>
-          <TextField select label="Standort" value={ground.standortId} onChange={(event) => setGround({ ...ground, standortId: event.target.value, raumId: '', ablageId: '' })} required>
+          <TextField select label="Standort" {...catalogSelection(ground.standortId, standorte.data)} onChange={(event) => setGround({ ...ground, standortId: event.target.value, raumId: '', ablageId: '' })} required>
             {(standorte.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
-          <TextField select label="Raum" value={ground.raumId} onChange={(event) => setGround({ ...ground, raumId: event.target.value, ablageId: '' })} disabled={!ground.standortId}>
+          <TextField select label="Raum" {...catalogSelection(ground.raumId, raeume.data, !ground.standortId)} onChange={(event) => setGround({ ...ground, raumId: event.target.value, ablageId: '' })}>
             {(raeume.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
-          <TextField select label="Ablage" value={ground.ablageId} onChange={(event) => setGround({ ...ground, ablageId: event.target.value })} disabled={!ground.raumId}>
+          <TextField select label="Ablage" {...catalogSelection(ground.ablageId, ablagen.data, !ground.raumId)} onChange={(event) => setGround({ ...ground, ablageId: event.target.value })}>
             {(ablagen.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           <TextField label="Fach/Schublade" value={ground.ablageFach} onChange={(event) => setGround({ ...ground, ablageFach: event.target.value })} />
-          <TextField select label="Herkunft" value={ground.herkunftsartId} onChange={(event) => setGround({ ...ground, herkunftsartId: event.target.value })} required>
+          <TextField select label="Herkunft" {...catalogSelection(ground.herkunftsartId, herkunftsarten.data)} onChange={(event) => setGround({ ...ground, herkunftsartId: event.target.value })} required>
             {(herkunftsarten.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -519,13 +522,13 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
             <TextField label="Herkunftsjahr" type="number" value={ground.herkunftJahr} onChange={(event) => setGround({ ...ground, herkunftJahr: event.target.value })} inputProps={{ min: 1800, max: 2200 }} />
           </Stack>
           <TextField label="Herkunftsakte" value={ground.herkunftAkte} onChange={(event) => setGround({ ...ground, herkunftAkte: event.target.value })} />
-          <TextField select label="Zustand" value={ground.zustandId} onChange={(event) => setGround({ ...ground, zustandId: event.target.value })} required>
+          <TextField select label="Zustand" {...catalogSelection(ground.zustandId, zustaende.data)} onChange={(event) => setGround({ ...ground, zustandId: event.target.value })} required>
             {(zustaende.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           <MultiSelectField label="Zustandsanmerkungen" value={ground.zustandsanmerkungIds} onChange={(selected) => setGround({ ...ground, zustandsanmerkungIds: ids(selected) })} helperText={MEHRFACHAUSWAHL_HINWEIS}>
             {(zustandsanmerkungen.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </MultiSelectField>
-          <TextField select label="Verfügbarkeit" value={ground.verfuegbarkeitId} onChange={(event) => setGround({ ...ground, verfuegbarkeitId: event.target.value })}>
+          <TextField select label="Verfügbarkeit" {...catalogSelection(ground.verfuegbarkeitId, verfuegbarkeiten.data)} onChange={(event) => setGround({ ...ground, verfuegbarkeitId: event.target.value })}>
             {(verfuegbarkeiten.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>
           <FormControlLabel control={<Checkbox checked={ground.istVersichert} onChange={(event) => setGround({ ...ground, istVersichert: event.target.checked })} />} label="Versichert" />
@@ -534,7 +537,7 @@ function WizardForm({ existing }: { existing: ExponatFormular | null }) {
             <TextField label="Wert in EUR" type="number" value={ground.wertBetrag} onChange={(event) => setGround({ ...ground, wertBetrag: event.target.value })} inputProps={{ min: 0, step: '0.01' }} />
             <TextField label="Bewertungsjahr" type="number" value={ground.wertJahr} onChange={(event) => setGround({ ...ground, wertJahr: event.target.value })} inputProps={{ min: 1900, max: 2200 }} />
           </Stack>
-          <TextField select label="Schätzer" value={ground.schaetzerId} onChange={(event) => setGround({ ...ground, schaetzerId: event.target.value })}>
+          <TextField select label="Schätzer" {...catalogSelection(ground.schaetzerId, schaetzer.data)} onChange={(event) => setGround({ ...ground, schaetzerId: event.target.value })}>
             <MenuItem value="">Nicht angegeben</MenuItem>
             {(schaetzer.data ?? []).map((item) => <MenuItem key={item.id} value={item.id}>{item.bezeichnung}</MenuItem>)}
           </TextField>

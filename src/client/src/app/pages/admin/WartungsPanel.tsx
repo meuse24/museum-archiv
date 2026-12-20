@@ -26,6 +26,7 @@ import {
   type WartungsLauf,
 } from '../../api/wartung';
 import { checkLabel } from '../reportUtils';
+import { Systeminitialisierung } from './Systeminitialisierung';
 import { AdminSection } from './AdminSection';
 import { befundText, bewerteWartung, formatiereBytes, wartungsFehlerText } from './wartungUtils';
 
@@ -79,6 +80,7 @@ export function WartungsPanel({ headingLevel = 'h2' }: { headingLevel?: 'h1' | '
           variant="outlined"
           size="small"
           onClick={() => {
+            void queryClient.invalidateQueries({ queryKey: ['systemprofil'] });
             void refetch();
             void speicher.refetch();
             void health.refetch();
@@ -286,6 +288,8 @@ export function WartungsPanel({ headingLevel = 'h2' }: { headingLevel?: 'h1' | '
           </Typography>
         </Stack>
       )}
+
+      <Systeminitialisierung gesperrt={aufraeumen.isPending} nachReset={() => setErgebnis(null)} />
 
       <Dialog open={frageOffen} onClose={() => setFrageOffen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Aufraeumen ausfuehren?</DialogTitle>

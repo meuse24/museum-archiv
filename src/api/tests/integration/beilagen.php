@@ -41,10 +41,13 @@ final class VanishingChecksumStorage implements MuseumStorage
     public function listFiles(string $prefix, ?float $deadline = null, ?array $cursor = null): array { return $this->inner->listFiles($prefix, $deadline, $cursor); }
 }
 
+// Prüf- und Aufräumläufe nur in der isolierten Testumgebung, nie gegen uploads/.
+require_once __DIR__ . '/../testdatenbank.php';
+museum_testlauf_pruefen();
 $config = museum_database_config();
-assertAttachment($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertAttachment($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
-$projectRoot = dirname(__DIR__, 4);
+$projectRoot = museum_project_root(dirname(__DIR__, 4));
 $storage = museum_storage($projectRoot);
 $suffix = bin2hex(random_bytes(5));
 $paths = [];

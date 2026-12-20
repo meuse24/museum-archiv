@@ -1,3 +1,4 @@
+import { invalidateExhibitQueries } from '../api/exhibitCache';
 import {
   Alert,
   Box,
@@ -95,7 +96,7 @@ export function V2AttachmentsPage() {
   const toast = useToast();
   const queryKey = ['v2-attachments', id];
   const list = useQuery({ queryKey, queryFn: () => listAttachments(id), enabled: validId });
-  const refresh = () => queryClient.invalidateQueries({ queryKey });
+  const refresh = () => invalidateExhibitQueries(queryClient);
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
       // Dateitypen zuerst vollstaendig pruefen: Sonst laedt die erste Datei

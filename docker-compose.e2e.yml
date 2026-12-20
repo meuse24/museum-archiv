@@ -5,3 +5,7 @@ services:
       # dieses isolierten Testlaufs wird das allgemeine Limit angehoben.
       # Login-, Token- und Mailgrenzen bleiben davon unberuehrt.
       MUSEUM_RATE_LIMIT_PER_MINUTE: "600"
+      # Eigene Datenbank und Ablage: Die Browser-Suite beruehrt weder museum_v2
+      # noch uploads/ oder backups/. Die Fixture baut beides je Lauf neu auf.
+      MUSEUM_DB_NAME: museum_e2e
+      MUSEUM_PROJECT_ROOT: /tmp/museum-e2e

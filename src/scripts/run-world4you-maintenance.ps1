@@ -6,14 +6,14 @@ param(
     [string]$Mode = 'auto',
     [ValidateRange(1, 3650)]
     [int]$RetentionDays = 90,
-    [string]$SshHost = 'www48.world4you.com',
-    [string]$SshUser = 'meuse24',
+    [string]$SshHost,
+    [string]$SshUser,
     [ValidateRange(1, 65535)]
-    [int]$SshPort = 22,
-    [string]$IdentityFile = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.ssh\museum_world4you_rsa'),
-    [string]$RemoteAppRoot = '/home/.sites/128/site639/web/archiv',
-    [string]$RemoteBackupRoot = '/home/.sites/128/site639/backups/museum-archiv',
-    [string]$PhpExecutable = 'php83',
+    [int]$SshPort,
+    [string]$IdentityFile,
+    [string]$RemoteAppRoot,
+    [string]$RemoteBackupRoot,
+    [string]$PhpExecutable,
     [string]$SshExecutable = 'ssh',
     [string]$ScpExecutable = 'scp',
     [switch]$PlanOnly
@@ -30,11 +30,16 @@ $effectiveMode = if ($Mode -eq 'auto') {
     $Mode
 }
 
-foreach ($value in @($SshHost, $SshUser, $RemoteAppRoot, $RemoteBackupRoot, $PhpExecutable)) {
-    if ($value -notmatch '^[A-Za-z0-9._/@-]+$') {
-        throw 'unsafe_remote_configuration'
-    }
-}
+. (Join-Path $PSScriptRoot 'world4you-config.ps1')
+$config = Get-World4YouConfig
+if (-not $PSBoundParameters.ContainsKey('SshHost')) { $SshHost = $config.HostName }
+if (-not $PSBoundParameters.ContainsKey('SshUser')) { $SshUser = $config.UserName }
+if (-not $PSBoundParameters.ContainsKey('IdentityFile')) { $IdentityFile = $config.KeyPath }
+if (-not $PSBoundParameters.ContainsKey('SshPort')) { $SshPort = $config.Port }
+if (-not $PSBoundParameters.ContainsKey('RemoteAppRoot')) { $RemoteAppRoot = $config.RemoteRoot }
+if (-not $PSBoundParameters.ContainsKey('RemoteBackupRoot')) { $RemoteBackupRoot = $config.BackupRoot }
+if (-not $PSBoundParameters.ContainsKey('PhpExecutable')) { $PhpExecutable = $config.Php }
+Assert-World4YouTarget -Server $SshHost -Account $SshUser -Php $PhpExecutable -Paths @($RemoteAppRoot, $RemoteBackupRoot)
 
 $sshTarget = "$SshUser@$SshHost"
 # World4You und das Windows-OpenSSH in der Betriebsumgebung handeln in der
@@ -59,6 +64,7 @@ if ($effectiveMode -eq 'monthly') {
 
 if ($PlanOnly) {
     [ordered]@{
+        environment = $config.Environment
         requested_mode = $Mode
         mode = $effectiveMode
         retention_days = $RetentionDays

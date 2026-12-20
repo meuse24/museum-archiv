@@ -40,6 +40,8 @@ describe('V2AttachmentsPage', () => {
   it('lädt per Dropzone hoch und verdrahtet Sortierung, Titelbild, Metadaten und Löschen', async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const detailKey = ['exponat', 'ansicht', 42];
+    queryClient.setQueryData(detailKey, { beilagen: [] });
     const { container } = render(
       <MemoryRouter initialEntries={['/exponate/42/beilagen']}>
         <QueryClientProvider client={queryClient}>
@@ -52,6 +54,7 @@ describe('V2AttachmentsPage', () => {
     const file = new File(['photo'], 'neu.jpg', { type: 'image/jpeg' });
     fireEvent.drop(screen.getByRole('button', { name: 'Beilagen hier ablegen' }), { dataTransfer: { files: [file] } });
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith(42, file));
+    await waitFor(() => expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true));
 
     await user.click(screen.getAllByRole('button', { name: 'Nach unten' })[0]);
     expect(mocks.reorder).toHaveBeenCalledWith(42, [2, 1]);

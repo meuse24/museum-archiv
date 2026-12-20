@@ -47,6 +47,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: Europe/Vienna
+      MUSEUM_SYSTEMINIT: ${MUSEUM_SYSTEMINIT:-1}
       MUSEUM_DB_PROFILE: local
       MUSEUM_STORAGE_PROFILE: local
       MUSEUM_DB_HOST: mariadb

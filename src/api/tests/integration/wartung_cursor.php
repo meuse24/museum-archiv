@@ -138,7 +138,7 @@ function cursorRemoveTree(string $directory): void
 }
 
 $config = museum_database_config();
-assertCursor($config['name'] === 'museum_v2', 'Integration test requires museum_v2');
+assertCursor($config['name'] === 'museum_test', 'Integration test requires museum_test');
 $pdo = museum_create_pdo($config);
 $root = sys_get_temp_dir() . '/museum-cursor-' . bin2hex(random_bytes(6));
 mkdir($root . '/uploads', 0775, true);
