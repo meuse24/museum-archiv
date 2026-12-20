@@ -204,6 +204,12 @@ Release-ID steht am Ende der Ausgabe:
 powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1 -Rollback <Release-ID>
 ```
 
+Passt die Vorversion nicht mehr zur Datenbank, bleibt das aktuelle Release aktiv.
+
+Meldet das Skript „Ein anderes Deployment laeuft“, obwohl sicher keines mehr
+läuft, wurde eines unterbrochen. Dann einmal `-Unlock <Release-ID>` mit der
+angezeigten ID aufrufen und das Deployment wiederholen.
+
 Braucht eine neue Version eine Änderung am Datenbankschema, kommt dazu eine
 **Vorwärtsmigration** über SSH. Sie steht dann in den Versionshinweisen und
 in [`deployment.md`, Abschnitt 2](deployment.md#2--datenbank-einrichten-einmalig).

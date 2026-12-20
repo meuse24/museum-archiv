@@ -27,18 +27,40 @@ $pdo = museum_create_pdo($db);
 
 // --- Schemavergleich: Der Parser muss jede Spalte des DDL finden. ---
 $soll = Deploymentpruefung::sollSchema((string) file_get_contents($quelle . '/database/v2/01_ddl.sql'));
-$ist = [];
-foreach ($pdo->query("SELECT c.TABLE_NAME, c.COLUMN_NAME FROM information_schema.COLUMNS c
-    JOIN information_schema.TABLES t USING (TABLE_SCHEMA, TABLE_NAME)
-    WHERE c.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
-    ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION")->fetchAll(PDO::FETCH_NUM) as [$tabelle, $spalte]) {
-    $ist[$tabelle][] = $spalte;
+$ist = Deploymentpruefung::istSchema($pdo);
+foreach ([&$soll, &$ist] as &$schema) {
+    ksort($schema['tabellen']);
+    foreach (['views', 'eindeutig', 'fremdschluessel'] as $teil) { sort($schema[$teil]); }
 }
-ksort($soll['tabellen']);
-ksort($ist);
-pruefeDeployment($soll['tabellen'] === $ist && count($soll['views']) === 4, 'DDL und Datenbank weichen ab');
+unset($schema);
+foreach ($soll as $teil => $werte) {
+    pruefeDeployment($werte !== [] && $werte === $ist[$teil], "DDL und Datenbank weichen ab: $teil");
+}
 $pruefung = new Deploymentpruefung($quelle);
-pruefeDeployment($pruefung->schema($pdo) === [], 'Vollstaendiges Schema abgelehnt');
+pruefeDeployment($pruefung->schema($pdo) === [] && $pruefung->hinweise === [], 'Vollstaendiges Schema abgelehnt');
+// Ohne CASCADE scheitert jeder Reset, ein breiteres Feld darf den Rollback dagegen nicht verhindern.
+$pdo->exec('ALTER TABLE exponat_epoche DROP FOREIGN KEY fk_ee_exponat');
+$pdo->exec('ALTER TABLE exponat_epoche ADD CONSTRAINT fk_ee_exponat FOREIGN KEY (exponat_id) REFERENCES exponat(id)');
+$pdo->exec('ALTER TABLE katalog_raum DROP INDEX uq_raum_code');
+$pdo->exec('ALTER TABLE exponat MODIFY modell VARCHAR(300) NULL');
+try {
+    $fehler = implode('|', $pruefung->schema($pdo));
+} finally {
+    $pdo->exec('ALTER TABLE exponat MODIFY modell VARCHAR(255) NULL');
+    $pdo->exec('ALTER TABLE katalog_raum ADD UNIQUE KEY uq_raum_code (code)');
+    $pdo->exec('ALTER TABLE exponat_epoche DROP FOREIGN KEY fk_ee_exponat');
+    $pdo->exec('ALTER TABLE exponat_epoche ADD CONSTRAINT fk_ee_exponat FOREIGN KEY (exponat_id) REFERENCES exponat(id) ON DELETE CASCADE');
+}
+pruefeDeployment($fehler === 'Eindeutiger Index fehlt: katalog_raum(code)|Fremdschluessel fehlt: exponat_epoche.exponat_id -> exponat.id CASCADE'
+    && count($pruefung->hinweise) === 1 && str_contains($pruefung->hinweise[0], 'exponat.modell'), "Strukturfehler falsch bewertet: $fehler");
+
+// --- PHP-Erweiterungen ---
+$ohne = static fn (string $fehlend): callable => static fn (string $name): bool => $name !== $fehlend;
+pruefeDeployment($pruefung->php('staging') === [], 'Vollstaendiges PHP abgelehnt');
+pruefeDeployment($pruefung->php('production', $ohne('mbstring')) !== [], 'Fehlendes mbstring akzeptiert');
+pruefeDeployment($pruefung->php('staging', $ohne('gd')) !== [], 'Fehlendes gd im Testbetrieb akzeptiert');
+pruefeDeployment($pruefung->php('production', $ohne('gd')) === [] && str_contains(end($pruefung->hinweise), 'gd'),
+    'Fehlendes gd im Echtbetrieb falsch bewertet');
 $pdo->exec('ALTER TABLE exponat_beilage RENAME COLUMN datei_fehlt TO datei_weg');
 $pdo->exec('RENAME TABLE exponat_akte TO probe_akte');
 try {
@@ -116,6 +138,9 @@ try {
     pruefeDeployment(!is_link("$root/.deploy/$a/neu/config") && !is_link("$root/.deploy/$a/neu/uploads"), 'Verlinkung blieb bestehen');
     $ok('aktivieren', $root, $a);
     $ok('abschliessen', $root, $a);
+    [$code, $ausgabe] = $sh('rollback-vorbereiten', $root, $a);
+    pruefeDeployment($code !== 0 && str_contains($ausgabe, 'Keine Vorversion') && is_file("$root/index.html")
+        && !file_exists("$root/.deploy/sperre"), 'Rollback nach Erstinstallation akzeptiert');
     pruefeDeployment(file_get_contents("$root/index.html") === 'v1', 'Erstinstallation nicht aktiv');
     pruefeDeployment($sh('vorbereiten', $root, $a, 'erstinstallation')[0] !== 0, 'Erstinstallation ueber Bestand akzeptiert');
 
@@ -125,6 +150,17 @@ try {
     touch("$root/assets/uralt.js", time() - 30 * 86400);
     $b = '20260102-000000-bbbbbbbb';
     $ok('vorbereiten', $root, $b, 'aktualisierung');
+    // Ein zweites Deployment bekommt die Sperre nicht und laesst das erste unberuehrt.
+    $x = '20260102-000000-eeeeeeee';
+    [$code, $ausgabe] = $sh('vorbereiten', $root, $x, 'aktualisierung');
+    pruefeDeployment($code !== 0 && str_contains($ausgabe, $b) && !file_exists("$root/.deploy/$x")
+        && file_get_contents("$root/.deploy/sperre") === "$b\n", 'Paralleles Deployment akzeptiert');
+    foreach (['aktivieren', 'abschliessen', 'verwerfen', 'zurueck', 'freigeben'] as $aktion) {
+        pruefeDeployment($sh($aktion, $root, $x)[0] !== 0, "$aktion ohne Sperre akzeptiert");
+    }
+    // Halb hochgeladen: Rueckschalten darf die laufende Anwendung nicht wegschieben.
+    $ok('zurueck', $root, $b);
+    pruefeDeployment(file_get_contents("$root/index.html") === 'v1', 'Rueckschalten ohne Umschalten verschob die Anwendung');
     $hochladen($b, 'v2');
     $ok('aktivieren', $root, $b);
     pruefeDeployment(file_get_contents("$root/index.html") === 'v2' && !file_exists("$root/api/entfernt.php")
@@ -132,6 +168,17 @@ try {
         'Umschalten fehlerhaft');
     pruefeDeployment(is_file("$root/config/db.remote.php") && is_file("$root/uploads/.htaccess"), 'Konfiguration beruehrt');
     pruefeDeployment($sh('verwerfen', $root, $b)[0] !== 0 && is_file("$root/.deploy/$b/alt/index.html"), 'Vorversion geloescht');
+    $ok('abschliessen', $root, $b);
+    $ok('rollback-vorbereiten', $root, $b);
+    $ok('vorversion-pruefen', $root, $b, PHP_BINARY, 'production');
+    pruefeDeployment($sh('vorversion-pruefen', $root, $b, PHP_BINARY, 'staging')[0] !== 0
+        && file_get_contents("$root/index.html") === 'v2', 'Unpassende Vorversion akzeptiert');
+    // Vorversion faellt durch: bisheriges Release wieder aktivieren, Rollback bleibt moeglich.
+    $ok('zurueck', $root, $b);
+    $ok('aktivieren', $root, $b);
+    $ok('freigeben', $root, $b);
+    pruefeDeployment(file_get_contents("$root/index.html") === 'v2' && !file_exists("$root/.deploy/sperre"), 'Reaktivierung fehlerhaft');
+    $ok('rollback-vorbereiten', $root, $b);
     $ok('zurueck', $root, $b);
     $ok('zurueck', $root, $b);
     pruefeDeployment(file_get_contents("$root/index.html") === 'v1' && is_file("$root/api/entfernt.php")
@@ -151,7 +198,13 @@ try {
         pruefeDeployment(file_get_contents("$root/$datei") === 'v1', "Abbruch liess $datei im falschen Stand");
     }
     pruefeDeployment(is_file("$root/api/entfernt.php") && !is_file("$root/assets/v3.js"), 'Abbruch liess einen Mischstand');
-    $ok('verwerfen', $root, $c);
+    // Harter Abbruch (SIGKILL) beim selben Schritt, danach -Unlock.
+    file_put_contents("$root/mv-bin/mv", "#!/bin/sh\ncase \"\$1\" in */neu/dino) kill -9 \$PPID; exit 1;; esac\nexec /bin/mv \"\$@\"\n");
+    deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'aktivieren', $root, $c]);
+    pruefeDeployment(!file_exists("$root/dino") && is_file("$root/.deploy/sperre"), 'Harter Abbruch nicht nachgestellt');
+    $ok('freigeben', $root, $c);
+    pruefeDeployment(file_get_contents("$root/dino/index.html") === 'v1' && is_file("$root/api/entfernt.php")
+        && !file_exists("$root/.deploy/$c") && !file_exists("$root/.deploy/sperre"), 'Freigabe liess einen Mischstand');
 } finally {
     museum_test_verzeichnis_leeren($root);
 }

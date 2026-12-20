@@ -135,9 +135,10 @@ writeFileSync(
   ].join('\n'),
 );
 
-// Pruefsummen aller uebertragenen Dateien. Das Deployment erkennt damit ein
-// veraltetes dist/ und auf dem Server unvollstaendige Uploads.
-const releaseParts = ['index.html', '.htaccess', 'favicon.png', 'logo.png', 'assets', 'api', 'database', 'dino'];
+// Pruefsummen aller uebertragbaren Dateien. Das Deployment erkennt damit ein
+// veraendertes dist/ und auf dem Server unvollstaendige Uploads. config/ und
+// uploads/ gehen nur bei der Erstinstallation mit.
+const releaseParts = ['index.html', '.htaccess', 'favicon.png', 'logo.png', 'assets', 'api', 'database', 'dino', 'config', 'uploads'];
 const releaseFiles = releaseParts.flatMap((part) => {
   const full = path.join(dest, part);
   if (!statSync(full).isDirectory()) return [part];

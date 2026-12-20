@@ -18,7 +18,7 @@ if (!in_array($umgebung, ['staging', 'production'], true)) {
 
 $pruefung = new Deploymentpruefung(dirname(__DIR__, 2));
 try {
-    $fehler = $pruefung->php();
+    $fehler = $pruefung->php($umgebung);
     if (isset($optionen['paket'])) { array_push($fehler, ...$pruefung->paket((string) $optionen['paket'])); }
     array_push($fehler, ...$pruefung->umgebung($umgebung), ...$pruefung->konfiguration());
     try {
@@ -30,7 +30,8 @@ try {
     $fehler = ['Pruefung abgebrochen: ' . $e->getMessage()];
 }
 fwrite(STDOUT, json_encode(
-    ['status' => $fehler === [] ? 'ok' : 'error', 'umgebung' => $umgebung, 'fehler' => $fehler],
+    ['status' => $fehler === [] ? 'ok' : 'error', 'umgebung' => $umgebung, 'fehler' => $fehler,
+        'hinweise' => $pruefung->hinweise],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
 ) . PHP_EOL);
 exit($fehler === [] ? 0 : 2);

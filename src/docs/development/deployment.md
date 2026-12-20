@@ -16,7 +16,7 @@ Eine vereinfachte Kurzfassung mit Systeminitialisierung steht in
 | Punkt | Anforderung |
 |---|---|
 | PHP | mindestens **8.2**; Produktion läuft mit PHP 8.3. Im Kundenpanel einstellen. |
-| PHP-Erweiterungen | `pdo_mysql`, `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
+| PHP-Erweiterungen | `pdo_mysql`, `mbstring`, `gd` (Bildverkleinerung, Demo-Archiv), `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
 | Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
 | Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
 | Zugriff | FTP sowie phpMyAdmin (oder ein anderer SQL-Zugang) |
@@ -247,20 +247,29 @@ powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1
 | `-PlanOnly` | zeigt nur lokale Einstellungen, keine Verbindung |
 | `-CheckOnly` | lädt das Release hoch, prüft es auf dem Server und löscht es wieder |
 | `-InitialInstall` | Erstinstallation: legt fehlende Profile und `uploads/.htaccess` an |
-| `-SkipBuild` | verwendet das vorhandene `dist/`, sofern alle Prüfsummen stimmen |
+| `-SkipBuild` | verwendet das vorhandene `dist/`, sofern Prüfsummen und Quellstand stimmen |
 | `-SkipHttpCheck` | lässt die HTTPS-Prüfung aus, solange die Adresse noch nicht erreichbar ist |
-| `-Rollback <Release-ID>` | stellt die Vorversion des letzten Deployments wieder her |
+| `-Rollback <Release-ID>` | prüft die Vorversion des letzten Deployments und stellt sie wieder her |
+| `-Unlock <Release-ID>` | hebt die Sperre eines abgebrochenen Deployments auf |
 
 Ablauf:
 
-1. Der Build schreibt `dist/release.sha256`. Fehlende, veränderte oder
-   zusätzliche Dateien brechen vor der ersten Verbindung ab.
+1. Der Build schreibt `dist/release.sha256` und `dist/quellstand.txt`. Fehlende,
+   veränderte oder zusätzliche Dateien brechen vor der ersten Verbindung ab, bei
+   `-SkipBuild` auch Quelländerungen seit dem Build, ob committet oder nicht.
 2. Das Release landet unter `.deploy/<Release-ID>/neu/`. Der Ordner ist per
    `.htaccess` gesperrt, die laufende Anwendung bleibt unberührt.
+   `.deploy/sperre` verhindert, dass zwei Deployments gleichzeitig laufen. Das
+   gilt auch für `-CheckOnly` und `-Rollback`.
 3. `api/bin/deployment-check.php` prüft im neuen Release Prüfsummen, PHP,
-   Betriebsart, Konfiguration, Beilagensperre sowie alle Tabellen, Spalten und
-   Views aus `01_ddl.sql`. `migrate-email-auth.php --status` prüft zusätzlich die
-   Details der E-Mail-Authentifizierung.
+   Betriebsart, Konfiguration, Beilagensperre sowie alle Tabellen, Spalten,
+   Views, eindeutigen Indizes und Fremdschlüssel samt Löschregel aus
+   `01_ddl.sql`. Abweichende Spaltentypen erscheinen nur unter `hinweise`, damit
+   ein erweitertes Feld keinen Rollback verhindert. Katalogwerte werden nicht
+   gezählt, weil sie in der Anwendung gepflegt werden. Im Testbetrieb ist die
+   PHP-Erweiterung `gd` Pflicht, sonst ein Hinweis.
+   `migrate-email-auth.php --status` prüft zusätzlich die Details der
+   E-Mail-Authentifizierung.
 4. Umgeschaltet wird durch Umbenennen, `index.html` zuletzt. Das dauert
    Sekundenbruchteile, ist aber keine einzelne atomare Operation. Entfernte
    Dateien früherer Releases verschwinden dabei. Nur Assets der letzten sieben
@@ -275,9 +284,16 @@ bräuchte und Testdaten im Archiv anlegen würde. Das bleibt Teil der
 [Abnahme](#6--abnahme). Der Rollback betrifft nur Programmdateien, keine
 Datenbankmigrationen. `config/` und `uploads/` werden nie überschrieben.
 
+`-Rollback` gilt nur für das zuletzt aktivierte Release und nur, wenn es eine
+Vorversion gibt, also nicht direkt nach der Erstinstallation. Die Vorversion wird
+vor dem Umschalten gegen Konfiguration und Datenbank geprüft, danach über HTTPS.
+Fällt sie durch, bleibt das bisherige Release aktiv oder wird wieder aktiviert.
+
 Reißt die Verbindung beim Umschalten ab und scheitert auch der automatische
 Rollback, liegt die Vorversion unter `.deploy/<Release-ID>/alt/`. Die Meldung
-nennt den passenden Aufruf mit `-Rollback`.
+nennt den passenden Aufruf. Bleibt nach einem Abbruch die Sperre stehen, nennt
+das nächste Deployment ihre Release-ID. `-Unlock` nimmt ein halbes Umschalten
+zurück und entfernt Reste. Nur verwenden, wenn sicher kein Deployment mehr läuft.
 
 ### Manueller Upload
 

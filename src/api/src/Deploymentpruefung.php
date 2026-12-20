@@ -8,22 +8,38 @@ require_once __DIR__ . '/Systemprofil.php';
 /**
  * Prueft eine Installation vor und nach dem Umschalten eines Releases.
  * Alle Pruefungen lesen nur. Jede Methode liefert eine Liste von Fehlern.
+ * Abweichungen, mit denen die Anwendung weiterlaeuft, stehen in $hinweise.
  */
 final class Deploymentpruefung
 {
-    private const ERWEITERUNGEN = ['pdo_mysql', 'fileinfo', 'zip', 'curl', 'openssl'];
+    private const ERWEITERUNGEN = ['pdo_mysql', 'mbstring', 'fileinfo', 'zip', 'curl', 'openssl'];
     private const DATENTYPEN = '(?:TINY|SMALL|MEDIUM|BIG)?INT|DECIMAL|FLOAT|DOUBLE|(?:VAR)?CHAR|(?:VAR)?BINARY'
         . '|(?:TINY|MEDIUM|LONG)?(?:TEXT|BLOB)|ENUM|SET|JSON|DATE|DATETIME|TIMESTAMP|TIME|YEAR';
+
+    /** @var list<string> */
+    public array $hinweise = [];
 
     /** @param string $root Wurzel mit api/, config/, database/ und uploads/ */
     public function __construct(private string $root) {}
 
-    /** @return list<string> */
-    public function php(): array
+    /**
+     * @param (callable(string): bool)|null $geladen nur fuer Tests
+     * @return list<string>
+     */
+    public function php(string $umgebung, ?callable $geladen = null): array
     {
+        $geladen ??= extension_loaded(...);
         $fehler = PHP_VERSION_ID < 80200 ? ['PHP 8.2 oder neuer erforderlich, gefunden: ' . PHP_VERSION] : [];
         foreach (self::ERWEITERUNGEN as $name) {
-            if (!extension_loaded($name)) { $fehler[] = "PHP-Erweiterung fehlt: $name"; }
+            if (!$geladen($name)) { $fehler[] = "PHP-Erweiterung fehlt: $name"; }
+        }
+        // Ohne GD speichert der Upload Originale. Nur die Demo im Testbetrieb braucht es zwingend.
+        if (!$geladen('gd')) {
+            if ($umgebung === 'staging') {
+                $fehler[] = 'PHP-Erweiterung fehlt: gd (Titelbilder des Demo-Archivs)';
+            } else {
+                $this->hinweise[] = 'PHP-Erweiterung gd fehlt: Bilder werden nicht verkleinert.';
+            }
         }
         return $fehler;
     }
@@ -38,6 +54,8 @@ final class Deploymentpruefung
             if (!preg_match('/^([0-9a-f]{64})  (.+)$/D', $zeile, $m) || preg_match('#(^|/)\.\.(/|$)#', $m[2])) {
                 return ['Pruefsummenliste des Pakets ist ungueltig.'];
             }
+            // Diese Vorgaben ueberschreiben nie die Dateien des Servers.
+            if (preg_match('#^(?:config|uploads)/#', $m[2])) { continue; }
             $datei = $this->root . '/' . $m[2];
             if (!is_file($datei) || !hash_equals($m[1], (string) hash_file('sha256', $datei))) {
                 $fehler[] = 'Datei fehlt oder ist beschaedigt: ' . $m[2];
@@ -87,35 +105,95 @@ final class Deploymentpruefung
         return $fehler;
     }
 
-    /** @return array{tabellen: array<string, list<string>>, views: list<string>} */
-    public static function sollSchema(string $ddl): array
+    /** INT-Breiten unterscheiden sich je nach Server und haben keine Wirkung. */
+    private static function spaltentyp(string $typ, bool $pflicht): string
     {
-        preg_match_all('/^CREATE TABLE (\w+) \((.*?)^\) ENGINE=/ms', $ddl, $treffer, PREG_SET_ORDER);
-        $tabellen = [];
-        foreach ($treffer as [, $name, $rumpf]) {
-            // Eine Zeile kann mehrere Spalten enthalten. Der Datentyp trennt sie von Schluesseln und Texten.
-            preg_match_all('/(?:^|,)\s*([a-z_][a-z0-9_]*)\s+(?:' . self::DATENTYPEN . ')\b/m', $rumpf, $spalten);
-            $tabellen[$name] = $spalten[1];
-        }
-        preg_match_all('/^CREATE VIEW (\w+) AS/m', $ddl, $views);
-        return ['tabellen' => $tabellen, 'views' => $views[1]];
+        $typ = preg_replace('/int\(\d+\)/', 'int', strtolower($typ));
+        return $typ . ($pflicht ? ' not null' : '');
     }
 
-    /** Vergleicht die Datenbank mit dem DDL desselben Releases. */
+    /**
+     * @return array{tabellen: array<string, array<string, string>>, views: list<string>,
+     *   eindeutig: list<string>, fremdschluessel: list<string>}
+     */
+    public static function sollSchema(string $ddl): array
+    {
+        $soll = ['tabellen' => [], 'views' => [], 'eindeutig' => [], 'fremdschluessel' => []];
+        preg_match_all('/^CREATE TABLE (\w+) \((.*?)^\) ENGINE=/ms', $ddl, $treffer, PREG_SET_ORDER);
+        foreach ($treffer as [, $name, $rumpf]) {
+            // Eine Zeile kann mehrere Spalten enthalten. Der Datentyp trennt sie von Schluesseln und Texten.
+            preg_match_all('/(?:^|,)\s*([a-z_][a-z0-9_]*)\s+((?:' . self::DATENTYPEN . ')\b(?:\([^)]*\))?(?: UNSIGNED)?)'
+                . '(\s+(?:NOT NULL|(?:AUTO_INCREMENT )?PRIMARY KEY))?/m', $rumpf, $spalten, PREG_SET_ORDER);
+            foreach ($spalten as $spalte) {
+                $soll['tabellen'][$name][$spalte[1]] = self::spaltentyp($spalte[2], isset($spalte[3]));
+            }
+            preg_match_all('/UNIQUE KEY \w+ \(([^)]+)\)/', $rumpf, $schluessel);
+            foreach ($schluessel[1] as $liste) {
+                $soll['eindeutig'][] = $name . '(' . str_replace(' ', '', $liste) . ')';
+            }
+            preg_match_all('/FOREIGN KEY \((\w+)\)\s+REFERENCES (\w+)\((\w+)\)(?:\s+ON DELETE (CASCADE|SET NULL))?/',
+                $rumpf, $fremd, PREG_SET_ORDER);
+            foreach ($fremd as $f) {
+                $soll['fremdschluessel'][] = "$name.$f[1] -> $f[2].$f[3]" . (isset($f[4]) ? " $f[4]" : '');
+            }
+        }
+        preg_match_all('/^CREATE VIEW (\w+) AS/m', $ddl, $views);
+        $soll['views'] = $views[1];
+        return $soll;
+    }
+
+    /** Derselbe Aufbau wie sollSchema(), gelesen aus der Datenbank. */
+    public static function istSchema(PDO $pdo): array
+    {
+        $ist = ['tabellen' => [], 'views' => [], 'eindeutig' => [], 'fremdschluessel' => []];
+        foreach ($pdo->query("SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE
+            FROM information_schema.COLUMNS c
+            JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+            WHERE c.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
+            ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION")->fetchAll(PDO::FETCH_NUM) as [$tabelle, $spalte, $typ, $null]) {
+            $ist['tabellen'][$tabelle][$spalte] = self::spaltentyp($typ, $null === 'NO');
+        }
+        foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as [$name, $art]) {
+            if ($art === 'VIEW') { $ist['views'][] = $name; }
+        }
+        $ist['eindeutig'] = $pdo->query("SELECT CONCAT(TABLE_NAME, '(', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX), ')')
+            FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
+            GROUP BY TABLE_NAME, INDEX_NAME")->fetchAll(PDO::FETCH_COLUMN);
+        $ist['fremdschluessel'] = $pdo->query("SELECT CONCAT(k.TABLE_NAME, '.', k.COLUMN_NAME, ' -> ',
+                k.REFERENCED_TABLE_NAME, '.', k.REFERENCED_COLUMN_NAME,
+                IF(r.DELETE_RULE IN ('RESTRICT', 'NO ACTION'), '', CONCAT(' ', r.DELETE_RULE)))
+            FROM information_schema.KEY_COLUMN_USAGE k
+            JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
+                AND r.TABLE_NAME = k.TABLE_NAME AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+            WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+        return $ist;
+    }
+
+    /**
+     * Vergleicht die Datenbank mit dem DDL desselben Releases. Zusaetzliche
+     * Objekte sind erlaubt. Abweichende Spaltentypen sind nur Hinweise: Nach einer
+     * Erweiterung muss der Rollback auf die Vorversion moeglich bleiben.
+     */
     public function schema(PDO $pdo): array
     {
         $soll = self::sollSchema((string) @file_get_contents($this->root . '/database/v2/01_ddl.sql'));
         if ($soll['tabellen'] === [] || $soll['views'] === []) { return ['database/v2/01_ddl.sql fehlt oder ist unlesbar.']; }
-        $ist = [];
-        foreach ($pdo->query('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE()')->fetchAll(PDO::FETCH_NUM) as [$tabelle, $spalte]) {
-            $ist[$tabelle][] = $spalte;
-        }
+        $ist = self::istSchema($pdo);
         $fehler = [];
         foreach ($soll['tabellen'] as $tabelle => $spalten) {
-            if (!isset($ist[$tabelle])) { $fehler[] = "Tabelle fehlt: $tabelle"; continue; }
-            foreach (array_diff($spalten, $ist[$tabelle]) as $spalte) { $fehler[] = "Spalte fehlt: $tabelle.$spalte"; }
+            if (!isset($ist['tabellen'][$tabelle])) { $fehler[] = "Tabelle fehlt: $tabelle"; continue; }
+            foreach ($spalten as $spalte => $typ) {
+                $vorhanden = $ist['tabellen'][$tabelle][$spalte] ?? null;
+                if ($vorhanden === null) {
+                    $fehler[] = "Spalte fehlt: $tabelle.$spalte";
+                } elseif ($vorhanden !== $typ) {
+                    $this->hinweise[] = "Spaltentyp weicht ab: $tabelle.$spalte ist $vorhanden, erwartet $typ";
+                }
+            }
         }
+        foreach (array_diff($soll['eindeutig'], $ist['eindeutig']) as $name) { $fehler[] = "Eindeutiger Index fehlt: $name"; }
+        foreach (array_diff($soll['fremdschluessel'], $ist['fremdschluessel']) as $name) { $fehler[] = "Fremdschluessel fehlt: $name"; }
         foreach ($soll['views'] as $view) {
             try {
                 $pdo->query("SELECT * FROM `$view` LIMIT 0")->closeCursor();
@@ -123,7 +201,7 @@ final class Deploymentpruefung
                 $fehler[] = "View fehlt oder ist ungueltig: $view";
             }
         }
-        if (isset($ist['katalog_detailtyp'])
+        if (isset($ist['tabellen']['katalog_detailtyp'])
             && !$pdo->query('SELECT 1 FROM katalog_detailtyp LIMIT 1')->fetchColumn()) {
             $fehler[] = 'Grunddaten fehlen: 02_seed.sql wurde nicht importiert.';
         }
