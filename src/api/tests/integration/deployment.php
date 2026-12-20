@@ -30,7 +30,7 @@ $soll = Deploymentpruefung::sollSchema((string) file_get_contents($quelle . '/da
 $ist = Deploymentpruefung::istSchema($pdo);
 foreach ([&$soll, &$ist] as &$schema) {
     ksort($schema['tabellen']);
-    foreach (['views', 'eindeutig', 'fremdschluessel'] as $teil) { sort($schema[$teil]); }
+    foreach (['views', 'primaer', 'eindeutig', 'fremdschluessel'] as $teil) { sort($schema[$teil]); }
 }
 unset($schema);
 foreach ($soll as $teil => $werte) {
@@ -42,16 +42,18 @@ pruefeDeployment($pruefung->schema($pdo) === [] && $pruefung->hinweise === [], '
 $pdo->exec('ALTER TABLE exponat_epoche DROP FOREIGN KEY fk_ee_exponat');
 $pdo->exec('ALTER TABLE exponat_epoche ADD CONSTRAINT fk_ee_exponat FOREIGN KEY (exponat_id) REFERENCES exponat(id)');
 $pdo->exec('ALTER TABLE katalog_raum DROP INDEX uq_raum_code');
+$pdo->exec('ALTER TABLE exponat_darstellung DROP PRIMARY KEY, ADD KEY idx_probe (exponat_id)');
 $pdo->exec('ALTER TABLE exponat MODIFY modell VARCHAR(300) NULL');
 try {
     $fehler = implode('|', $pruefung->schema($pdo));
 } finally {
     $pdo->exec('ALTER TABLE exponat MODIFY modell VARCHAR(255) NULL');
+    $pdo->exec('ALTER TABLE exponat_darstellung ADD PRIMARY KEY (exponat_id, darstellung_id), DROP KEY idx_probe');
     $pdo->exec('ALTER TABLE katalog_raum ADD UNIQUE KEY uq_raum_code (code)');
     $pdo->exec('ALTER TABLE exponat_epoche DROP FOREIGN KEY fk_ee_exponat');
     $pdo->exec('ALTER TABLE exponat_epoche ADD CONSTRAINT fk_ee_exponat FOREIGN KEY (exponat_id) REFERENCES exponat(id) ON DELETE CASCADE');
 }
-pruefeDeployment($fehler === 'Eindeutiger Index fehlt: katalog_raum(code)|Fremdschluessel fehlt: exponat_epoche.exponat_id -> exponat.id CASCADE'
+pruefeDeployment($fehler === 'Primaerschluessel fehlt: exponat_darstellung(exponat_id,darstellung_id)|Eindeutiger Index fehlt: katalog_raum(code)|Fremdschluessel fehlt: exponat_epoche.exponat_id -> exponat.id CASCADE'
     && count($pruefung->hinweise) === 1 && str_contains($pruefung->hinweise[0], 'exponat.modell'), "Strukturfehler falsch bewertet: $fehler");
 
 // --- PHP-Erweiterungen ---
@@ -76,7 +78,11 @@ foreach (['Spalte fehlt: exponat_beilage.datei_fehlt', 'Tabelle fehlt: exponat_a
 // --- Ablauf auf einem nachgebauten Webspace ---
 $root = sys_get_temp_dir() . '/museum-deploy-' . bin2hex(random_bytes(6));
 mkdir($root, 0700);
-$sh = static fn (string ...$argumente): array => deploymentBefehl(['sh', $skript, ...$argumente]);
+/** Ein Aufruf des Deployment-Skripts. Alle Schritte eines Aufrufs tragen dieselbe Vorgangs-ID. */
+$vorgang = static fn (string $vorgangsId, string $aktion, string $wurzel, string $id, string ...$rest): array
+    => deploymentBefehl(['sh', $skript, $aktion, $wurzel, $id, $vorgangsId, ...$rest]);
+$sh = static fn (string $aktion, string $wurzel, string $id, string ...$rest): array
+    => $vorgang(substr($id, -8), $aktion, $wurzel, $id, ...$rest);
 $ok = static function (string ...$argumente) use ($sh): void {
     [$code, $ausgabe] = $sh(...$argumente);
     pruefeDeployment($code === 0, $argumente[0] . " fehlgeschlagen: $ausgabe");
@@ -154,7 +160,7 @@ try {
     $x = '20260102-000000-eeeeeeee';
     [$code, $ausgabe] = $sh('vorbereiten', $root, $x, 'aktualisierung');
     pruefeDeployment($code !== 0 && str_contains($ausgabe, $b) && !file_exists("$root/.deploy/$x")
-        && file_get_contents("$root/.deploy/sperre") === "$b\n", 'Paralleles Deployment akzeptiert');
+        && file_get_contents("$root/.deploy/sperre") === "$b bbbbbbbb\n", 'Paralleles Deployment akzeptiert');
     foreach (['aktivieren', 'abschliessen', 'verwerfen', 'zurueck', 'freigeben'] as $aktion) {
         pruefeDeployment($sh($aktion, $root, $x)[0] !== 0, "$aktion ohne Sperre akzeptiert");
     }
@@ -192,7 +198,7 @@ try {
     mkdir("$root/mv-bin");
     file_put_contents("$root/mv-bin/mv", "#!/bin/sh\ncase \"\$1\" in */neu/dino) exit 1;; esac\nexec /bin/mv \"\$@\"\n");
     chmod("$root/mv-bin/mv", 0700);
-    [$code] = deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'aktivieren', $root, $c]);
+    [$code] = deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'aktivieren', $root, $c, 'cccccccc']);
     pruefeDeployment($code !== 0, 'Abbruch wurde nicht gemeldet');
     foreach (['index.html', 'dino/index.html'] as $datei) {
         pruefeDeployment(file_get_contents("$root/$datei") === 'v1', "Abbruch liess $datei im falschen Stand");
@@ -200,11 +206,47 @@ try {
     pruefeDeployment(is_file("$root/api/entfernt.php") && !is_file("$root/assets/v3.js"), 'Abbruch liess einen Mischstand');
     // Harter Abbruch (SIGKILL) beim selben Schritt, danach -Unlock.
     file_put_contents("$root/mv-bin/mv", "#!/bin/sh\ncase \"\$1\" in */neu/dino) kill -9 \$PPID; exit 1;; esac\nexec /bin/mv \"\$@\"\n");
-    deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'aktivieren', $root, $c]);
+    deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'aktivieren', $root, $c, 'cccccccc']);
     pruefeDeployment(!file_exists("$root/dino") && is_file("$root/.deploy/sperre"), 'Harter Abbruch nicht nachgestellt');
     $ok('freigeben', $root, $c);
     pruefeDeployment(file_get_contents("$root/dino/index.html") === 'v1' && is_file("$root/api/entfernt.php")
         && !file_exists("$root/.deploy/$c") && !file_exists("$root/.deploy/sperre"), 'Freigabe liess einen Mischstand');
+
+    // Rollback desselben Releases durch einen zweiten Aufruf: waehrend der Abnahme und parallel.
+    $d = '20260104-000000-dddddddd';
+    $ok('vorbereiten', $root, $d, 'aktualisierung');
+    $hochladen($d, 'v4');
+    $ok('aktivieren', $root, $d);
+    pruefeDeployment($vorgang('1111', 'rollback-vorbereiten', $root, $d)[0] !== 0, 'Rollback waehrend der Abnahme akzeptiert');
+    $ok('abschliessen', $root, $d);
+    $ok('rollback-vorbereiten', $root, $d);
+    foreach (['rollback-vorbereiten', 'zurueck', 'verwerfen'] as $aktion) {
+        pruefeDeployment($vorgang('2222', $aktion, $root, $d)[0] !== 0, "Paralleler Aufruf akzeptiert: $aktion");
+    }
+    pruefeDeployment(file_get_contents("$root/index.html") === 'v4'
+        && file_get_contents("$root/.deploy/sperre") === "$d dddddddd\n", 'Paralleler Rollback hat eingegriffen');
+
+    // Vorversion ohne eigenes Pruefskript: Das aktive Release prueft ihr DDL.
+    unlink("$root/.deploy/$d/alt/api/bin/deployment-check.php");
+    $ok('vorversion-pruefen', $root, $d, PHP_BINARY, 'production');
+    $ddl = "$root/.deploy/$d/alt/database/v2/01_ddl.sql";
+    file_put_contents($ddl, "CREATE TABLE nur_alt (\n  id INT NOT NULL PRIMARY KEY\n) ENGINE=InnoDB;\n", FILE_APPEND);
+    [$code, $ausgabe] = $sh('vorversion-pruefen', $root, $d, PHP_BINARY, 'production');
+    pruefeDeployment($code !== 0 && str_contains($ausgabe, 'nur_alt'), 'Unpassendes Schema der Vorversion akzeptiert');
+    unlink($ddl);
+    pruefeDeployment($sh('vorversion-pruefen', $root, $d, PHP_BINARY, 'production')[0] !== 0, 'Nicht pruefbare Vorversion akzeptiert');
+
+    // Harter Abbruch mitten im Rollback: -Unlock fuehrt ihn zu Ende.
+    file_put_contents("$root/mv-bin/mv", "#!/bin/sh\ncase \"\$2\" in */neu/dino) kill -9 \$PPID; exit 1;; esac\nexec /bin/mv \"\$@\"\n");
+    deploymentBefehl(['env', "PATH=$root/mv-bin:" . getenv('PATH'), 'sh', $skript, 'zurueck', $root, $d, 'dddddddd']);
+    pruefeDeployment(file_get_contents("$root/index.html") === 'v4' && is_file("$root/api/entfernt.php"), 'Mischstand nicht nachgestellt');
+    [$code, $ausgabe] = $vorgang('3333', 'freigeben', $root, $d);
+    pruefeDeployment($code === 0 && str_contains($ausgabe, 'Vorversion ist aktiv'), "Freigabe fehlgeschlagen: $ausgabe");
+    foreach (['index.html', 'dino/index.html', 'favicon.png'] as $datei) {
+        pruefeDeployment(file_get_contents("$root/$datei") === 'v1', "Abgebrochener Rollback liess $datei im falschen Stand");
+    }
+    pruefeDeployment(!file_exists("$root/assets/v4.js") && !file_exists("$root/.deploy/$d") && !file_exists("$root/.deploy/sperre"),
+        'Abgebrochener Rollback nicht aufgeraeumt');
 } finally {
     museum_test_verzeichnis_leeren($root);
 }

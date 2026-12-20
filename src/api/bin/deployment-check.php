@@ -8,8 +8,8 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/Deploymentpruefung.php';
 
-// Aufruf: deployment-check.php --umgebung=staging|production [--paket=<Pruefsummenliste>]
-$optionen = getopt('', ['umgebung:', 'paket:']);
+// Aufruf: deployment-check.php --umgebung=staging|production [--paket=<Pruefsummenliste>] [--ddl=<DDL der Vorversion>]
+$optionen = getopt('', ['umgebung:', 'paket:', 'ddl:']);
 $umgebung = $optionen['umgebung'] ?? null;
 if (!in_array($umgebung, ['staging', 'production'], true)) {
     fwrite(STDERR, "--umgebung=staging oder --umgebung=production angeben.\n");
@@ -22,7 +22,7 @@ try {
     if (isset($optionen['paket'])) { array_push($fehler, ...$pruefung->paket((string) $optionen['paket'])); }
     array_push($fehler, ...$pruefung->umgebung($umgebung), ...$pruefung->konfiguration());
     try {
-        array_push($fehler, ...$pruefung->schema(museum_create_pdo(museum_database_config())));
+        array_push($fehler, ...$pruefung->schema(museum_create_pdo(museum_database_config()), $optionen['ddl'] ?? null));
     } catch (PDOException | InvalidArgumentException $e) {
         $fehler[] = 'Datenbank nicht erreichbar: ' . $e->getMessage();
     }

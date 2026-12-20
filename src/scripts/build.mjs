@@ -137,8 +137,9 @@ writeFileSync(
 
 // Pruefsummen aller uebertragbaren Dateien. Das Deployment erkennt damit ein
 // veraendertes dist/ und auf dem Server unvollstaendige Uploads. config/ und
-// uploads/ gehen nur bei der Erstinstallation mit.
-const releaseParts = ['index.html', '.htaccess', 'favicon.png', 'logo.png', 'assets', 'api', 'database', 'dino', 'config', 'uploads'];
+// uploads/ gehen nur bei der Erstinstallation mit. Aus uploads/ ist allein die
+// Sperre erlaubt: Andere Dateien dort sind lokale Beilagen und stoppen das Deployment.
+const releaseParts = ['index.html', '.htaccess', 'favicon.png', 'logo.png', 'assets', 'api', 'database', 'dino', 'config', 'uploads/.htaccess'];
 const releaseFiles = releaseParts.flatMap((part) => {
   const full = path.join(dest, part);
   if (!statSync(full).isDirectory()) return [part];

@@ -72,10 +72,14 @@ final class Systeminitialisierung
         $tabellen = ['benutzer', 'benutzer_token', ...$kataloge, 'exponat', 'exponat_beilage',
             'exponat_wert_historie', 'exponat_aenderung'];
         // Detail- und Zuordnungstabellen kommen aus dem Schema, damit neue Detailtypen nie fehlen.
-        $details = $this->pdo->query("SELECT TABLE_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)
-            FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = 'PRIMARY' AND TABLE_NAME LIKE 'exponat\\_%'
-            GROUP BY TABLE_NAME ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_KEY_PAIR);
+        // Ohne Primärschlüssel zählt die Tabelle trotzdem mit, sortiert nach exponat_id.
+        $details = $this->pdo->query("SELECT t.TABLE_NAME,
+                COALESCE(GROUP_CONCAT(s.COLUMN_NAME ORDER BY s.SEQ_IN_INDEX), 'exponat_id')
+            FROM information_schema.TABLES t
+            LEFT JOIN information_schema.STATISTICS s ON s.TABLE_SCHEMA = t.TABLE_SCHEMA
+                AND s.TABLE_NAME = t.TABLE_NAME AND s.INDEX_NAME = 'PRIMARY'
+            WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' AND t.TABLE_NAME LIKE 'exponat\\_%'
+            GROUP BY t.TABLE_NAME ORDER BY t.TABLE_NAME")->fetchAll(PDO::FETCH_KEY_PAIR);
         $details = array_diff_key($details, array_flip($tabellen));
         array_push($tabellen, ...array_keys($details));
         $stand = hash_init('sha256');

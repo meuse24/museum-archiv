@@ -59,6 +59,14 @@ function pruefeInitialisierung(PDO $kopie, string $testRoot, int $admin): void
         assertSnapshot($init->vorschau()['stand'] !== $demo['stand'], "Änderung in $tabelle nicht erkannt");
         $kopie->rollBack();
     }
+    // Auch ohne Primärschlüssel darf eine Tabelle nicht aus dem Fingerabdruck fallen.
+    $kopie->exec('ALTER TABLE exponat_epoche DROP PRIMARY KEY, ADD KEY idx_probe (exponat_id)');
+    $ohneSchluessel = $init->vorschau()['stand'];
+    $kopie->beginTransaction();
+    $kopie->exec('DELETE FROM exponat_epoche LIMIT 1');
+    assertSnapshot($init->vorschau()['stand'] !== $ohneSchluessel, 'Tabelle ohne Primärschlüssel nicht erfasst');
+    $kopie->rollBack();
+    $kopie->exec('ALTER TABLE exponat_epoche ADD PRIMARY KEY (exponat_id, epoche_id), DROP KEY idx_probe');
     $datei = $testRoot . '/uploads/' . $kopie->query('SELECT CONCAT(relativer_pfad, dateiname) FROM exponat_beilage ORDER BY id LIMIT 1')->fetchColumn();
     assertSnapshot(is_file($datei), 'Demokarte fehlt');
     $sicherungen = $init->sicherungen();

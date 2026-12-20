@@ -83,15 +83,17 @@ $releaseId = if ($Rollback) { $Rollback } elseif ($Unlock) { $Unlock } else {
     (Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 }
 $stage = "$RemoteRoot/.deploy/$releaseId"
-# Je Release eine eigene Datei: Ein zweites Deployment darf kein laufendes Skript ueberschreiben.
-$remoteScript = "$RemoteRoot/.deploy/release-$releaseId.sh"
+# Gehoert zu genau diesem Aufruf. Zwei Rollbacks desselben Releases duerfen sich
+# weder die Sperre teilen noch gegenseitig das laufende Skript ueberschreiben.
+$operationId = [Guid]::NewGuid().ToString('N')
+$remoteScript = "$RemoteRoot/.deploy/release-$operationId.sh"
 
 function Invoke-Remote([string]$Command) {
     Invoke-Checked 'ssh' ($sshOptions + @($sshTarget, $Command))
 }
 
 function Invoke-Release([string]$Action, [string]$Extra = '') {
-    Invoke-Remote ("sh '$remoteScript' $Action '$RemoteRoot' $releaseId $Extra".TrimEnd())
+    Invoke-Remote ("sh '$remoteScript' $Action '$RemoteRoot' $releaseId $operationId $Extra".TrimEnd())
 }
 
 function Send-ReleaseScript {
@@ -124,6 +126,11 @@ function Assert-Package {
     $manifest = Join-Path $distRoot 'release.sha256'
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
         throw 'dist/release.sha256 fehlt. Das Paket ist veraltet oder unvollstaendig, bitte ohne -SkipBuild neu bauen.'
+    }
+    # VITE_BASE steckt fest im Paket und muss zur Zieladresse passen.
+    $basePath = ([Uri]$config.Url).AbsolutePath.TrimEnd('/')
+    if (-not [IO.File]::ReadAllText((Join-Path $distRoot 'index.html')).Contains("src=`"$basePath/assets/")) {
+        throw "Das Paket wurde fuer einen anderen Pfad gebaut als DEPLOY_URL ($basePath/). VITE_BASE pruefen."
     }
     $listed = @{}
     foreach ($line in [IO.File]::ReadLines($manifest)) {
@@ -191,8 +198,7 @@ if ($Unlock) {
 }
 
 if ($Rollback) {
-    # Das Skript stammt aus dem Deployment selbst und wird nicht ersetzt.
-    Invoke-Remote "test -f '$remoteScript' || { echo 'Release nicht gefunden: $Rollback' >&2; exit 1; }"
+    Send-ReleaseScript
     Invoke-Release 'rollback-vorbereiten'
     $switched = $false
     try {
@@ -216,7 +222,7 @@ if ($Rollback) {
             }
             Invoke-Release 'freigeben'
         } catch {
-            throw "$cause Auch das Wiederherstellen ist fehlgeschlagen. Stand auf dem Server pruefen, danach -Unlock $Rollback"
+            throw "$cause Auch das Wiederherstellen ist fehlgeschlagen. Zuerst -Unlock $Rollback, danach den Stand pruefen."
         }
         throw "Rollback abgebrochen, der bisherige Stand ist aktiv. $cause"
     }
@@ -278,7 +284,7 @@ try {
         try {
             Invoke-Release 'zurueck'
         } catch {
-            throw "$cause Auch der Rollback ist fehlgeschlagen. Eine vorhandene Vorversion liegt unter $stage/alt. Erneut versuchen: $(if ($InitialInstall) { '-Unlock' } else { '-Rollback' }) $releaseId"
+            throw "$cause Auch der Rollback ist fehlgeschlagen. Eine vorhandene Vorversion liegt unter $stage/alt. Zuerst -Unlock $releaseId, ist danach noch das neue Release aktiv: -Rollback $releaseId"
         }
     }
     if ($prepared) {

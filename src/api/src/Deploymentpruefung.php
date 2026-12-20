@@ -114,11 +114,11 @@ final class Deploymentpruefung
 
     /**
      * @return array{tabellen: array<string, array<string, string>>, views: list<string>,
-     *   eindeutig: list<string>, fremdschluessel: list<string>}
+     *   primaer: list<string>, eindeutig: list<string>, fremdschluessel: list<string>}
      */
     public static function sollSchema(string $ddl): array
     {
-        $soll = ['tabellen' => [], 'views' => [], 'eindeutig' => [], 'fremdschluessel' => []];
+        $soll = ['tabellen' => [], 'views' => [], 'primaer' => [], 'eindeutig' => [], 'fremdschluessel' => []];
         preg_match_all('/^CREATE TABLE (\w+) \((.*?)^\) ENGINE=/ms', $ddl, $treffer, PREG_SET_ORDER);
         foreach ($treffer as [, $name, $rumpf]) {
             // Eine Zeile kann mehrere Spalten enthalten. Der Datentyp trennt sie von Schluesseln und Texten.
@@ -126,6 +126,12 @@ final class Deploymentpruefung
                 . '(\s+(?:NOT NULL|(?:AUTO_INCREMENT )?PRIMARY KEY))?/m', $rumpf, $spalten, PREG_SET_ORDER);
             foreach ($spalten as $spalte) {
                 $soll['tabellen'][$name][$spalte[1]] = self::spaltentyp($spalte[2], isset($spalte[3]));
+            }
+            // Einspaltige Primaerschluessel stehen an der Spalte, mehrspaltige am Ende der Tabelle.
+            if (preg_match('/PRIMARY KEY \(([^)]+)\)/', $rumpf, $primaer)
+                || preg_match('/(?:^|,)\s*([a-z_][a-z0-9_]*)\s+(?:' . self::DATENTYPEN
+                    . ')\b(?:\([^)]*\))?[A-Z_ ]* PRIMARY KEY/m', $rumpf, $primaer)) {
+                $soll['primaer'][] = $name . '(' . str_replace(' ', '', $primaer[1]) . ')';
             }
             preg_match_all('/UNIQUE KEY \w+ \(([^)]+)\)/', $rumpf, $schluessel);
             foreach ($schluessel[1] as $liste) {
@@ -145,7 +151,7 @@ final class Deploymentpruefung
     /** Derselbe Aufbau wie sollSchema(), gelesen aus der Datenbank. */
     public static function istSchema(PDO $pdo): array
     {
-        $ist = ['tabellen' => [], 'views' => [], 'eindeutig' => [], 'fremdschluessel' => []];
+        $ist = ['tabellen' => [], 'views' => [], 'primaer' => [], 'eindeutig' => [], 'fremdschluessel' => []];
         foreach ($pdo->query("SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE
             FROM information_schema.COLUMNS c
             JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
@@ -156,10 +162,13 @@ final class Deploymentpruefung
         foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as [$name, $art]) {
             if ($art === 'VIEW') { $ist['views'][] = $name; }
         }
-        $ist['eindeutig'] = $pdo->query("SELECT CONCAT(TABLE_NAME, '(', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX), ')')
+        foreach ($pdo->query("SELECT INDEX_NAME,
+                CONCAT(TABLE_NAME, '(', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX), ')')
             FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
-            GROUP BY TABLE_NAME, INDEX_NAME")->fetchAll(PDO::FETCH_COLUMN);
+            WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0
+            GROUP BY TABLE_NAME, INDEX_NAME")->fetchAll(PDO::FETCH_NUM) as [$index, $spalten]) {
+            $ist[$index === 'PRIMARY' ? 'primaer' : 'eindeutig'][] = $spalten;
+        }
         $ist['fremdschluessel'] = $pdo->query("SELECT CONCAT(k.TABLE_NAME, '.', k.COLUMN_NAME, ' -> ',
                 k.REFERENCED_TABLE_NAME, '.', k.REFERENCED_COLUMN_NAME,
                 IF(r.DELETE_RULE IN ('RESTRICT', 'NO ACTION'), '', CONCAT(' ', r.DELETE_RULE)))
@@ -174,10 +183,12 @@ final class Deploymentpruefung
      * Vergleicht die Datenbank mit dem DDL desselben Releases. Zusaetzliche
      * Objekte sind erlaubt. Abweichende Spaltentypen sind nur Hinweise: Nach einer
      * Erweiterung muss der Rollback auf die Vorversion moeglich bleiben.
+     *
+     * @param string|null $ddl DDL eines anderen Releases statt des eigenen
      */
-    public function schema(PDO $pdo): array
+    public function schema(PDO $pdo, ?string $ddl = null): array
     {
-        $soll = self::sollSchema((string) @file_get_contents($this->root . '/database/v2/01_ddl.sql'));
+        $soll = self::sollSchema((string) @file_get_contents($ddl ?? $this->root . '/database/v2/01_ddl.sql'));
         if ($soll['tabellen'] === [] || $soll['views'] === []) { return ['database/v2/01_ddl.sql fehlt oder ist unlesbar.']; }
         $ist = self::istSchema($pdo);
         $fehler = [];
@@ -192,6 +203,7 @@ final class Deploymentpruefung
                 }
             }
         }
+        foreach (array_diff($soll['primaer'], $ist['primaer']) as $name) { $fehler[] = "Primaerschluessel fehlt: $name"; }
         foreach (array_diff($soll['eindeutig'], $ist['eindeutig']) as $name) { $fehler[] = "Eindeutiger Index fehlt: $name"; }
         foreach (array_diff($soll['fremdschluessel'], $ist['fremdschluessel']) as $name) { $fehler[] = "Fremdschluessel fehlt: $name"; }
         foreach ($soll['views'] as $view) {

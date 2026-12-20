@@ -189,6 +189,21 @@ docker compose exec -T backend php /var/www/html/src/api/tests/run.php --list
 docker compose exec -T -u www-data -e MUSEUM_TEST_DB_ROOT_PASS=$rootPass backend php /var/www/html/src/api/tests/run.php --filter=benutzer
 ```
 
+### Deployment-Gesamttest
+
+```powershell
+pwsh -File src/scripts/test-deployment.ps1
+```
+
+Das Skript startet einen Wegwerf-Container mit SSH und HTTPS und spielt
+`deploy-world4you.ps1` dagegen durch: Erstinstallation, Aktualisierung,
+parallele Aufrufe, Rollback, Sperre und fehlerhafte Pakete, unter Windows
+abwechselnd mit PowerShell 5.1 und 7. Der echte Server und `.env.deployment`
+bleiben unberührt. Es baut `museum_test` neu auf und darf deshalb nicht
+gleichzeitig mit den Integrationstests laufen.
+
+### Hinweise zu den Integrationstests
+
 `testumgebung.php` ist eine Hilfsdatei und wird nie als Test gestartet.
 `snapshot_restore.php` bleibt im Standardlauf ebenfalls ausgenommen, weil er
 zusätzlich eine leere temporaere Datenbank erstellt und deutlich länger läuft.

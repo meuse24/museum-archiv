@@ -4,9 +4,9 @@
 #   <root>/.deploy/<id>/neu         uebertragenes Release
 #   <root>/.deploy/<id>/alt         beim Umschalten ersetzte Vorversion
 #   <root>/.deploy/<id>/aktiviert   Umschalten hat begonnen; Inhalt: vorher aktive ID
-#   <root>/.deploy/release-<id>.sh  dieses Skript
+#   <root>/.deploy/release-<vorgang>.sh  dieses Skript, je Aufruf eine eigene Kopie
 #   <root>/.deploy/aktuell          ID des zuletzt aktivierten Releases
-#   <root>/.deploy/sperre           ID des laufenden Vorgangs
+#   <root>/.deploy/sperre           "<id> <vorgang>" des laufenden Aufrufs
 #
 # Alles liegt unter <root>, damit mv nur umbenennt und nichts kopiert.
 set -eu
@@ -14,14 +14,16 @@ set -eu
 aktion=${1:?Aktion fehlt}
 root=${2:?Zielverzeichnis fehlt}
 id=${3:?Release-ID fehlt}
+vorgang=${4:?Vorgangs-ID fehlt}
 case "$id" in *[!0-9a-f-]*|-*) echo 'Ungueltige Release-ID.' >&2; exit 1;; esac
+case "$vorgang" in *[!0-9a-f]*) echo 'Ungueltige Vorgangs-ID.' >&2; exit 1;; esac
 
 basis="$root/.deploy"
 stufe="$basis/$id"
 neu="$stufe/neu"
 alt="$stufe/alt"
 marke="$stufe/aktiviert"
-skript="$basis/release-$id.sh"
+skript="$basis/release-$vorgang.sh"
 aktuell="$basis/aktuell"
 sperre="$basis/sperre"
 # index.html zuletzt: Erst dann verweist die Seite auf die neuen Assets.
@@ -31,12 +33,23 @@ fehler() { echo "$1" >&2; exit 1; }
 inhalt() { cat "$1" 2>/dev/null || true; }
 leer() { [ ! -d "$1" ] || [ -z "$(ls -A "$1")" ]; }
 
-# noclobber legt die Datei exklusiv an, zwei Vorgaenge koennen sie nie beide bekommen.
+# Nach einem harten Abbruch liegt noch etwas in neu/, egal in welche Richtung gerade verschoben wurde.
+umschalten_unvollstaendig() {
+    [ -e "$marke" ] || return 1
+    for teil in $teile; do
+        if [ -e "$neu/$teil" ]; then return 0; fi
+    done
+    return 1
+}
+
+# Die Sperre gehoert einem Aufruf, nicht einem Release: Zwei Rollbacks desselben
+# Releases haben dieselbe ID. noclobber legt die Datei exklusiv an.
 sperre_holen() {
-    if (set -C; echo "$id" > "$sperre") 2>/dev/null; then return 0; fi
+    if (set -C; echo "$id $vorgang" > "$sperre") 2>/dev/null; then return 0; fi
     [ -e "$sperre" ] || fehler "Sperre kann nicht angelegt werden: $sperre"
     inhaber=$(inhalt "$sperre")
-    [ "$inhaber" = "$id" ] || fehler "Ein anderes Deployment laeuft: ${inhaber:-unbekannt}. Nur wenn es sicher beendet ist: -Unlock ${inhaber:-$id}"
+    inhaber=${inhaber%% *}
+    fehler "Ein anderes Deployment laeuft: ${inhaber:-unbekannt}. Nur wenn es sicher beendet ist: -Unlock ${inhaber:-$id}"
 }
 
 # Prueft das Release in $1 gegen die echte Konfiguration, ohne es live zu schalten.
@@ -65,19 +78,21 @@ zurueckschalten() {
 
 case "$aktion" in
 vorbereiten|rollback-vorbereiten|freigeben) ;;
-*) [ "$(inhalt "$sperre")" = "$id" ] || fehler 'Dieser Vorgang haelt die Deployment-Sperre nicht mehr.' ;;
+*) [ "$(inhalt "$sperre")" = "$id $vorgang" ] || fehler 'Dieser Vorgang haelt die Deployment-Sperre nicht mehr.' ;;
 esac
 
 case "$aktion" in
 vorbereiten)
-    modus=${4:?Modus fehlt}
+    modus=${5:?Modus fehlt}
     [ -d "$root" ] || fehler "Zielverzeichnis fehlt: $root"
     mkdir -p "$basis"
     trap 'rm -f "$skript"' EXIT
     printf '%s\n' '<IfModule mod_authz_core.c>' '  Require all denied' '</IfModule>' \
         '<IfModule !mod_authz_core.c>' '  Order allow,deny' '  Deny from all' '</IfModule>' > "$basis/.htaccess"
     sperre_holen
-    trap 'rm -rf -- "$stufe" "$skript"; rm -f "$sperre"' EXIT
+    trap 'rm -f "$skript" "$sperre"' EXIT
+    [ ! -e "$stufe" ] || fehler "Release-ID ist bereits vergeben: $id"
+    trap 'rm -rf -- "$stufe"; rm -f "$skript" "$sperre"' EXIT
     if [ "$modus" = erstinstallation ]; then
         if [ -e "$root/index.html" ] || [ -e "$root/api" ]; then
             fehler 'Hier ist bereits eine Anwendung installiert. Ohne -InitialInstall aufrufen.'
@@ -98,8 +113,8 @@ grundkonfiguration)
     [ -e "$root/uploads/.htaccess" ] || cp "$stufe/vorgaben/uploads/.htaccess" "$root/uploads/.htaccess"
     ;;
 pruefen)
-    php=${4:?PHP fehlt}
-    umgebung=${5:?Umgebung fehlt}
+    php=${5:?PHP fehlt}
+    umgebung=${6:?Umgebung fehlt}
     release_pruefen "$neu" --paket="$stufe/release.sha256"
     ;;
 aktivieren)
@@ -126,20 +141,26 @@ aktivieren)
     trap - EXIT
     ;;
 rollback-vorbereiten)
-    # Nach einer Erstinstallation gibt es nichts, wohin man zurueck koennte.
-    # Zweiter Fall: Umschalten brach ab, bevor index.html an der Reihe war.
-    [ -e "$marke" ] && [ "$(inhalt "$aktuell")" = "$id" ] || fehler "Nicht das zuletzt aktivierte Release: $id"
-    [ -f "$alt/index.html" ] || { [ -f "$neu/index.html" ] && [ -f "$root/index.html" ]; } \
-        || fehler 'Keine Vorversion vorhanden. Die Anwendung bleibt unveraendert.'
+    trap 'rm -f "$skript"' EXIT
     sperre_holen
+    trap 'rm -f "$skript" "$sperre"' EXIT
+    [ -e "$marke" ] && [ "$(inhalt "$aktuell")" = "$id" ] || fehler "Nicht das zuletzt aktivierte Release: $id"
+    if umschalten_unvollstaendig; then fehler "Das Umschalten wurde unterbrochen. Zuerst: -Unlock $id"; fi
+    # Nach einer Erstinstallation gibt es nichts, wohin man zurueck koennte.
+    [ -f "$alt/index.html" ] || fehler 'Keine Vorversion vorhanden. Die Anwendung bleibt unveraendert.'
+    trap - EXIT
     ;;
 vorversion-pruefen)
-    php=${4:?PHP fehlt}
-    umgebung=${5:?Umgebung fehlt}
-    if [ -f "$alt/index.html" ] && [ -f "$alt/api/bin/deployment-check.php" ]; then
+    php=${5:?PHP fehlt}
+    umgebung=${6:?Umgebung fehlt}
+    ddl="$alt/database/v2/01_ddl.sql"
+    if [ -f "$alt/api/bin/deployment-check.php" ]; then
         release_pruefen "$alt"
+    elif [ -f "$ddl" ]; then
+        echo 'Die Vorversion hat keine eigene Pruefung. Das aktive Release prueft ihr Schema.'
+        "$php" "$root/api/bin/deployment-check.php" --umgebung="$umgebung" --ddl="$ddl"
     else
-        echo 'Hinweis: Die Vorversion enthaelt keine Vorabpruefung.'
+        fehler 'Die Vorversion laesst sich nicht pruefen: weder Pruefskript noch DDL vorhanden.'
     fi
     ;;
 zurueck)
@@ -149,25 +170,39 @@ zurueck)
 verwerfen)
     # alt/ ist nur gefuellt, solange dieses Release live ist.
     leer "$alt" || fehler 'Release ist aktiv und wird nicht geloescht.'
-    rm -rf -- "$stufe" "$skript"
-    rm -f "$sperre"
+    rm -rf -- "$stufe"
+    rm -f "$skript" "$sperre"
     ;;
 abschliessen)
     # Nur die unmittelbare Vorversion fuer -Rollback behalten.
     for eintrag in "$basis"/*/ "$basis"/release*.sh; do
         eintrag=${eintrag%/}
-        [ "$eintrag" = "$stufe" ] || [ "$eintrag" = "$skript" ] || rm -rf -- "$eintrag"
+        [ "$eintrag" = "$stufe" ] || rm -rf -- "$eintrag"
     done
     rm -f "$sperre"
     ;;
 freigeben)
-    # Nach einem Verbindungsabbruch: halbes Umschalten zuruecknehmen, sonst nichts an der Anwendung aendern.
-    inhaber=$(inhalt "$sperre")
-    [ -z "$inhaber" ] || [ "$inhaber" = "$id" ] || fehler "Die Sperre gehoert zu $inhaber, nicht zu $id."
+    # Nach einem Abbruch: Ein halbes Umschalten endet immer bei der Vorversion, auch
+    # ein halber Rollback. Ein vollstaendig aktiviertes Release bleibt aktiv.
+    if [ -e "$sperre" ]; then
+        inhaber=$(inhalt "$sperre")
+        inhaber=${inhaber%% *}
+        if [ -n "$inhaber" ] && [ "$inhaber" != "$id" ]; then
+            rm -f "$skript"
+            fehler "Die Sperre gehoert zu $inhaber, nicht zu $id."
+        fi
+        # Uebernehmen: Ein totgeglaubter Aufruf scheitert ab jetzt an der Sperre.
+        echo "$id $vorgang" > "$sperre"
+    else
+        sperre_holen
+    fi
     trap '' HUP INT TERM PIPE
-    if [ -e "$neu/index.html" ]; then zurueckschalten; fi
-    if leer "$alt"; then rm -rf -- "$stufe" "$skript"; fi
-    rm -f "$sperre"
+    if umschalten_unvollstaendig; then
+        zurueckschalten
+        echo 'Unterbrochenes Umschalten abgeschlossen, die Vorversion ist aktiv.'
+    fi
+    if leer "$alt"; then rm -rf -- "$stufe"; fi
+    rm -f "$skript" "$sperre"
     ;;
 *) fehler "Unbekannte Aktion: $aktion" ;;
 esac

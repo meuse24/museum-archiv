@@ -257,13 +257,16 @@ Ablauf:
 1. Der Build schreibt `dist/release.sha256` und `dist/quellstand.txt`. Fehlende,
    veränderte oder zusätzliche Dateien brechen vor der ersten Verbindung ab, bei
    `-SkipBuild` auch Quelländerungen seit dem Build, ob committet oder nicht.
+   Der eingebaute Anwendungspfad (`VITE_BASE`) muss zu `DEPLOY_URL` passen.
+   Aus `dist/uploads/` ist nur die `.htaccess` erlaubt.
 2. Das Release landet unter `.deploy/<Release-ID>/neu/`. Der Ordner ist per
    `.htaccess` gesperrt, die laufende Anwendung bleibt unberührt.
    `.deploy/sperre` verhindert, dass zwei Deployments gleichzeitig laufen. Das
-   gilt auch für `-CheckOnly` und `-Rollback`.
+   gilt auch für `-CheckOnly` und `-Rollback`. Die Sperre gehört dem einzelnen
+   Aufruf, auch zwei Rollbacks desselben Releases schließen sich aus.
 3. `api/bin/deployment-check.php` prüft im neuen Release Prüfsummen, PHP,
    Betriebsart, Konfiguration, Beilagensperre sowie alle Tabellen, Spalten,
-   Views, eindeutigen Indizes und Fremdschlüssel samt Löschregel aus
+   Views, Primärschlüssel, eindeutigen Indizes und Fremdschlüssel samt Löschregel aus
    `01_ddl.sql`. Abweichende Spaltentypen erscheinen nur unter `hinweise`, damit
    ein erweitertes Feld keinen Rollback verhindert. Katalogwerte werden nicht
    gezählt, weil sie in der Anwendung gepflegt werden. Im Testbetrieb ist die
@@ -288,12 +291,19 @@ Datenbankmigrationen. `config/` und `uploads/` werden nie überschrieben.
 Vorversion gibt, also nicht direkt nach der Erstinstallation. Die Vorversion wird
 vor dem Umschalten gegen Konfiguration und Datenbank geprüft, danach über HTTPS.
 Fällt sie durch, bleibt das bisherige Release aktiv oder wird wieder aktiviert.
+Hat eine ältere Vorversion kein eigenes Prüfskript, prüft das aktive Release ihr
+DDL gegen die Datenbank. Fehlt auch das DDL, wird der Rollback abgelehnt.
 
 Reißt die Verbindung beim Umschalten ab und scheitert auch der automatische
 Rollback, liegt die Vorversion unter `.deploy/<Release-ID>/alt/`. Die Meldung
 nennt den passenden Aufruf. Bleibt nach einem Abbruch die Sperre stehen, nennt
-das nächste Deployment ihre Release-ID. `-Unlock` nimmt ein halbes Umschalten
-zurück und entfernt Reste. Nur verwenden, wenn sicher kein Deployment mehr läuft.
+das nächste Deployment ihre Release-ID. `-Unlock` führt ein halbes Umschalten
+immer zur Vorversion, auch einen unterbrochenen Rollback. Ein vollständig
+aktiviertes Release bleibt aktiv. Nur verwenden, wenn sicher kein Deployment mehr
+läuft.
+
+Den gesamten Ablauf prüft `pwsh -File src/scripts/test-deployment.ps1` gegen einen
+nachgebauten Webspace, siehe [`docker.md`](docker.md#tests).
 
 ### Manueller Upload
 
