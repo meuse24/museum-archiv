@@ -143,12 +143,23 @@ auf dem Server.
    `*.example.php`-Vorlage, mit Rechten `600`:
    - `config/db.remote.php`: Datenbankzugang,
    - `config/mail.remote.php`: Mailversand und öffentliche Adresse (`app_url`),
-   - `config/debug.php`: auf `false`,
    - nur im Testbetrieb: `config/system.profile.php` (siehe oben).
+
+   Die übrigen Dateien legt Schritt 5 selbst an, sofern sie fehlen:
+   `config/db.profile.php` (`remote`), `config/storage.profile.php` (`local`),
+   `config/debug.php` (`false`) und die Zugriffssperre `uploads/.htaccess`.
 4. **Datenbank aufbauen.** In phpMyAdmin nacheinander importieren:
    `01_ddl.sql`, `02_seed.sql`, `03_verify.sql` aus `src/database/v2/`. Der
    letzte Schritt muss `status = OK` melden.
-5. **Anwendung übertragen** wie unten unter „Jede Aktualisierung“.
+5. **Anwendung übertragen:**
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1 -InitialInstall
+   ```
+
+   Vorhandene Dateien in `config/` und `uploads/` bleiben unverändert. Meldet
+   die Prüfung einen Fehler, ihn beheben und denselben Befehl wiederholen. Ist
+   die Internetadresse noch nicht erreichbar, zusätzlich `-SkipHttpCheck` angeben.
 6. **Admin-Konto anlegen.** Befehl und Varianten ohne SSH stehen in
    [`deployment.md`, Abschnitt 5](deployment.md#5--erstes-admin-konto-anlegen).
 7. **Abnahme.** Anmeldung aufrufen, anmelden, ein Exponat anlegen, eine
@@ -162,10 +173,13 @@ auf dem Server.
 
 1. **Sichern.** Im laufenden Archiv unter **Administration →
    Datensicherung** eine Vollsicherung erstellen und herunterladen.
-2. **Probelauf.** Zeigt Ziel und Einstellungen, ohne etwas zu übertragen:
+2. **Probelauf.** `-PlanOnly` zeigt nur die lokalen Einstellungen. `-CheckOnly`
+   lädt das neue Release in einen gesperrten Nebenordner, prüft es gegen
+   Konfiguration und Datenbank des Servers und löscht es wieder:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1 -PlanOnly
+   powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1 -CheckOnly
    ```
 
 3. **Ausrollen:**
@@ -174,10 +188,21 @@ auf dem Server.
    powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1
    ```
 
-   Das Skript baut das Paket, prüft das Datenbankschema auf dem Server,
-   überträgt die Anwendung ohne `config/` und `uploads/` und prüft das Schema
-   danach erneut. Findet es ein Problem, bricht es vor dem Upload ab.
+   Das Skript baut das Paket und lädt es neben die laufende Anwendung. Erst
+   wenn Dateien, Betriebsart, Konfiguration und Datenbankschema stimmen,
+   schaltet es um. Danach prüft es Startseite und API über HTTPS. Schlägt das
+   fehl, stellt es die Vorversion automatisch wieder her.
+
+   `DEPLOY_ENVIRONMENT` muss zur Betriebsart auf dem Server passen. Ohne
+   `config/system.profile.php` gilt dort `production`.
 4. **Kurz prüfen.** Archiv aufrufen, anmelden, ein Exponat öffnen.
+
+Zeigt sich später ein Problem, lässt sich die letzte Vorversion zurückholen. Die
+Release-ID steht am Ende der Ausgabe:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1 -Rollback <Release-ID>
+```
 
 Braucht eine neue Version eine Änderung am Datenbankschema, kommt dazu eine
 **Vorwärtsmigration** über SSH. Sie steht dann in den Versionshinweisen und
@@ -200,6 +225,7 @@ in [`deployment.md`, Abschnitt 2](deployment.md#2--datenbank-einrichten-einmalig
 | `config/` auf dem Server angelegt | ✓ | — |
 | Datenbank importiert, `status = OK` | ✓ | — |
 | `deploy-world4you.ps1 -PlanOnly` geprüft | ✓ | ✓ |
-| `deploy-world4you.ps1` erfolgreich | ✓ | ✓ |
+| `deploy-world4you.ps1 -CheckOnly` erfolgreich | — | ✓ |
+| `deploy-world4you.ps1` erfolgreich | ✓ mit `-InitialInstall` | ✓ |
 | Admin-Konto angelegt | ✓ | — |
 | Anmeldung und Exponat geprüft | ✓ | ✓ |

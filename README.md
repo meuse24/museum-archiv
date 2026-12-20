@@ -485,7 +485,8 @@ Migration und Smoke-Test steht in
 Die lokalen Zugangsdaten sind in `.gitignore` und `.dockerignore` ausgeschlossen.
 Die PowerShell-Skripte lesen die gemeinsame Datei `.env.deployment` im Projektordner.
 Vor dem ersten Einsatz die Vorlage `.env.deployment.example` kopieren und ausfüllen.
-Die beiden Probeläufe bauen keine Verbindung auf.
+Die beiden Probeläufe bauen keine Verbindung auf. Den Server selbst prüft
+`deploy-world4you.ps1 -CheckOnly`, ohne die laufende Anwendung zu verändern.
 
 ```powershell
 pwsh -File src/scripts/deploy-world4you.ps1 -PlanOnly

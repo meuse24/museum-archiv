@@ -42,8 +42,9 @@ Rest der Zeile ist der unveränderte Wert. Keine Shell-Ausdrücke verwenden.
 - `DEPLOY_REMOTE_ROOT`, `DEPLOY_BACKUP_ROOT` und `DEPLOY_PHP` bestimmen die
   absoluten Serverpfade und den PHP-Befehl. Explizite Skriptparameter haben Vorrang.
 - `DEPLOY_URL` und `DEPLOY_ENVIRONMENT` beschreiben das erwartete Ziel.
-  Die Angaben werden lokal angezeigt. Sie schalten den Server nicht um und
-  verifizieren seinen tatsächlichen Betriebsmodus nicht.
+  Das Deployment vergleicht `DEPLOY_ENVIRONMENT` mit `config/system.profile.php`
+  auf dem Server und bricht bei einer Abweichung vor dem Umschalten ab. Ohne
+  Serverprofil gilt `production`. Umgestellt wird der Server dadurch nicht.
 - Die optionalen `FTPS_*`-Felder sind für einen separaten Dateizugang reserviert.
   Der automatisierte Transfer läuft weiterhin über SSH und SCP.
 
@@ -235,20 +236,48 @@ $env:VITE_BASE = '/museum/'; docker compose exec -T frontend npm run build
 
 ### Empfohlen: geprüftes SSH-Deployment
 
-Für World4You steht ein Deployment-Skript bereit. Es baut das Paket, prüft die
-produktive Datenbank vor dem ersten Upload, überträgt ausschließlich Anwendung,
-API und Datenbankskripte und prüft das Schema danach erneut:
+Für World4You steht ein Deployment-Skript bereit:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1
 ```
 
-`config/` und `uploads/` werden von diesem Skript nie übertragen. Der
-Schema-Preflight prüft die tatsächlichen Spalten, Nullbarkeit, den eindeutigen
-E-Mail-Index, `benutzer_token`, das Migrationsjournal sowie fehlende oder
-doppelte Benutzeradressen. Bei einem Befund endet das Skript vor dem
-Anwendungsupload mit einem Fehler. `-SkipBuild` ist nur für ein unmittelbar
-zuvor erfolgreich gebautes und kontrolliertes `dist/` vorgesehen.
+| Schalter | Wirkung |
+|---|---|
+| `-PlanOnly` | zeigt nur lokale Einstellungen, keine Verbindung |
+| `-CheckOnly` | lädt das Release hoch, prüft es auf dem Server und löscht es wieder |
+| `-InitialInstall` | Erstinstallation: legt fehlende Profile und `uploads/.htaccess` an |
+| `-SkipBuild` | verwendet das vorhandene `dist/`, sofern alle Prüfsummen stimmen |
+| `-SkipHttpCheck` | lässt die HTTPS-Prüfung aus, solange die Adresse noch nicht erreichbar ist |
+| `-Rollback <Release-ID>` | stellt die Vorversion des letzten Deployments wieder her |
+
+Ablauf:
+
+1. Der Build schreibt `dist/release.sha256`. Fehlende, veränderte oder
+   zusätzliche Dateien brechen vor der ersten Verbindung ab.
+2. Das Release landet unter `.deploy/<Release-ID>/neu/`. Der Ordner ist per
+   `.htaccess` gesperrt, die laufende Anwendung bleibt unberührt.
+3. `api/bin/deployment-check.php` prüft im neuen Release Prüfsummen, PHP,
+   Betriebsart, Konfiguration, Beilagensperre sowie alle Tabellen, Spalten und
+   Views aus `01_ddl.sql`. `migrate-email-auth.php --status` prüft zusätzlich die
+   Details der E-Mail-Authentifizierung.
+4. Umgeschaltet wird durch Umbenennen, `index.html` zuletzt. Das dauert
+   Sekundenbruchteile, ist aber keine einzelne atomare Operation. Entfernte
+   Dateien früherer Releases verschwinden dabei. Nur Assets der letzten sieben
+   Tage bleiben für offene Browserfenster erhalten.
+5. Konfiguration und Schema werden erneut geprüft, danach Startseite,
+   Einstiegsskript und Katalog-API über HTTPS. Bei einem Fehler kommt die
+   Vorversion automatisch zurück. Ist `uploads/` nicht mit 403 gesperrt, warnt
+   das Skript.
+
+Anmeldung und Beilagen-Upload prüft das Skript nicht, weil es dafür Zugangsdaten
+bräuchte und Testdaten im Archiv anlegen würde. Das bleibt Teil der
+[Abnahme](#6--abnahme). Der Rollback betrifft nur Programmdateien, keine
+Datenbankmigrationen. `config/` und `uploads/` werden nie überschrieben.
+
+Reißt die Verbindung beim Umschalten ab und scheitert auch der automatische
+Rollback, liegt die Vorversion unter `.deploy/<Release-ID>/alt/`. Die Meldung
+nennt den passenden Aufruf mit `-Rollback`.
 
 ### Manueller Upload
 
@@ -258,9 +287,11 @@ auszuführen:
 ```bash
 cd /home/.sites/128/site639/web/archiv
 php83 api/bin/migrate-email-auth.php --status
+php83 api/bin/deployment-check.php --umgebung=production
 ```
 
-Nur `status: ok` und `schema_ready: true` erlauben die Fortsetzung.
+Nur zweimal `status: ok` erlaubt die Fortsetzung. Beide Skripte gehören zum
+installierten Stand. Vor dem ersten Upload gibt es sie auf dem Server noch nicht.
 
 Den **Inhalt** von `dist/` nach `/archiv/` auf dem Webspace übertragen.
 

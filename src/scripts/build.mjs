@@ -1,4 +1,5 @@
-import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { createHash } from 'crypto';
+import { mkdirSync, rmSync, cpSync, existsSync, copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -31,10 +32,11 @@ writeFileSync(path.join(configDest, 'debug.php'), "<?php\ndeclare(strict_types=1
 
 // Die Integrationstests gehoeren nicht ins Deployment: Sie legen Testdaten an
 // und wieder weg, und auf dem Webspace waeren sie per URL aufrufbar.
+// Ebenso lokale Sicherungen: ein Dump im Paket waere ein Datenleck.
 syncDir(
   path.join(root, 'src', 'api'),
   path.join(dest, 'api'),
-  (src) => !/[\\/]api[\\/]tests([\\/]|$)/.test(src),
+  (src) => !/[\\/]api[\\/](tests|backups)([\\/]|$)/.test(src),
 );
 
 // Schema, Verifikation und Vorwaertsmigrationen gehoeren zum Release. So ist
@@ -49,6 +51,7 @@ const requiredDatabaseFiles = [
   '01_ddl.sql',
   '02_seed.sql',
   '03_verify.sql',
+  'demo-uebergabe.pdf',
   'migrations/20260815_01_email_auth_expand.sql',
   'migrations/20260815_02_email_auth_enforce.sql',
 ];
@@ -130,6 +133,23 @@ writeFileSync(
     '</IfModule>',
     '',
   ].join('\n'),
+);
+
+// Pruefsummen aller uebertragenen Dateien. Das Deployment erkennt damit ein
+// veraltetes dist/ und auf dem Server unvollstaendige Uploads.
+const releaseParts = ['index.html', '.htaccess', 'favicon.png', 'logo.png', 'assets', 'api', 'database', 'dino'];
+const releaseFiles = releaseParts.flatMap((part) => {
+  const full = path.join(dest, part);
+  if (!statSync(full).isDirectory()) return [part];
+  return readdirSync(full, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dest, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+});
+writeFileSync(
+  path.join(dest, 'release.sha256'),
+  releaseFiles.sort()
+    .map((name) => `${createHash('sha256').update(readFileSync(path.join(dest, name))).digest('hex')}  ${name}\n`)
+    .join(''),
 );
 
 console.log('? Build complete: dist/ is FTP-ready');

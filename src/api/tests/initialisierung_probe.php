@@ -51,6 +51,14 @@ function pruefeInitialisierung(PDO $kopie, string $testRoot, int $admin): void
     assertSnapshot((int) $kopie->query('SELECT ist_titelbild FROM exponat_beilage
         WHERE exponat_id = (SELECT exponat_id FROM exponat_beilage WHERE mime_typ = \'application/pdf\')
         ORDER BY sortierung, id LIMIT 1')->fetchColumn() === 1, 'Titelbild steht nicht vor dem PDF');
+    // Direkte Änderungen an Detail- und Zuordnungstabellen müssen die Vorschau ungültig machen.
+    foreach (['exponat_bildmedium' => 'UPDATE exponat_bildmedium SET ist_farbe = 1 - COALESCE(ist_farbe, 0) LIMIT 1',
+        'exponat_epoche' => 'DELETE FROM exponat_epoche LIMIT 1'] as $tabelle => $sql) {
+        $kopie->beginTransaction();
+        assertSnapshot($kopie->exec($sql) === 1, "Probe ohne Zeile in $tabelle");
+        assertSnapshot($init->vorschau()['stand'] !== $demo['stand'], "Änderung in $tabelle nicht erkannt");
+        $kopie->rollBack();
+    }
     $datei = $testRoot . '/uploads/' . $kopie->query('SELECT CONCAT(relativer_pfad, dateiname) FROM exponat_beilage ORDER BY id LIMIT 1')->fetchColumn();
     assertSnapshot(is_file($datei), 'Demokarte fehlt');
     $sicherungen = $init->sicherungen();

@@ -71,6 +71,13 @@ final class Systeminitialisierung
         [$kataloge] = $this->seed();
         $tabellen = ['benutzer', 'benutzer_token', ...$kataloge, 'exponat', 'exponat_beilage',
             'exponat_wert_historie', 'exponat_aenderung'];
+        // Detail- und Zuordnungstabellen kommen aus dem Schema, damit neue Detailtypen nie fehlen.
+        $details = $this->pdo->query("SELECT TABLE_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)
+            FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = 'PRIMARY' AND TABLE_NAME LIKE 'exponat\\_%'
+            GROUP BY TABLE_NAME ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $details = array_diff_key($details, array_flip($tabellen));
+        array_push($tabellen, ...array_keys($details));
         $stand = hash_init('sha256');
         $anzahl = [];
         $geloescht = 0;
@@ -80,7 +87,7 @@ final class Systeminitialisierung
                 'nummernkreis' => 'kreis',
                 'katalog_dienstgrad_gruppe' => 'dienstgrad_id, verwendungsgruppe_id',
                 'aktenplan' => 'aktenzahl',
-                default => 'id',
+                default => $details[$tabelle] ?? 'id',
             };
             $stmt = $this->pdo->query("SELECT * FROM $tabelle ORDER BY $sort" . ($sperren ? ' FOR UPDATE' : ''));
             foreach ($stmt as $row) {

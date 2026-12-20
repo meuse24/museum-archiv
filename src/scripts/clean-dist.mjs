@@ -11,6 +11,7 @@ const targets = [
   path.join(dest, '.vite'),
   path.join(dest, 'index.html'),
   path.join(dest, 'manifest.json'),
+  path.join(dest, 'release.sha256'),
 ];
 
 for (const target of targets) {
