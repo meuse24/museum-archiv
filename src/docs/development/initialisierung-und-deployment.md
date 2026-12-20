@@ -138,12 +138,18 @@ auf dem Server.
 2. **Zugang lokal hinterlegen.** `.env.deployment.example` als
    `.env.deployment` kopieren und ausfüllen: Host, Benutzer, Pfad zum
    SSH-Schlüssel, Zielverzeichnis und `DEPLOY_ENVIRONMENT` (`staging` oder
-   `production`). Die Datei bleibt auf dem eigenen Rechner.
+   `production`). Die Datei bleibt auf dem eigenen Rechner. Ebenso
+   `src/config/admin.remote.example.php` als `admin.remote.php` kopieren und das
+   Admin-Konto eintragen, mit dem jede Erstinstallation beginnt.
 3. **Konfiguration auf dem Server anlegen**, jeweils aus der
    `*.example.php`-Vorlage, mit Rechten `600`:
    - `config/db.remote.php`: Datenbankzugang,
    - `config/mail.remote.php`: Mailversand und öffentliche Adresse (`app_url`),
    - nur im Testbetrieb: `config/system.profile.php` (siehe oben).
+
+   - nur für Beilagen auf WebDAV: `config/webdav.remote.php` mit den Zugangsdaten
+     und `config/storage.profile.php` mit `return 'remote';`. Das Verzeichnis muss
+     existieren und darf keine Dateien enthalten, vorhandene Ordner stören nicht.
 
    Die übrigen Dateien legt Schritt 5 selbst an, sofern sie fehlen:
    `config/db.profile.php` (`remote`), `config/storage.profile.php` (`local`),
@@ -160,7 +166,8 @@ auf dem Server.
    Vorhandene Dateien in `config/` und `uploads/` bleiben unverändert. Meldet
    die Prüfung einen Fehler, ihn beheben und denselben Befehl wiederholen. Ist
    die Internetadresse noch nicht erreichbar, zusätzlich `-SkipHttpCheck` angeben.
-6. **Admin-Konto anlegen.** Befehl und Varianten ohne SSH stehen in
+6. **Admin-Konto.** Schritt 5 hat es aus `src/config/admin.remote.php` angelegt.
+   Wege ohne das Skript stehen in
    [`deployment.md`, Abschnitt 5](deployment.md#5--erstes-admin-konto-anlegen).
 7. **Abnahme.** Anmeldung aufrufen, anmelden, ein Exponat anlegen, eine
    Beilage hochladen. Die vollständige Liste steht in

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/bildkompression.php';
 require_once __DIR__ . '/pdo.php';
 require_once __DIR__ . '/storage.php';
 require_once __DIR__ . '/Systemprofil.php';
@@ -33,14 +34,19 @@ final class Deploymentpruefung
         foreach (self::ERWEITERUNGEN as $name) {
             if (!$geladen($name)) { $fehler[] = "PHP-Erweiterung fehlt: $name"; }
         }
-        // Ohne GD speichert der Upload Originale. Nur die Demo im Testbetrieb braucht es zwingend.
+        // Wie museum_bild_vorbereiten(): Bei aktiver Kompression scheitern Uploads ohne diese
+        // Erweiterungen mit 503. Abgeschaltet speichert der Upload Originale.
+        $kompression = museum_bild_kompression_aktiv();
         if (!$geladen('gd')) {
-            if ($umgebung === 'staging') {
+            if ($kompression) {
+                $fehler[] = 'PHP-Erweiterung fehlt: gd (Upload von JPEG, PNG und WebP)';
+            } elseif ($umgebung === 'staging') {
                 $fehler[] = 'PHP-Erweiterung fehlt: gd (Titelbilder des Demo-Archivs)';
             } else {
                 $this->hinweise[] = 'PHP-Erweiterung gd fehlt: Bilder werden nicht verkleinert.';
             }
         }
+        if ($kompression && !$geladen('exif')) { $fehler[] = 'PHP-Erweiterung fehlt: exif (Upload von JPEG)'; }
         return $fehler;
     }
 
@@ -101,6 +107,46 @@ final class Deploymentpruefung
         if (!is_dir($uploads) || !is_writable($uploads)) { $fehler[] = 'uploads/ fehlt oder ist nicht beschreibbar.'; }
         if (!preg_match('/^\s*(?:Require all denied|Deny from all)\s*$/mi', (string) @file_get_contents("$uploads/.htaccess"))) {
             $fehler[] = 'uploads/.htaccess mit Zugriffssperre fehlt.';
+        }
+        return $fehler;
+    }
+
+    /**
+     * Erreicht die Medienablage mit den hinterlegten Zugangsdaten. Eine Erstinstallation
+     * braucht Ordner ohne Dateien, sonst mischen sich Beilagen eines anderen Bestands darunter.
+     */
+    public function speicher(bool $leer): array
+    {
+        if (museum_storage_profile($this->root) !== 'remote') {
+            $beilagen = $this->root . '/uploads/beilagen';
+            if (!$leer || !is_dir($beilagen)) { return []; }
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($beilagen, FilesystemIterator::SKIP_DOTS)) as $datei) {
+                return ['In uploads/beilagen/ liegen bereits Dateien. Eine Erstinstallation braucht leere Ordner.'];
+            }
+            return [];
+        }
+        try {
+            $webdav = new WebDavStorage(museum_webdav_config($this->root));
+            $erreichbar = $webdav->healthCheck();
+            if ($erreichbar['status'] === 404) {
+                return ['Das WebDAV-Verzeichnis aus config/webdav.remote.php existiert nicht.'];
+            }
+            if (!$erreichbar['ok']) { throw new RuntimeException($erreichbar['error'] ?: 'HTTP ' . $erreichbar['status']); }
+            $belegt = $leer && $webdav->istLeer() !== true;
+        } catch (RuntimeException $e) {
+            return ['WebDAV nicht erreichbar oder Anmeldung abgelehnt: ' . $e->getMessage()];
+        }
+        return $belegt ? ['Im WebDAV-Verzeichnis liegen bereits Dateien. Eine Erstinstallation braucht leere Ordner.'] : [];
+    }
+
+    /** Eine Erstinstallation beginnt mit den Grundkatalogen, aber ohne Exponate und Beilagen. */
+    public function leererBestand(PDO $pdo): array
+    {
+        $fehler = [];
+        foreach (['exponat', 'exponat_beilage'] as $tabelle) {
+            if ($pdo->query("SELECT 1 FROM $tabelle LIMIT 1")->fetchColumn() !== false) {
+                $fehler[] = "Die Tabelle $tabelle enthaelt bereits Daten. Eine Erstinstallation braucht eine frische Datenbank.";
+            }
         }
         return $fehler;
     }

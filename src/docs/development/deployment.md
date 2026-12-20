@@ -16,7 +16,7 @@ Eine vereinfachte Kurzfassung mit Systeminitialisierung steht in
 | Punkt | Anforderung |
 |---|---|
 | PHP | mindestens **8.2**; Produktion läuft mit PHP 8.3. Im Kundenpanel einstellen. |
-| PHP-Erweiterungen | `pdo_mysql`, `mbstring`, `gd` (Bildverkleinerung, Demo-Archiv), `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
+| PHP-Erweiterungen | `pdo_mysql`, `mbstring`, `gd` und `exif` (Bild-Uploads, Demo-Archiv), `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
 | Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
 | Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
 | Zugriff | FTP sowie phpMyAdmin (oder ein anderer SQL-Zugang) |
@@ -61,7 +61,11 @@ auch mit aktivierten Freigaben gesperrt.
 Im Testbetrieb `environment` auf `staging` setzen. Für eine ausdrückliche
 Reset-Freigabe müssen `allow_system_reset` und `require_backup` beide `true` sein.
 Als `backup_root` ein vorhandenes, für PHP beschreibbares Verzeichnis außerhalb
-des Webroots angeben. Darunter wird `systeminitialisierung/` angelegt.
+des Webroots angeben. Darunter wird `systeminitialisierung/` angelegt. World4You
+erlaubt Web-PHP per `open_basedir` nur `web/` und `tmp/`, der Ordner muss dort
+also unter `/home/.sites/<…>/tmp/` liegen. Ob World4You `tmp/` automatisch
+bereinigt, ist nicht geklärt. Die Sicherungen dort deshalb nach jeder
+Initialisierung an einen dauerhaften Ort kopieren.
 `allow_demo_data` schaltet zusätzlich Demo und JSON-Import frei.
 Bei WebDAV kopiert die Initialisierung die zugehörigen Beilagen vor dem Reset
 temporär in den geschützten Sicherungsordner. Zusätzlich zum ZIP wird dafür
@@ -269,8 +273,14 @@ Ablauf:
    Views, Primärschlüssel, eindeutigen Indizes und Fremdschlüssel samt Löschregel aus
    `01_ddl.sql`. Abweichende Spaltentypen erscheinen nur unter `hinweise`, damit
    ein erweitertes Feld keinen Rollback verhindert. Katalogwerte werden nicht
-   gezählt, weil sie in der Anwendung gepflegt werden. Im Testbetrieb ist die
-   PHP-Erweiterung `gd` Pflicht, sonst ein Hinweis.
+   gezählt, weil sie in der Anwendung gepflegt werden. `gd` und `exif` sind
+   Pflicht, solange die Bildkompression aktiv ist (Vorgabe). Mit
+   `MUSEUM_IMAGE_COMPRESSION=0` verlangt nur der Testbetrieb noch `gd`. Geprüft
+   wird das PHP der Kommandozeile.
+   Liegen die Beilagen auf WebDAV, muss das Verzeichnis mit den hinterlegten
+   Zugangsdaten erreichbar sein. Mit `-InitialInstall` darf es keine Dateien
+   enthalten, vorhandene Ordner stören nicht. Auch `uploads/beilagen/` und die
+   Tabellen der Exponate müssen dann leer sein. Schreibrechte zeigt erst die Abnahme.
    `migrate-email-auth.php --status` prüft zusätzlich die Details der
    E-Mail-Authentifizierung.
 4. Umgeschaltet wird durch Umbenennen, `index.html` zuletzt. Das dauert
@@ -278,9 +288,11 @@ Ablauf:
    Dateien früherer Releases verschwinden dabei. Nur Assets der letzten sieben
    Tage bleiben für offene Browserfenster erhalten.
 5. Konfiguration und Schema werden erneut geprüft, danach Startseite,
-   Einstiegsskript und Katalog-API über HTTPS. Bei einem Fehler kommt die
-   Vorversion automatisch zurück. Ist `uploads/` nicht mit 403 gesperrt, warnt
-   das Skript.
+   Einstiegsskript und Katalog-API über HTTPS. Die Katalog-API muss vollständig
+   gültiges JSON liefern, `.deploy/`, `config/`, `database/` und `uploads/`
+   müssen mit 403 antworten. Bei einem Fehler kommt die Vorversion automatisch
+   zurück. Bei `-Rollback` ist eine fehlende Sperre nur eine Warnung, weil
+   ältere Releases sie noch nicht mitbringen.
 
 Anmeldung und Beilagen-Upload prüft das Skript nicht, weil es dafür Zugangsdaten
 bräuchte und Testdaten im Archiv anlegen würde. Das bleibt Teil der
@@ -345,6 +357,17 @@ Den **Inhalt** von `dist/` nach `/archiv/` auf dem Webspace übertragen.
 
 ## 5 · Erstes Admin-Konto anlegen
 
+Bei einer Erstinstallation mit `deploy-world4you.ps1 -InitialInstall` entsteht
+das Konto automatisch. Die Angaben stehen in `src/config/admin.remote.php`,
+Vorlage ist `admin.remote.example.php`. So beginnt jede Erstinstallation mit
+demselben Konto. Die Datei enthält das Passwort im Klartext, bleibt deshalb auf
+dem eigenen Rechner und ist von Git und Paket ausgeschlossen. Auf dem Server
+liegt sie nur während der Installation in einem gesperrten Ordner. Eine spätere
+Passwortänderung in der Anwendung wirkt nicht auf die Datei zurück.
+
+Die folgenden Wege gelten ohne das Deployment-Skript oder für ein vergessenes
+Passwort.
+
 Das Bootstrap-Skript verlangt eine Kommandozeile. Hat das Paket beim Provider
 keinen SSH-Zugang, erzeugt man die Anweisung lokal und fügt sie in phpMyAdmin
 ein — das Passwort verlässt dabei nie den eigenen Rechner, übertragen wird nur
@@ -385,7 +408,9 @@ den Dienst.
 | Menü → Kataloge | 24 pflegbare Listen |
 | Ein Exponat anlegen | erhält `EXP-JJJJ-0001` |
 | Eine Beilage hochladen | erscheint und lässt sich herunterladen |
-| Beilagen-URL direkt aufrufen | **403 Forbidden** — die Sperre greift |
+| Beilagen-URL, `config/db.profile.php`, `database/v2/01_ddl.sql` direkt aufrufen | **403 Forbidden** — die Sperre greift |
+| Angemeldet als Admin `api/v1/admin/index.php?_path=systemprofil` aufrufen | reines JSON mit der erwarteten `umgebung`, keine PHP-Warnung davor |
+| Angemeldet als Admin `api/v1/admin/index.php?_path=webdav-health` aufrufen | `image_processing.ready` ist `true` |
 | Druckblatt und CSV-Export | öffnen sich |
 
 Schlägt der Katalogaufruf fehl, liegt es fast immer an einem der drei Punkte:

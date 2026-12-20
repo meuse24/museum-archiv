@@ -161,7 +161,17 @@ function Get-HttpResponse([string]$Url) {
     }
 }
 
-function Test-LiveApplication([string]$IndexHtml) {
+# Vollstaendig lesbares JSON mit der Struktur des Katalogs. Auch eine angehaengte PHP-Warnung faellt auf.
+function Test-CatalogJson([string]$Body) {
+    if ($Body -notmatch '^\s*\[') { return $false }
+    try { $parsed = ConvertFrom-Json -InputObject $Body -ErrorAction Stop } catch { return $false }
+    $entries = @($parsed | ForEach-Object { $_ })
+    return $entries.Count -gt 0 -and -not ($entries | Where-Object { -not $_.id -or -not $_.code })
+}
+
+# WarnOnOpenPaths gilt beim Rollback: Aeltere Releases kennen die zentrale Sperre nicht.
+# Daran darf die Rueckkehr zu einer funktionierenden Version nicht scheitern.
+function Test-LiveApplication([string]$IndexHtml, [switch]$WarnOnOpenPaths) {
     $baseUrl = $config.Url.TrimEnd('/')
     $expected = [regex]::Match($IndexHtml, 'assets/[A-Za-z0-9._-]+\.js').Value
     if (-not $expected) { throw 'Einstiegsskript in index.html nicht gefunden.' }
@@ -175,16 +185,23 @@ function Test-LiveApplication([string]$IndexHtml) {
             "Startseite liefert nicht das erwartete Release (HTTP $($page.Status))."
         } elseif ($script.Status -ne '200') {
             "Einstiegsskript nicht abrufbar (HTTP $($script.Status))."
-        } elseif ($api.Status -ne '200' -or $api.Body -notmatch '^\s*[\[{]') {
+        } elseif ($api.Status -ne '200') {
             "API oder Datenbank antwortet nicht (HTTP $($api.Status))."
+        } elseif (-not (Test-CatalogJson $api.Body)) {
+            'Katalog-API liefert kein gueltiges JSON.'
         } else { '' }
         if (-not $problem) { break }
     }
     if ($problem) { throw $problem }
-    # Kein Rollback: Die Sperre haengt am Server, nicht am Release.
-    $uploads = Get-HttpResponse "$baseUrl/uploads/deployment-probe.txt"
-    if ($uploads.Status -ne '403') {
-        Write-Warning "uploads/ antwortet mit HTTP $($uploads.Status) statt 403. Zugriffssperre in uploads/.htaccess pruefen."
+    # Gemessen wird der Status: Eine ausgefuehrte PHP-Datei antwortet mit 200 und leerem Inhalt.
+    $open = @(foreach ($path in '.deploy/aktuell', 'config/db.profile.php', 'database/v2/01_ddl.sql', 'uploads/deployment-probe.txt') {
+        $status = (Get-HttpResponse "$baseUrl/$path").Status
+        if ($status -ne '403') { "$path (HTTP $status)" }
+    })
+    if ($open) {
+        $message = "Interne Dateien sind nicht mit 403 gesperrt: $($open -join ', ')."
+        if (-not $WarnOnOpenPaths) { throw $message }
+        Write-Warning $message
     }
 }
 
@@ -208,10 +225,10 @@ if ($Rollback) {
         $switched = $true
         Invoke-Release 'zurueck'
         if (-not $SkipHttpCheck) {
-            Write-Host 'Pruefe Startseite, API und Beilagensperre ueber HTTPS ...'
+            Write-Host 'Pruefe Startseite, API und Zugriffssperren ueber HTTPS ...'
             $index = @(& ssh @sshOptions $sshTarget "cat '$RemoteRoot/index.html'") -join "`n"
             if ($LASTEXITCODE -ne 0) { throw 'index.html der Vorversion ist nicht lesbar.' }
-            Test-LiveApplication $index
+            Test-LiveApplication $index -WarnOnOpenPaths
         }
     } catch {
         $cause = $_.Exception.Message
@@ -229,6 +246,11 @@ if ($Rollback) {
     Invoke-Release 'verwerfen'
     Write-Host "Vorversion von $Rollback ist wieder aktiv. Datenbankmigrationen wurden nicht zurueckgenommen."
     exit 0
+}
+
+$adminFile = Join-Path $projectRoot 'src\config\admin.remote.php'
+if ($InitialInstall -and -not (Test-Path -LiteralPath $adminFile -PathType Leaf)) {
+    throw 'src/config/admin.remote.php fehlt. admin.remote.example.php kopieren und das Admin-Konto eintragen.'
 }
 
 if (-not $SkipBuild) {
@@ -258,10 +280,14 @@ try {
         Invoke-Remote "mkdir '$stage/vorgaben'"
         Send-Files @((Join-Path $distRoot 'config'), (Join-Path $distRoot 'uploads')) "$stage/vorgaben/"
         Invoke-Release 'grundkonfiguration'
+        # Enthaelt das Passwort: nur fuer das eigene Konto lesbar und gleich nach dem Anlegen geloescht.
+        Invoke-Remote "mkdir -m 700 '$stage/zugang'"
+        Send-Files @($adminFile) "$stage/zugang/admin.php"
+        Invoke-Remote "'$PhpExecutable' '$stage/neu/api/bin/create-admin.php' --konfiguration='$stage/zugang/admin.php' --pruefen"
     }
 
-    Write-Host 'Pruefe Paket, Betriebsart, Konfiguration und Datenbank ...'
-    Invoke-Release 'pruefen' "'$PhpExecutable' $($config.Environment)"
+    Write-Host 'Pruefe Paket, Betriebsart, Konfiguration, Medienablage und Datenbank ...'
+    Invoke-Release 'pruefen' "'$PhpExecutable' $($config.Environment) $(if ($InitialInstall) { 'leer' } else { 'erreichbar' })"
     if ($CheckOnly) {
         Invoke-Release 'verwerfen'
         Write-Host 'Pruefung erfolgreich. Die laufende Anwendung wurde nicht veraendert.'
@@ -274,8 +300,12 @@ try {
     Invoke-Release 'aktivieren'
     Invoke-Remote "cd '$RemoteRoot' && '$PhpExecutable' api/bin/deployment-check.php --umgebung=$($config.Environment)"
     if (-not $SkipHttpCheck) {
-        Write-Host 'Pruefe Startseite, API und Beilagensperre ueber HTTPS ...'
+        Write-Host 'Pruefe Startseite, API und Zugriffssperren ueber HTTPS ...'
         Test-LiveApplication ([IO.File]::ReadAllText((Join-Path $distRoot 'index.html')))
+    }
+    if ($InitialInstall) {
+        Write-Host 'Lege das Admin-Konto an ...'
+        Invoke-Remote "cd '$RemoteRoot' && '$PhpExecutable' api/bin/create-admin.php --konfiguration='$stage/zugang/admin.php' && rm -rf '$stage/zugang'"
     }
 } catch {
     $cause = $_.Exception.Message

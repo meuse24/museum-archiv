@@ -56,13 +56,89 @@ try {
 pruefeDeployment($fehler === 'Primaerschluessel fehlt: exponat_darstellung(exponat_id,darstellung_id)|Eindeutiger Index fehlt: katalog_raum(code)|Fremdschluessel fehlt: exponat_epoche.exponat_id -> exponat.id CASCADE'
     && count($pruefung->hinweise) === 1 && str_contains($pruefung->hinweise[0], 'exponat.modell'), "Strukturfehler falsch bewertet: $fehler");
 
+// --- Admin-Konto der Erstinstallation ---
+$adminDatei = tempnam(sys_get_temp_dir(), 'museum-admin-');
+$adminPruefen = static fn (string $datei): int => deploymentBefehl(
+    [PHP_BINARY, dirname(__DIR__, 2) . '/bin/create-admin.php', "--konfiguration=$datei", '--pruefen'])[0];
+pruefeDeployment($adminPruefen(dirname(__DIR__, 3) . '/config/admin.remote.example.php') !== 0, 'Unausgefuelltes Admin-Konto akzeptiert');
+pruefeDeployment($adminPruefen("$adminDatei.fehlt") !== 0, 'Fehlende Datei mit dem Admin-Konto akzeptiert');
+file_put_contents($adminDatei, "<?php return ['username' => 'probe', 'email' => 'probe@example.com', 'password' => 'probe-passwort-1'];");
+pruefeDeployment($adminPruefen($adminDatei) === 0, 'Gueltiges Admin-Konto abgelehnt');
+unlink($adminDatei);
+
+// --- Leerer Bestand ---
+$pdo->beginTransaction();
+$pdo->exec('DELETE FROM exponat');
+pruefeDeployment($pruefung->leererBestand($pdo) === [], 'Leerer Bestand abgelehnt');
+$pdo->exec("INSERT INTO exponat (objektnummer, zuordnung_id, detailtyp_id) SELECT 'PROBE-1', zuordnung_id, id FROM katalog_detailtyp LIMIT 1");
+pruefeDeployment(count($pruefung->leererBestand($pdo)) === 1, 'Vorhandenes Exponat bei Erstinstallation akzeptiert');
+$pdo->rollBack();
+
+// --- Medienablage ---
+$ablage = sys_get_temp_dir() . '/museum-ablage-' . bin2hex(random_bytes(6));
+mkdir("$ablage/config", 0775, true);
+file_put_contents("$ablage/router.php", <<<'PHP'
+<?php
+$pfad = trim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
+if (($_SERVER['PHP_AUTH_PW'] ?? '') !== 'richtig') { http_response_code(401); return; }
+if (!in_array($pfad, ['leer', 'ordner', 'ordner/beilagen', 'voll', 'voll/beilagen'], true)) { http_response_code(404); return; }
+http_response_code(207);
+$eintrag = static fn (string $p, string $typ = '<d:collection/>'): string
+    => "<d:response><d:href>/$p</d:href><d:propstat><d:prop><d:resourcetype>$typ</d:resourcetype></d:prop></d:propstat></d:response>";
+echo '<d:multistatus xmlns:d="DAV:">', $eintrag("$pfad/"), match ($pfad) {
+    'ordner', 'voll' => $eintrag("$pfad/beilagen/"),
+    'voll/beilagen' => $eintrag('voll/beilagen/foto.jpg', ''),
+    default => '',
+}, '</d:multistatus>';
+PHP);
+$port = random_int(21000, 29000);
+$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$ablage/router.php"],
+    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+try {
+    for ($versuch = 0; $versuch < 100 && !($verbindung = @fsockopen('127.0.0.1', $port)); $versuch++) { usleep(50000); }
+    if ($verbindung) { fclose($verbindung); }
+    file_put_contents("$ablage/config/webdav.remote.php", "<?php return \$GLOBALS['webdavTest'];");
+    $speicher = static function (string $ordner, string $passwort, bool $leer) use ($ablage, $port): string {
+        $GLOBALS['webdavTest'] = ['base_url' => "http://127.0.0.1:$port", 'root' => $ordner, 'user' => 'test', 'pass' => $passwort, 'timeout' => 5];
+        return implode('|', (new Deploymentpruefung($ablage))->speicher($leer));
+    };
+    // Docker setzt die Variable auf local, sie geht jeder Profildatei vor.
+    $profilVorher = getenv('MUSEUM_STORAGE_PROFILE');
+    putenv('MUSEUM_STORAGE_PROFILE=local');
+    pruefeDeployment($speicher('fehlt', 'falsch', true) === '', 'WebDAV trotz lokaler Ablage geprueft');
+    putenv('MUSEUM_STORAGE_PROFILE=remote');
+    pruefeDeployment($speicher('leer', 'richtig', true) === '', 'Leeres WebDAV-Verzeichnis abgelehnt');
+    pruefeDeployment($speicher('ordner', 'richtig', true) === '', 'Leere WebDAV-Ordner abgelehnt');
+    pruefeDeployment(str_contains($speicher('voll', 'richtig', true), 'liegen bereits Dateien'), 'Belegtes WebDAV-Verzeichnis bei Erstinstallation akzeptiert');
+    pruefeDeployment($speicher('voll', 'richtig', false) === '', 'Belegtes WebDAV-Verzeichnis bei Aktualisierung abgelehnt');
+    pruefeDeployment(str_contains($speicher('leer', 'falsch', false), '401'), 'Falsches WebDAV-Passwort akzeptiert');
+    pruefeDeployment(str_contains($speicher('fehlt', 'richtig', false), 'existiert nicht'), 'Fehlendes WebDAV-Verzeichnis akzeptiert');
+} finally {
+    putenv(($profilVorher ?? false) === false ? 'MUSEUM_STORAGE_PROFILE' : "MUSEUM_STORAGE_PROFILE=$profilVorher");
+    proc_terminate($server);
+    proc_close($server);
+    array_map('unlink', [...glob("$ablage/config/*"), "$ablage/router.php"]);
+    rmdir("$ablage/config");
+    rmdir($ablage);
+}
+
 // --- PHP-Erweiterungen ---
 $ohne = static fn (string $fehlend): callable => static fn (string $name): bool => $name !== $fehlend;
 pruefeDeployment($pruefung->php('staging') === [], 'Vollstaendiges PHP abgelehnt');
 pruefeDeployment($pruefung->php('production', $ohne('mbstring')) !== [], 'Fehlendes mbstring akzeptiert');
 pruefeDeployment($pruefung->php('staging', $ohne('gd')) !== [], 'Fehlendes gd im Testbetrieb akzeptiert');
-pruefeDeployment($pruefung->php('production', $ohne('gd')) === [] && str_contains(end($pruefung->hinweise), 'gd'),
-    'Fehlendes gd im Echtbetrieb falsch bewertet');
+foreach (['gd', 'exif'] as $erweiterung) {
+    pruefeDeployment($pruefung->php('production', $ohne($erweiterung)) !== [], "Fehlendes $erweiterung bei aktiver Bildkompression akzeptiert");
+}
+putenv('MUSEUM_IMAGE_COMPRESSION=0');
+try {
+    pruefeDeployment($pruefung->php('production', $ohne('exif')) === [], 'exif ohne Bildkompression verlangt');
+    pruefeDeployment($pruefung->php('production', $ohne('gd')) === [] && str_contains(end($pruefung->hinweise), 'gd'),
+        'Fehlendes gd ohne Bildkompression falsch bewertet');
+    pruefeDeployment($pruefung->php('staging', $ohne('gd')) !== [], 'Fehlendes gd fuer das Demo-Archiv akzeptiert');
+} finally {
+    putenv('MUSEUM_IMAGE_COMPRESSION');
+}
 $pdo->exec('ALTER TABLE exponat_beilage RENAME COLUMN datei_fehlt TO datei_weg');
 $pdo->exec('RENAME TABLE exponat_akte TO probe_akte');
 try {

@@ -14,10 +14,26 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$username = trim((string) (getenv('MUSEUM_ADMIN_USERNAME') ?: 'admin'));
-$displayName = trim((string) (getenv('MUSEUM_ADMIN_DISPLAY_NAME') ?: 'Administrator'));
-$password = (string) (getenv('MUSEUM_ADMIN_PASSWORD') ?: '');
-$email = museum_normalize_email((string) (getenv('MUSEUM_ADMIN_EMAIL') ?: ''));
+// --konfiguration=<Datei> liest die Angaben aus einer Datei nach dem Muster von
+// config/admin.remote.example.php, sonst gelten die Umgebungsvariablen.
+$konfiguration = [];
+foreach ($argv as $argument) {
+    if (!str_starts_with($argument, '--konfiguration=')) { continue; }
+    $datei = substr($argument, strlen('--konfiguration='));
+    $konfiguration = is_file($datei) ? require $datei : null;
+    if (!is_array($konfiguration)) {
+        fwrite(STDERR, "Die Datei mit dem Admin-Konto fehlt oder ist ungueltig.\n");
+        exit(1);
+    }
+}
+$angabe = static fn (string $schluessel, string $vorgabe = ''): string => (string) ($konfiguration === []
+    ? (getenv('MUSEUM_ADMIN_' . strtoupper($schluessel)) ?: $vorgabe)
+    : ($konfiguration[$schluessel] ?? $vorgabe));
+
+$username = trim($angabe('username', 'admin'));
+$displayName = trim($angabe('display_name', 'Administrator'));
+$password = $angabe('password');
+$email = museum_normalize_email($angabe('email'));
 
 if (!preg_match('/^[A-Za-z0-9._-]{3,50}$/', $username)) {
     fwrite(STDERR, "MUSEUM_ADMIN_USERNAME ist ungueltig.\n");
@@ -35,6 +51,9 @@ if (museum_email_validation_error($email, true) !== null) {
     fwrite(STDERR, "MUSEUM_ADMIN_EMAIL muss eine gueltige E-Mail-Adresse enthalten.\n");
     exit(1);
 }
+
+// --pruefen kontrolliert nur die Angaben, ohne Datenbankverbindung.
+if (in_array('--pruefen', $argv, true)) { exit(0); }
 
 $hash = museum_auth_hash_password($password);
 

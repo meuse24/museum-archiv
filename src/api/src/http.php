@@ -44,6 +44,12 @@ function museum_debug_enabled(): bool
     return false;
 }
 
+// Mancher Provider zeigt PHP-Warnungen an. In einer API-Antwort zerstoeren sie das
+// JSON und verraten Serverpfade. Ob sie protokolliert werden, regelt log_errors.
+if (PHP_SAPI !== 'cli' && !museum_debug_enabled()) {
+    ini_set('display_errors', '0');
+}
+
 function museum_apply_security_headers(): void
 {
     header('X-Content-Type-Options: nosniff');

@@ -1,6 +1,10 @@
 RewriteEngine On
 DirectoryIndex index.html
 
+# Interne Verzeichnisse. Die Sperre steht hier, weil config/ und uploads/ bei
+# Aktualisierungen nie uebertragen werden. Das Deployment prueft sie ueber HTTPS.
+RewriteRule ^(?:\.deploy|config|database|uploads|api/(?:bin|src|vendor))(?:/|$) - [F,L,NC]
+
 # Default-IP-Limit fuer API-Endpunkte ohne strengeren, expliziten Grenzwert.
 SetEnv MUSEUM_RATE_LIMIT_PER_MINUTE 60
 

@@ -568,6 +568,15 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         ];
     }
 
+    /** Enthaelt das Verzeichnis keine Datei? Ordner sind erlaubt. null = es existiert nicht. */
+    public function istLeer(): ?bool
+    {
+        if ($this->propfindDepthOne('') === null) { return null; }
+        // listFiles() lehnt die Wurzel als Praefix ab, als Startpunkt des Laufs ist sie gueltig.
+        $liste = $this->listFiles('beilagen', microtime(true) + 60, ['queue' => ['']]);
+        return $liste['files'] === [] && $liste['complete'];
+    }
+
     /** @return array{used_bytes: int, available_bytes: int, capacity_bytes: int}|null */
     public function quota(): ?array
     {

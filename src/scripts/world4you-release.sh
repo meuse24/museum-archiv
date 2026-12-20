@@ -115,7 +115,8 @@ grundkonfiguration)
 pruefen)
     php=${5:?PHP fehlt}
     umgebung=${6:?Umgebung fehlt}
-    release_pruefen "$neu" --paket="$stufe/release.sha256"
+    # Nur hier: Ein Ausfall von WebDAV soll weder Umschalten noch Rollback stoppen.
+    release_pruefen "$neu" --paket="$stufe/release.sha256" --speicher="${7:-erreichbar}"
     ;;
 aktivieren)
     for teil in $teile; do

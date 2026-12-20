@@ -113,13 +113,24 @@ try {
     $source = $source.Replace($mac, "'MACs=hmac-sha2-256', '-o', 'StrictHostKeyChecking=no', '-o', 'LogLevel=ERROR', '-o', 'UserKnownHostsFile=$($work.Replace('\', '/'))/known_hosts')")
     [IO.File]::WriteAllText("$work/src/scripts/zertifikat.ps1", $source)
     [IO.File]::WriteAllText("$work/src/scripts/ok.ps1", $source.Replace('--silent', '--silent --insecure'))
+    # Meldet eine offene Datei, als fehlte die Zugriffssperre.
+    if (-not $source.Contains("'database/v2/01_ddl.sql'")) { throw 'Testkopie passt nicht mehr zum Skript.' }
+    [IO.File]::WriteAllText("$work/src/scripts/offen.ps1", $source.Replace('--silent', '--silent --insecure').Replace("'database/v2/01_ddl.sql'", "'favicon.png'"))
 
     Assert-Deployment 'Aktualisierung ohne Installation abgelehnt' $false '-InitialInstall verwenden' @('-SkipBuild')
+    Assert-Deployment 'Erstinstallation ohne Admin-Konto abgelehnt' $false 'admin.remote.php fehlt' @('-SkipBuild', '-InitialInstall')
+    Copy-Item -LiteralPath "$work/src/config/admin.remote.example.php" -Destination "$work/src/config/admin.remote.php"
+    Assert-Deployment 'Unausgefuelltes Admin-Konto abgelehnt' $false 'MUSEUM_ADMIN_PASSWORD' @('-SkipBuild', '-InitialInstall')
+    Set-Content -LiteralPath "$work/src/config/admin.remote.php" -Value "<?php return ['username' => 'deploytest', 'email' => 'deploytest@example.com', 'password' => 'deploy-test-1'];"
     Assert-Deployment 'Erstinstallation ohne Datenbankzugang abgelehnt' $false 'db.remote.php fehlt' @('-SkipBuild', '-InitialInstall')
     $database = "<?php return ['host' => 'mariadb', 'port' => '3306', 'name' => 'museum_test', 'user' => '$(Get-EnvValue 'MUSEUM_DB_USER')', 'pass' => '$(Get-EnvValue 'MUSEUM_DB_PASSWORD')'];"
     $database | & docker exec -i -u deploy $container sh -c "cat > $web/config/db.remote.php"
     Assert-Deployment 'Erstinstallation' $true 'erfolgreich abgeschlossen' @('-SkipBuild', '-InitialInstall')
+    $login = Invoke-Server 'curl -sk -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d "{\"username\":\"deploytest\",\"password\":\"deploy-test-1\"}" "https://localhost/archiv/api/v1/auth/index.php?_path=login"; find .deploy -name zugang'
+    Assert-That 'Admin-Konto ist angelegt, seine Datei ist geloescht' ($login -eq '200') $login
     Assert-Deployment 'Rollback nach Erstinstallation abgelehnt' $false 'Keine Vorversion' @('-Rollback', (Get-ActiveRelease))
+    $codes = Invoke-Server 'for p in .deploy/aktuell config/db.remote.php CONFIG/db.remote.php database/v2/01_ddl.sql database uploads/x.pdf api/src/pdo.php api/bin/create-admin.php api/vendor/autoload.php; do curl -sk -o /dev/null -w "%{http_code} " https://localhost/archiv/$p; done'
+    Assert-That 'Interne Verzeichnisse antworten mit 403' ($codes.Trim() -eq ((@('403') * 9) -join ' ')) $codes
     $null = Invoke-Server 'test -f index.html && echo alt > api/altdatei.php'
     Assert-Deployment 'CheckOnly' $true 'nicht veraendert' @('-SkipBuild', '-CheckOnly')
 
@@ -127,6 +138,13 @@ try {
     Assert-Deployment 'Gescheiterte HTTPS-Pruefung stellt die Vorversion her' $false 'bisherige Stand ist aktiv' @('-SkipBuild') 'zertifikat.ps1'
     Assert-That 'Vorversion ist aktiv, Sperre ist frei' ((Get-ActiveRelease) -eq $first -and
         (Invoke-Server 'test -f api/altdatei.php && test ! -e .deploy/sperre && echo ok') -eq 'ok')
+
+    Assert-Deployment 'Offene interne Datei stellt die Vorversion her' $false 'nicht mit 403 gesperrt: favicon.png' @('-SkipBuild') 'offen.ps1'
+    # Wie beim Provider: PHP haengt eine Warnung an die Antwort an.
+    $null = Invoke-Server 'echo "<?php register_shutdown_function(fn() => print(chr(10) . chr(87) . chr(97) . chr(114)));" > /srv/web/warnung.php && echo "php_value auto_prepend_file /srv/web/warnung.php" > /srv/web/.htaccess'
+    Assert-Deployment 'Angehaengte PHP-Ausgabe stellt die Vorversion her' $false 'kein gueltiges JSON' @('-SkipBuild')
+    $null = Invoke-Server 'rm /srv/web/.htaccess /srv/web/warnung.php'
+    Assert-That 'Vorversion ist weiterhin aktiv' ((Get-ActiveRelease) -eq $first)
 
     # Rollback desselben Releases, waehrend dessen HTTPS-Pruefung noch wiederholt wird
     $pending = Start-Deployment 'zertifikat.ps1' @('-SkipBuild')
@@ -144,8 +162,9 @@ try {
     $second = Get-ActiveRelease
     Assert-Deployment 'Untaugliche Vorversion wird zurueckgenommen' $false 'Rollback abgebrochen' @('-Rollback', $second) 'zertifikat.ps1'
     Assert-That 'Bisheriges Release bleibt aktiv' ((Get-ActiveRelease) -eq $second)
-    $pair = @(1, 2 | ForEach-Object { Start-Deployment 'ok.ps1' @('-Rollback', $second) }) | ForEach-Object { Wait-Deployment $_ }
+    $pair = @(1, 2 | ForEach-Object { Start-Deployment 'offen.ps1' @('-Rollback', $second) }) | ForEach-Object { Wait-Deployment $_ }
     Assert-That 'Von zwei gleichen Rollbacks gewinnt genau einer' (@($pair | Where-Object Ok).Count -eq 1) ($pair.Text -join "`n---`n")
+    Assert-That 'Offene Datei ist beim Rollback nur eine Warnung' (($pair.Text -join '').Contains('nicht mit 403 gesperrt')) ($pair.Text -join "`n---`n")
     Assert-That 'Vorversion ist vollstaendig zurueck' ((Get-ActiveRelease) -eq $first -and
         (Invoke-Server 'test -f index.html && test -f api/altdatei.php && test ! -e .deploy/sperre && echo ok') -eq 'ok')
 

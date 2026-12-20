@@ -14,7 +14,9 @@ final class Systemprofil
     public static function laden(string $root): self
     {
         $datei = dirname(__DIR__, 2) . '/config/system.profile.php';
-        $docker = is_file('/.dockerenv') && getenv('MUSEUM_DB_PROFILE') === 'local'
+        // Die Umgebungsvariable zuerst: Beim Provider sperrt open_basedir den Blick auf
+        // /.dockerenv, die Warnung landete sonst in der JSON-Antwort.
+        $docker = getenv('MUSEUM_DB_PROFILE') === 'local' && is_file('/.dockerenv')
             && museum_database_config()['host'] === 'mariadb';
         $profil = is_file($datei) ? require $datei : ($docker ? [
             'environment' => 'development', 'allow_system_reset' => true,
