@@ -52,8 +52,12 @@ function museum_e2e_cleanup(PDO $pdo): void
     $pdo->exec("DELETE FROM benutzer WHERE benutzername LIKE 'playwright\\_e2e%' ESCAPE '\\\\'");
 
     // Abhaengige Kataloge muessen von unten nach oben entfernt werden.
-    foreach (['katalog_ablage', 'katalog_raum', 'katalog_standort', 'katalog_zustand'] as $tabelle) {
-        $pdo->exec("DELETE FROM $tabelle WHERE code LIKE 'e2e\\_%' ESCAPE '\\\\'");
+    // Automatische Codes können mit dem Elterncode beginnen. Die Markierung
+    // steht deshalb auch in der Bezeichnung der Testdaten.
+    foreach (['katalog_ablage', 'katalog_raum', 'katalog_standort', 'katalog_zustand',
+        'katalog_schaetzer', 'katalog_ausruestungsart', 'katalog_taschenart', 'katalog_epoche',
+        'katalog_zustandsanmerkung', 'katalog_uniformart'] as $tabelle) {
+        $pdo->exec("DELETE FROM $tabelle WHERE bezeichnung LIKE '[E2E]%' OR code LIKE 'e2e\\_%' ESCAPE '\\\\'");
     }
 }
 

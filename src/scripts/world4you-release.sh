@@ -60,6 +60,10 @@ release_pruefen() {
     ln -s "$root/config" "$ordner/config"
     ln -s "$root/uploads" "$ordner/uploads"
     cd "$ordner"
+    if [ "$aktion" = pruefen ] && [ "$speicher" = leer ]; then
+        [ -f "$stufe/erstinstallation" ] || fehler 'Kein Neuaufbau bei einer Aktualisierung.'
+        "$php" api/bin/neuaufbau.php --umgebung="$umgebung" --paket="$stufe/release.sha256"
+    fi
     "$php" api/bin/deployment-check.php --umgebung="$umgebung" "$@"
     "$php" api/bin/migrate-email-auth.php --status
 }
@@ -101,6 +105,7 @@ vorbereiten)
         fehler 'Keine vorhandene Installation gefunden. Fuer die Erstinstallation -InitialInstall verwenden.'
     fi
     mkdir "$stufe" "$neu" "$alt"
+    if [ "$modus" = erstinstallation ]; then touch "$stufe/erstinstallation"; fi
     trap - EXIT
     ;;
 grundkonfiguration)
@@ -116,7 +121,8 @@ pruefen)
     php=${5:?PHP fehlt}
     umgebung=${6:?Umgebung fehlt}
     # Nur hier: Ein Ausfall von WebDAV soll weder Umschalten noch Rollback stoppen.
-    release_pruefen "$neu" --paket="$stufe/release.sha256" --speicher="${7:-erreichbar}"
+    speicher=${7:-erreichbar}
+    release_pruefen "$neu" --paket="$stufe/release.sha256" --speicher="$speicher"
     ;;
 aktivieren)
     for teil in $teile; do

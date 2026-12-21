@@ -50,8 +50,10 @@ vi.mock('../api/wizard', async () => {
 });
 
 async function selectOption(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
-  await user.click(screen.getByRole('combobox', { name: new RegExp(`^${label}(?: \\*)?$`) }));
+  const field = screen.getByRole('combobox', { name: new RegExp(`^${label}(?: \\*)?$`) });
+  await user.click(field);
   await user.click(await screen.findByRole('option', { name: option }));
+  expect(field).toHaveTextContent(option);
 }
 
 describe('V2ExponatWizardPage', () => {

@@ -15,6 +15,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../src/pdo.php';
+require_once __DIR__ . '/../src/sqlskript.php';
 
 const MUSEUM_TEST_DB = 'museum_test';
 /** Die Browser-Suite hat eine eigene Umgebung, damit sie parallel zu den Integrationstests laufen kann. */
@@ -29,73 +30,6 @@ function museum_testlauf_pruefen(): void
     if (getenv('MUSEUM_DB_NAME') !== MUSEUM_TEST_DB || $wurzel === '' || !is_dir($wurzel . '/uploads')
         || realpath($wurzel) === $echt) {
         throw new RuntimeException('Test nur ueber tests/run.php: eigene Testdatenbank und Ablage fehlen.');
-    }
-}
-
-/** Zerlegt ein SQL-Skript wie der mariadb-Client, inklusive DELIMITER-Bloecken. */
-function museum_test_sql_anweisungen(string $sql): array
-{
-    $anweisungen = [];
-    $delimiter = ';';
-    $puffer = '';
-    $laenge = strlen($sql);
-    $zeilenanfang = true;
-    for ($i = 0; $i < $laenge;) {
-        if ($zeilenanfang && preg_match('/\G[ \t]*DELIMITER[ \t]+(\S+)[ \t]*(?:\r?\n|$)/Ai', $sql, $m, 0, $i)) {
-            $delimiter = $m[1];
-            $i += strlen($m[0]);
-            continue;
-        }
-        $zeichen = $sql[$i];
-        $naechstes = $sql[$i + 1] ?? '';
-        if (($zeichen === '-' && $naechstes === '-' && preg_match('/\G--(?:\s|$)/A', $sql, $m, 0, $i)) || $zeichen === '#') {
-            $ende = strpos($sql, "\n", $i);
-            $i = $ende === false ? $laenge : $ende;
-            continue;
-        }
-        if ($zeichen === '/' && $naechstes === '*') {
-            $ende = strpos($sql, '*/', $i + 2);
-            $i = $ende === false ? $laenge : $ende + 2;
-            continue;
-        }
-        if ($zeichen === "'" || $zeichen === '"' || $zeichen === '`') {
-            $start = $i++;
-            while ($i < $laenge) {
-                if ($sql[$i] === '\\' && $zeichen !== '`') { $i += 2; continue; }
-                if ($sql[$i] === $zeichen) {
-                    if (($sql[$i + 1] ?? '') === $zeichen) { $i += 2; continue; }
-                    $i++;
-                    break;
-                }
-                $i++;
-            }
-            $puffer .= substr($sql, $start, $i - $start);
-            $zeilenanfang = false;
-            continue;
-        }
-        if (substr_compare($sql, $delimiter, $i, strlen($delimiter)) === 0) {
-            if (trim($puffer) !== '') { $anweisungen[] = trim($puffer); }
-            $puffer = '';
-            $i += strlen($delimiter);
-            continue;
-        }
-        $puffer .= $zeichen;
-        $zeilenanfang = $zeichen === "\n";
-        $i++;
-    }
-    if (trim($puffer) !== '') { $anweisungen[] = trim($puffer); }
-    return $anweisungen;
-}
-
-function museum_test_sql_ausfuehren(PDO $pdo, string $sql): void
-{
-    foreach (museum_test_sql_anweisungen($sql) as $anweisung) {
-        $stmt = $pdo->query($anweisung);
-        // CALL und Pruefprozeduren liefern Ergebnismengen, die abgeholt werden muessen.
-        do {
-            if ($stmt->columnCount() > 0) { $stmt->fetchAll(); }
-        } while ($stmt->nextRowset());
-        $stmt->closeCursor();
     }
 }
 
@@ -149,7 +83,7 @@ function museum_testlauf_vorbereiten(
     }
     $root->exec('USE `' . $datenbank . '`');
     foreach (MUSEUM_TEST_SCHEMA as $datei) {
-        museum_test_sql_ausfuehren($root, (string) file_get_contents(__DIR__ . '/../../database/v2/' . $datei));
+        museum_sql_ausfuehren($root, (string) file_get_contents(__DIR__ . '/../../database/v2/' . $datei));
     }
 
     museum_test_verzeichnis_leeren($wurzel);

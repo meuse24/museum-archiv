@@ -25,6 +25,18 @@ $skript = $quelle . '/scripts/world4you-release.sh';
 $db = museum_database_config();
 $pdo = museum_create_pdo($db);
 
+// Eine abgebrochene Abschlusspruefung darf den naechsten Versuch nicht blockieren.
+$probe = "DELIMITER //\nCREATE PROCEDURE deployment_probe() BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Probe'; END//\n"
+    . "DELIMITER ;\nCALL deployment_probe(); DROP PROCEDURE deployment_probe;";
+for ($versuch = 0; $versuch < 2; $versuch++) {
+    try {
+        museum_sql_ausfuehren($pdo, $probe);
+        throw new RuntimeException('SQL-Fehler der Pruefprozedur verschluckt');
+    } catch (PDOException $e) {
+        pruefeDeployment($e->getCode() === '45000', $e->getMessage());
+    }
+}
+
 // --- Schemavergleich: Der Parser muss jede Spalte des DDL finden. ---
 $soll = Deploymentpruefung::sollSchema((string) file_get_contents($quelle . '/database/v2/01_ddl.sql'));
 $ist = Deploymentpruefung::istSchema($pdo);
@@ -70,6 +82,9 @@ unlink($adminDatei);
 $pdo->beginTransaction();
 $pdo->exec('DELETE FROM exponat');
 pruefeDeployment($pruefung->leererBestand($pdo) === [], 'Leerer Bestand abgelehnt');
+$pdo->exec("INSERT INTO benutzer (benutzername, email) VALUES ('probe', 'probe@example.com')");
+pruefeDeployment(str_contains(implode('|', $pruefung->leererBestand($pdo)), 'benutzer'), 'Vorhandenes Konto akzeptiert');
+$pdo->exec("DELETE FROM benutzer WHERE benutzername = 'probe'");
 $pdo->exec("INSERT INTO exponat (objektnummer, zuordnung_id, detailtyp_id) SELECT 'PROBE-1', zuordnung_id, id FROM katalog_detailtyp LIMIT 1");
 pruefeDeployment(count($pruefung->leererBestand($pdo)) === 1, 'Vorhandenes Exponat bei Erstinstallation akzeptiert');
 $pdo->rollBack();
@@ -173,7 +188,9 @@ $hochladen = static function (string $id, string $version) use ($root, $quelle):
     foreach (['index.html', '.htaccess', 'favicon.png', 'logo.png', "assets/$version.js", 'dino/index.html'] as $datei) {
         file_put_contents("$neu/$datei", $version);
     }
-    copy("$quelle/database/v2/01_ddl.sql", "$neu/database/v2/01_ddl.sql");
+    foreach (['01_ddl.sql', '02_seed.sql', '03_verify.sql'] as $datei) {
+        copy("$quelle/database/v2/$datei", "$neu/database/v2/$datei");
+    }
     exec('cp -r ' . escapeshellarg("$quelle/api/bin") . ' ' . escapeshellarg("$quelle/api/src") . ' ' . escapeshellarg("$neu/api/"));
     $liste = '';
     foreach (['index.html', "assets/$version.js"] as $datei) { $liste .= hash_file('sha256', "$neu/$datei") . "  $datei\n"; }
@@ -205,6 +222,8 @@ try {
     file_put_contents("$root/config/db.remote.php", '<?php return ' . var_export($db, true) . ';');
     [$code, $ausgabe] = $pruefen($a, 'production');
     pruefeDeployment($code === 0, "Gueltige Installation abgelehnt: $ausgabe");
+    [$code, $ausgabe] = $sh('pruefen', $root, $a, PHP_BINARY, 'production', 'leer');
+    pruefeDeployment($code === 0 && str_contains($ausgabe, 'kein Neuaufbau'), "Vorbereitete Datenbank abgelehnt: $ausgabe");
     // Ohne Serverprofil gilt production, mit staging-Profil umgekehrt.
     pruefeDeployment($pruefen($a, 'staging')[0] !== 0, 'Falsche Betriebsart (staging) akzeptiert');
     file_put_contents("$root/config/system.profile.php", "<?php return ['environment' => 'staging', 'allow_system_reset' => true];");
@@ -244,6 +263,8 @@ try {
     $ok('zurueck', $root, $b);
     pruefeDeployment(file_get_contents("$root/index.html") === 'v1', 'Rueckschalten ohne Umschalten verschob die Anwendung');
     $hochladen($b, 'v2');
+    [$code, $ausgabe] = $sh('pruefen', $root, $b, PHP_BINARY, 'production', 'leer');
+    pruefeDeployment($code !== 0 && str_contains($ausgabe, 'Kein Neuaufbau'), 'Aktualisierung darf keine Datenbank aufbauen');
     $ok('aktivieren', $root, $b);
     pruefeDeployment(file_get_contents("$root/index.html") === 'v2' && !file_exists("$root/api/entfernt.php")
         && is_file("$root/assets/v1.js") && is_file("$root/assets/v2.js") && !file_exists("$root/assets/uralt.js"),

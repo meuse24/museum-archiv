@@ -113,6 +113,8 @@ try {
     museum_send_error('not_found', 404);
 } catch (KatalogBerechtigungException) {
     museum_send_error('forbidden', 403);
+} catch (KatalogDuplikatException) {
+    museum_send_error('catalog_duplicate', 409);
 } catch (KatalogValidierungException $e) {
     museum_send_error('validation_error', 400, ['fields' => ['_schema' => $e->getMessage()]]);
 } catch (PDOException $e) {

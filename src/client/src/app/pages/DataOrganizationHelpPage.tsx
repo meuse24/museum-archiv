@@ -109,7 +109,7 @@ export function DataOrganizationHelpPage() {
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Was ein Katalogeintrag enthält</Typography>
         <ul>
           <li><strong>Bezeichnung:</strong> der für Benutzer sichtbare Text, etwa <em>Mütze</em>.</li>
-          <li><strong>Code:</strong> ein kurzer, dauerhaft stabiler technischer Name, etwa <code>kb_muetze</code>. Er besteht aus Kleinbuchstaben, Ziffern und Unterstrichen und lässt sich nach dem Anlegen bewusst nicht mehr ändern.</li>
+          <li>Die Anwendung erzeugt den <strong>Code</strong> beim Anlegen automatisch. Dieser Schlüssel bleibt beim Umbenennen erhalten und wird beispielsweise beim JSON-Import verwendet. Die interne ID verbindet das Exponat mit dem Katalogeintrag.</li>
           <li><strong>Sortierung:</strong> bestimmt die Reihenfolge in Auswahllisten; kleinere Zahlen stehen üblicherweise weiter oben.</li>
           <li><strong>Status:</strong> aktive Werte sind auswählbar, stillgelegte Werte bleiben an bestehenden Exponaten erhalten.</li>
           <li><strong>Übergeordneter Eintrag:</strong> bei abhängigen Katalogen, etwa Detailtyp für Uniformarten, Standort für Räume oder Raum für Ablagen.</li>
@@ -134,11 +134,10 @@ export function DataOrganizationHelpPage() {
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Fehlenden Katalogwert ergänzen: Schritt für Schritt</Typography>
         <ol>
           <li><strong>Zuerst prüfen:</strong> Die vorhandene Liste nach gleichbedeutenden, anders geschriebenen oder stillgelegten Werten durchsuchen. Nur einen wirklich neuen fachlichen Begriff anlegen.</li>
-          <li><strong>Erfassung sichern:</strong> Das Exponat bei Bedarf als Entwurf speichern. Die Katalogverwaltung ist nur für Admins erreichbar; Erfasser wenden sich mit dem gewünschten Begriff und seiner fachlichen Einordnung an einen Admin.</li>
-          <li><strong>Passenden Katalog wählen:</strong> Im Menü <strong>Kataloge</strong> beispielsweise <strong>Uniformarten</strong> auswählen und <strong>Neuer Eintrag</strong> öffnen.</li>
-          <li><strong>Eindeutig eintragen:</strong> Für eine neue Bergmütze zum Beispiel Code <code>kb_bergmuetze</code>, Bezeichnung <em>Bergmütze</em> und eine passende Sortierung vergeben.</li>
-          <li><strong>Überordnung festlegen:</strong> Als Detailtyp <strong>Kopfbedeckung</strong> wählen. Ohne diese Zuordnung würde der Wert in der falschen Fachmaske oder gar nicht angeboten.</li>
-          <li><strong>Anlegen und zurückkehren:</strong> Nach dem Speichern die Erfassung fortsetzen und den neuen Wert auswählen. Katalogänderungen werden von der Anwendung unmittelbar neu geladen.</li>
+          <li>Als Admin wählen Sie bei <strong>Kopfbedeckung</strong> das <strong>+</strong> neben der Art. Der Detailtyp ist bereits vorgegeben.</li>
+          <li>Geben Sie <em>Bergmütze</em> ein und wählen Sie <strong>Anlegen und übernehmen</strong>. Ist der Begriff schon aktiv, wählen Sie <strong>Vorhandenen übernehmen</strong>.</li>
+          <li>Die Bergmütze ist jetzt ausgewählt. Speichern Sie das Exponat wie gewohnt. Auch wenn Sie abbrechen, bleibt der neue Katalogeintrag erhalten.</li>
+          <li>Fehlt das Plus, können Admins unter <strong>Kataloge</strong> den passenden Katalog öffnen und <strong>Neuer Eintrag</strong> wählen. Sichern Sie vor dem Seitenwechsel Ihren Entwurf. Ohne Adminrechte nennen Sie einem Admin den gewünschten Begriff und die zugehörige Gruppe.</li>
         </ol>
 
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Bestehende Werte richtig pflegen</Typography>

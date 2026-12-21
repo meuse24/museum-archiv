@@ -91,13 +91,20 @@ if ($vorhandeneTabellen !== 2) {
         . ": dort fehlt das v2-Schema (erwartet werden die Tabellen benutzer und katalog_detailtyp).\n");
     exit(1);
 }
-$stmt = $pdo->prepare(
+$sql =
     'INSERT INTO benutzer (benutzername, passwort_hash, email, email_verified_at, anzeigename, rolle, aktiv, deleted_at) '
-    . "VALUES (:username, :password_hash, :email, CURRENT_TIMESTAMP, :display_name, 'admin', 1, NULL) "
-    . "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash), email = VALUES(email), "
+    . "VALUES (:username, :password_hash, :email, CURRENT_TIMESTAMP, :display_name, 'admin', 1, NULL) ";
+if (in_array('--nur-neu', $argv, true)) {
+    if ($pdo->query('SELECT 1 FROM benutzer LIMIT 1')->fetchColumn() !== false) {
+        fwrite(STDERR, "Die Tabelle benutzer enthaelt bereits Daten. Kein Konto geaendert.\n");
+        exit(1);
+    }
+} else {
+    $sql .= "ON DUPLICATE KEY UPDATE passwort_hash = VALUES(passwort_hash), email = VALUES(email), "
     . "email_verified_at = CURRENT_TIMESTAMP, auth_version = auth_version + 1, "
-    . "anzeigename = VALUES(anzeigename), rolle = 'admin', aktiv = 1, deleted_at = NULL"
-);
+    . "anzeigename = VALUES(anzeigename), rolle = 'admin', aktiv = 1, deleted_at = NULL";
+}
+$stmt = $pdo->prepare($sql);
 $stmt->execute([
     'username' => $username,
     'password_hash' => $hash,

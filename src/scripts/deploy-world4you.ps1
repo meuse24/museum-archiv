@@ -10,7 +10,7 @@ param(
     [switch]$PlanOnly,
     # Release hochladen und gegen Konfiguration und Datenbank des Servers pruefen, aber nicht umschalten.
     [switch]$CheckOnly,
-    # Leeres Ziel: fehlende Profile und die Zugriffssperre fuer uploads/ anlegen.
+    # Leeres Ziel: Profile, Zugriffssperre, Datenbankschema, Kataloge und Admin anlegen.
     [switch]$InitialInstall,
     # Nur solange unter DEPLOY_URL noch nichts erreichbar ist.
     [switch]$SkipHttpCheck,
@@ -46,12 +46,13 @@ $steps = if ($Unlock) { @('unlock') } elseif ($Rollback) {
     'finish'
 } else {
     @('prepare', 'upload')
-    if ($InitialInstall) { 'create_missing_config' }
+    if ($InitialInstall) { 'create_missing_config', 'validate_admin', 'initialize_empty_database' }
     'check_release'
     if ($CheckOnly) { 'discard' } else {
         'activate'
         'check_live'
         if (-not $SkipHttpCheck) { 'http_check' }
+        if ($InitialInstall) { 'create_admin' }
         'finish'
     }
 }
@@ -305,7 +306,7 @@ try {
     }
     if ($InitialInstall) {
         Write-Host 'Lege das Admin-Konto an ...'
-        Invoke-Remote "cd '$RemoteRoot' && '$PhpExecutable' api/bin/create-admin.php --konfiguration='$stage/zugang/admin.php' && rm -rf '$stage/zugang'"
+        Invoke-Remote "cd '$RemoteRoot' && '$PhpExecutable' api/bin/create-admin.php --nur-neu --konfiguration='$stage/zugang/admin.php' && rm -rf '$stage/zugang'"
     }
 } catch {
     $cause = $_.Exception.Message
@@ -320,6 +321,7 @@ try {
     if ($prepared) {
         try { Invoke-Release 'verwerfen' } catch { Write-Warning "Release-Ordner $stage und Sperre konnten nicht entfernt werden. Danach: -Unlock $releaseId" }
     }
+    if ($InitialInstall) { throw "Erstinstallation abgebrochen. Datenbank und Konfiguration werden nicht zurueckgesetzt. $cause" }
     throw "Deployment abgebrochen, der bisherige Stand ist aktiv. $cause"
 }
 

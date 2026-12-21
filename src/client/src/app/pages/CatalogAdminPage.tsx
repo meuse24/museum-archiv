@@ -29,10 +29,13 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../hooks/useToast';
 import { CATALOG_RESOURCES, mergeTargets } from './catalogAdminUtils';
 
-type ItemForm = { code: string; bezeichnung: string; sortierung: string; parentId: string };
-const EMPTY_FORM: ItemForm = { code: '', bezeichnung: '', sortierung: '100', parentId: '' };
+type ItemForm = { bezeichnung: string; sortierung: string; parentId: string };
+const EMPTY_FORM: ItemForm = { bezeichnung: '', sortierung: '100', parentId: '' };
 
 function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message === 'catalog_conflict') {
+    return 'Der Eintrag steht mit vorhandenen Daten in Konflikt. Bitte lade den Katalog neu.';
+  }
   return error instanceof Error ? error.message : 'Unbekannter Fehler';
 }
 
@@ -46,6 +49,9 @@ export function CatalogAdminPage() {
   const [mergeSource, setMergeSource] = useState<CatalogItem | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState('');
   const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
+  const nameTooLong = Array.from(form.bezeichnung.trim()).length > 150;
+  const sort = Number(form.sortierung);
+  const validSort = form.sortierung !== '' && Number.isInteger(sort) && sort >= -32768 && sort <= 32767;
   const resource = CATALOG_RESOURCES.find((entry) => entry.key === resourceKey) ?? CATALOG_RESOURCES[0];
   const isAdmin = user?.role === 'admin';
 
@@ -67,9 +73,8 @@ export function CatalogAdminPage() {
   };
   const createMutation = useMutation({
     mutationFn: () => createCatalogItem(resourceKey, {
-      code: form.code.trim(),
       bezeichnung: form.bezeichnung.trim(),
-      sortierung: Number(form.sortierung),
+      sortierung: sort,
       ...(resource.parentResource ? { parent_id: form.parentId ? Number(form.parentId) : null } : {}),
     }),
     onSuccess: async () => {
@@ -202,9 +207,16 @@ export function CatalogAdminPage() {
         <DialogTitle>Eintrag in „{resource.label}“ anlegen</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            <TextField label="Code" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} required />
-            <TextField label="Bezeichnung" value={form.bezeichnung} onChange={(event) => setForm({ ...form, bezeichnung: event.target.value })} required />
-            <TextField label="Sortierung" type="number" value={form.sortierung} onChange={(event) => setForm({ ...form, sortierung: event.target.value })} required />
+            <TextField
+              label="Bezeichnung" value={form.bezeichnung} required
+              onChange={(event) => setForm({ ...form, bezeichnung: event.target.value })}
+              error={nameTooLong} helperText={nameTooLong ? 'Maximal 150 Zeichen.' : undefined}
+            />
+            <TextField
+              label="Sortierung" type="number" value={form.sortierung} required
+              onChange={(event) => setForm({ ...form, sortierung: event.target.value })}
+              error={!validSort} helperText={!validSort ? 'Bitte eine ganze Zahl von −32768 bis 32767 eingeben.' : undefined}
+            />
             {resource.parentResource && (
               <TextField
                 select
@@ -223,7 +235,7 @@ export function CatalogAdminPage() {
           <Button onClick={() => setCreateOpen(false)}>Abbrechen</Button>
           <Button
             variant="contained"
-            disabled={createMutation.isPending || !form.code.trim() || !form.bezeichnung.trim() || (resource.parentRequired && !form.parentId)}
+            disabled={createMutation.isPending || !form.bezeichnung.trim() || nameTooLong || !validSort || (resource.parentRequired && !form.parentId)}
             onClick={() => createMutation.mutate()}
           >
             Anlegen
@@ -236,7 +248,6 @@ export function CatalogAdminPage() {
         <DialogContent>
           {editItem && (
             <Stack spacing={2} sx={{ pt: 1 }}>
-              <TextField label="Code" value={editItem.code} disabled />
               <TextField label="Bezeichnung" value={editItem.bezeichnung} onChange={(event) => setEditItem({ ...editItem, bezeichnung: event.target.value })} required />
               <TextField label="Sortierung" type="number" value={editItem.sortierung} onChange={(event) => setEditItem({ ...editItem, sortierung: Number(event.target.value) })} required />
             </Stack>

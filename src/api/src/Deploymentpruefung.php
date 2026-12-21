@@ -143,7 +143,7 @@ final class Deploymentpruefung
     public function leererBestand(PDO $pdo): array
     {
         $fehler = [];
-        foreach (['exponat', 'exponat_beilage'] as $tabelle) {
+        foreach (['exponat', 'exponat_beilage', 'benutzer'] as $tabelle) {
             if ($pdo->query("SELECT 1 FROM $tabelle LIMIT 1")->fetchColumn() !== false) {
                 $fehler[] = "Die Tabelle $tabelle enthaelt bereits Daten. Eine Erstinstallation braucht eine frische Datenbank.";
             }

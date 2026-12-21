@@ -577,6 +577,12 @@ final class WebDavStorage implements MuseumStorage, MuseumStorageQuota
         return $liste['files'] === [] && $liste['complete'];
     }
 
+    /** @return list<array{path: string, modified_at: int, size: int|null}> alle Dateien ab der Wurzel, ohne Zeitgrenze */
+    public function alleDateien(): array
+    {
+        return $this->listFiles('beilagen', null, ['queue' => ['']])['files'];
+    }
+
     /** @return array{used_bytes: int, available_bytes: int, capacity_bytes: int}|null */
     public function quota(): ?array
     {

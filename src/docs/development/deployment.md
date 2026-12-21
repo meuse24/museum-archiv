@@ -1,13 +1,13 @@
 # Deployment auf World4You
 
-Stand: 15. August 2026 · Datenmodell v2 einschließlich E-Mail-Authentifizierung
+Stand: 21. Dezember 2026 · Datenmodell v2 einschließlich E-Mail-Authentifizierung
 
 Die lokale Docker-Umgebung ist **keine** Deployment-Umgebung. Für den Provider
-entsteht mit `npm run build` ein eigenständiges Paket in `dist/`, das per FTP
-hochgeladen wird. Diese Anleitung beschreibt den vollständigen Weg
+entsteht mit `npm run build` ein eigenständiges Paket in `dist/`, das per SSH/SCP
+oder manuell per FTP hochgeladen wird. Diese Anleitung beschreibt den vollständigen Weg
 einschließlich Datenbank und erstem Admin-Konto.
-Eine vereinfachte Kurzfassung mit Systeminitialisierung steht in
-[`initialisierung-und-deployment.md`](initialisierung-und-deployment.md).
+Zur [Schritt-für-Schritt-Anleitung](initialisierung-und-deployment.md#teil-2--deployment-auf-world4you)
+und zur [Live-Abnahme auf Staging](initialisierung-und-deployment.md#stand-der-live-abnahme).
 
 ---
 
@@ -19,7 +19,7 @@ Eine vereinfachte Kurzfassung mit Systeminitialisierung steht in
 | PHP-Erweiterungen | `pdo_mysql`, `mbstring`, `gd` und `exif` (Bild-Uploads, Demo-Archiv), `fileinfo`, `zip` (für das Vollbackup), `curl`, `openssl` (SMTP/STARTTLS) |
 | Apache | `mod_rewrite` aktiv (für die SPA-Weiterleitung in `.htaccess`) |
 | Datenbank | MariaDB/MySQL mit **utf8mb4** und Collation `utf8mb4_unicode_ci` |
-| Zugriff | FTP sowie phpMyAdmin (oder ein anderer SQL-Zugang) |
+| Zugriff | SSH mit SCP für das Skript oder FTP und phpMyAdmin für die manuelle Installation |
 
 Der Datenbankname wird vom Provider vorgegeben (etwa `sql123456`). Das ist kein
 Problem: Die SQL-Skripte legen keinen Namen mehr fest, sondern nehmen den beim
@@ -80,8 +80,9 @@ Die Konfiguration wird beim SSH-Deployment nicht überschrieben.
 
 ### Anwendungskonfiguration
 
-`src/config/db.remote.php` mit den Werten aus der Providerverwaltung anlegen.
-Vorlage ist `db.remote.example.php`:
+Auf dem Server unter `DEPLOY_REMOTE_ROOT/config/db.remote.php` die Werte aus
+der Providerverwaltung eintragen. Als Vorlage dient lokal
+`src/config/db.remote.example.php`.
 
 ```php
 <?php
@@ -96,15 +97,11 @@ return [
 ];
 ```
 
-Diese Datei ist von Git und dem Build-Paket ausgeschlossen und gehört ausschließlich auf den
-eigenen Rechner und den Webspace. Ebenso `src/config/webdav.remote.php`, falls
-die Medienablage über WebDAV laufen soll. Die Auswahl erfolgt getrennt über
-`src/config/storage.profile.php`; Vorlage ist
-`storage.profile.example.php`. Der Build erzeugt diese Datei zunächst bewusst
-mit `local`.
-
-`src/config/debug.php` für den Produktivbetrieb auf `false` setzen — sonst
-liefern Fehlermeldungen interne Details nach außen.
+Das Skript überträgt keine lokalen Datenbank-, Mail- oder WebDAV-Zugangsdaten.
+Für WebDAV zusätzlich auf dem Server `config/webdav.remote.php` anlegen und
+in `config/storage.profile.php` den Wert `'remote'` zurückgeben. Fehlt das
+Speicherprofil bei der Erstinstallation, setzt das Skript `'local'`.
+Eine vorhandene `config/debug.php` muss `false` zurückgeben.
 
 Für den E-Mail-Versand außerdem `src/config/mail.remote.php` aus
 `mail.remote.example.php` erstellen:
@@ -134,6 +131,11 @@ sonst führen Einladungs- und Reset-Links an die falsche Stelle.
 
 ## 2 · Datenbank einrichten (einmalig)
 
+Bei der [Erstinstallation per SSH](initialisierung-und-deployment.md#einmalig-erste-installation)
+genügt eine leere Datenbank mit den Rechten zum Anlegen von Tabellen, Views
+und gespeicherten Prozeduren sowie zum Ausführen und Löschen der Prüfprozeduren.
+`-InitialInstall` übernimmt den Import einschließlich Abschlussprüfung.
+
 ### Vorwärtsmigration E-Mail-Authentifizierung
 
 Auf bestehenden Installationen niemals `01_ddl.sql` erneut importieren. Nach
@@ -151,7 +153,9 @@ Die Backfill-Datei enthält ausschließlich
 `{"username":"admin","email":"..."}`, wird nicht im Webverzeichnis abgelegt
 und nach erfolgreicher Migration entfernt.
 
-In phpMyAdmin die Zieldatenbank auswählen und **in dieser Reihenfolge**
+### Manuelle Erstinstallation ohne Deployment-Skript
+
+In phpMyAdmin die leere Zieldatenbank auswählen und **in dieser Reihenfolge**
 importieren:
 
 1. `src/database/v2/01_ddl.sql` — 52 Tabellen und 4 Views
@@ -175,15 +179,31 @@ DDL bereits enthalten ist.
 
 ---
 
+### Grenzen des automatischen Neuaufbaus
+
+Das Deployment verwendet `api/bin/neuaufbau.php` beim Erstaufbau ohne Reset.
+Der gemeinsame SQL-Parser in `api/src/sqlskript.php` verarbeitet auch die
+wechselnden Trennzeichen der Prüfroutinen. Bei einem Fehler im Schemaaufbau
+die bereits angelegten Objekte prüfen. DDL kann teilweise wirksam bleiben.
+
+Die separaten CLI-Optionen `--vorschau` und `--sicherung` gehören zu einem
+experimentellen Reset für Staging. Das PowerShell-Skript verwendet sie nicht.
+Beide setzen `allow_system_reset` und `require_backup` voraus. Die Vorschau
+listet den Umfang auf. **Der Sicherungsmodus ersetzt nach der Sicherung den
+Datenbankbestand und löscht die erfassten WebDAV-Dateien.** Lokale Uploads
+bleiben unberührt. Dieser Reset wurde beim Provider nicht erprobt.
+
 ## 3 · Paket bauen (lokal)
 
-Vor dem Frontend-Build werden die gelockten PHP-Abhängigkeiten installiert:
+Auf einem frischen Rechner die Abhängigkeiten aus den beiden Lockdateien
+installieren. In PowerShell im Projektordner beginnen.
 
 ```powershell
 cd src/api
 composer install --no-dev --optimize-autoloader
 cd ../client
-npm run build
+npm ci
+cd ../..
 ```
 
 Der Build bricht ab, wenn `src/api/vendor/autoload.php` fehlt; `vendor/` wird in
@@ -193,11 +213,11 @@ ausgelassen. Zusätzlich verweigert die Build-Pipeline reale Dateien mit den
 Endungen `.local.php` und `.remote.php`; im Paket liegen ausschließlich
 bereinigte `*.example.php`-Vorlagen und die generierten Profil-/Debugdateien.
 
-```powershell
-docker compose exec -T frontend npm run build
-```
-
-Ohne Docker: `cd src/client && npm run build`.
+Das Deployment startet `npm run build` im Ordner `src/client` automatisch.
+Wer das Paket separat bauen möchte, verwendet im Projektordner
+`npm --prefix src/client run build` oder bei laufendem Docker-Frontend
+`docker compose exec -T frontend npm run build`. Anschließend lässt sich
+das geprüfte Paket mit `-SkipBuild` verwenden. Dafür wird lokal Node.js benötigt.
 
 Das Ergebnis liegt in `dist/`:
 
@@ -236,21 +256,31 @@ $env:VITE_BASE = '/museum/'; docker compose exec -T frontend npm run build
 
 ---
 
-## 4 · Hochladen (FTP)
+## 4 · Deployment über SSH oder FTP
 
 ### Empfohlen: geprüftes SSH-Deployment
 
-Für World4You steht ein Deployment-Skript bereit:
+Für die **Erstinstallation** auf vorbereitetem Webspace mit leerer Datenbank
+zuerst das Ziel kontrollieren und dann die Installation ausführen.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File src/scripts/deploy-world4you.ps1
+pwsh -File src/scripts/deploy-world4you.ps1 -InitialInstall -PlanOnly
+pwsh -File src/scripts/deploy-world4you.ps1 -InitialInstall
+```
+
+Für **Updates** zuerst sichern, das Release prüfen und bei erfolgreicher
+Prüfung dasselbe Paket aktivieren.
+
+```powershell
+pwsh -File src/scripts/deploy-world4you.ps1 -CheckOnly
+pwsh -File src/scripts/deploy-world4you.ps1 -SkipBuild
 ```
 
 | Schalter | Wirkung |
 |---|---|
 | `-PlanOnly` | zeigt nur lokale Einstellungen, keine Verbindung |
-| `-CheckOnly` | lädt das Release hoch, prüft es auf dem Server und löscht es wieder |
-| `-InitialInstall` | Erstinstallation: legt fehlende Profile und `uploads/.htaccess` an |
+| `-CheckOnly` | prüft ein Update auf dem Server und verwirft den Upload wieder. Erfordert eine bestehende Installation und schließt `-InitialInstall` aus |
+| `-InitialInstall` | Legt fehlende Profile und `uploads/.htaccess` an, richtet die leere Datenbank ein und erstellt das Admin-Konto |
 | `-SkipBuild` | verwendet das vorhandene `dist/`, sofern Prüfsummen und Quellstand stimmen |
 | `-SkipHttpCheck` | lässt die HTTPS-Prüfung aus, solange die Adresse noch nicht erreichbar ist |
 | `-Rollback <Release-ID>` | prüft die Vorversion des letzten Deployments und stellt sie wieder her |
@@ -268,31 +298,43 @@ Ablauf:
    `.deploy/sperre` verhindert, dass zwei Deployments gleichzeitig laufen. Das
    gilt auch für `-CheckOnly` und `-Rollback`. Die Sperre gehört dem einzelnen
    Aufruf, auch zwei Rollbacks desselben Releases schließen sich aus.
-3. `api/bin/deployment-check.php` prüft im neuen Release Prüfsummen, PHP,
+3. Nur bei `-InitialInstall` prüft das Skript die Admin-Angaben und startet
+   `api/bin/neuaufbau.php`. Nach Prüfung von Paket, PHP, Betriebsart, Konfiguration
+   und leerer Medienablage entscheidet `SHOW TABLES` über den nächsten Schritt.
+   - Leeres Ergebnis: Schema ohne `DROP TABLE` und `DROP VIEW` aufbauen,
+     Grundkataloge importieren und `03_verify.sql` ausführen.
+   - Tabellen oder Views vorhanden: Schema, leere Benutzer-, Exponat- und
+     Beilagentabellen sowie den Grundbestand mit `03_verify.sql` prüfen.
+     So kann die Installation nach einem abgeschlossenen Import fortgesetzt werden.
+4. `api/bin/deployment-check.php` prüft im neuen Release Prüfsummen, PHP,
    Betriebsart, Konfiguration, Beilagensperre sowie alle Tabellen, Spalten,
    Views, Primärschlüssel, eindeutigen Indizes und Fremdschlüssel samt Löschregel aus
    `01_ddl.sql`. Abweichende Spaltentypen erscheinen nur unter `hinweise`, damit
-   ein erweitertes Feld keinen Rollback verhindert. Katalogwerte werden nicht
-   gezählt, weil sie in der Anwendung gepflegt werden. `gd` und `exif` sind
+   ein erweitertes Feld keinen Rollback verhindert. Nur die Erstinstallation
+   prüft die Anzahl der Katalogwerte mit `03_verify.sql`. `gd` und `exif` sind
    Pflicht, solange die Bildkompression aktiv ist (Vorgabe). Mit
    `MUSEUM_IMAGE_COMPRESSION=0` verlangt nur der Testbetrieb noch `gd`. Geprüft
    wird das PHP der Kommandozeile.
    Liegen die Beilagen auf WebDAV, muss das Verzeichnis mit den hinterlegten
    Zugangsdaten erreichbar sein. Mit `-InitialInstall` darf es keine Dateien
    enthalten, vorhandene Ordner stören nicht. Auch `uploads/beilagen/` und die
-   Tabellen der Exponate müssen dann leer sein. Schreibrechte zeigt erst die Abnahme.
+   Tabellen für Exponate, Beilagen und Benutzer müssen dann leer sein. Schreibrechte zeigt erst die Abnahme.
    `migrate-email-auth.php --status` prüft zusätzlich die Details der
    E-Mail-Authentifizierung.
-4. Umgeschaltet wird durch Umbenennen, `index.html` zuletzt. Das dauert
+5. Umgeschaltet wird durch Umbenennen, `index.html` zuletzt. Das dauert
    Sekundenbruchteile, ist aber keine einzelne atomare Operation. Entfernte
    Dateien früherer Releases verschwinden dabei. Nur Assets der letzten sieben
    Tage bleiben für offene Browserfenster erhalten.
-5. Konfiguration und Schema werden erneut geprüft, danach Startseite,
+6. Konfiguration und Schema werden erneut geprüft, danach Startseite,
    Einstiegsskript und Katalog-API über HTTPS. Die Katalog-API muss vollständig
    gültiges JSON liefern, `.deploy/`, `config/`, `database/` und `uploads/`
-   müssen mit 403 antworten. Bei einem Fehler kommt die Vorversion automatisch
-   zurück. Bei `-Rollback` ist eine fehlende Sperre nur eine Warnung, weil
+   müssen mit 403 antworten. Bei einem Fehler stellt das Skript eine vorhandene
+   Vorversion wieder her. Bei `-Rollback` ist eine fehlende Sperre nur eine Warnung, weil
    ältere Releases sie noch nicht mitbringen.
+7. Nur bei der Erstinstallation legt `create-admin.php --nur-neu` das
+   [Admin-Konto](#5--erstes-admin-konto-anlegen) an. Die temporäre Datei mit
+   dem Passwort wird anschließend entfernt. Bei einem Abbruch bleiben
+   Datenbank und Serverkonfiguration erhalten.
 
 Anmeldung und Beilagen-Upload prüft das Skript nicht, weil es dafür Zugangsdaten
 bräuchte und Testdaten im Archiv anlegen würde. Das bleibt Teil der
@@ -313,6 +355,9 @@ das nächste Deployment ihre Release-ID. `-Unlock` führt ein halbes Umschalten
 immer zur Vorversion, auch einen unterbrochenen Rollback. Ein vollständig
 aktiviertes Release bleibt aktiv. Nur verwenden, wenn sicher kein Deployment mehr
 läuft.
+
+Wie eine Testinstallation für eine frische Erstinstallation geleert wird, steht in
+[`initialisierung-und-deployment.md`](initialisierung-und-deployment.md#testinstallation-auf-null-zurücksetzen).
 
 Den gesamten Ablauf prüft `pwsh -File src/scripts/test-deployment.ps1` gegen einen
 nachgebauten Webspace, siehe [`docker.md`](docker.md#tests).
@@ -405,7 +450,11 @@ den Dienst.
 | `https://<domain>/archiv/` | Anmeldemaske erscheint |
 | Anmeldung mit dem Admin-Konto | gelingt |
 | `https://<domain>/archiv/api/v1/kataloge/index.php?_path=zuordnungen` | JSON mit 8 Gruppen |
-| Menü → Kataloge | 24 pflegbare Listen |
+| Menü → Kataloge | 24 pflegbare Listen. Beim Anlegen erzeugt der Server den Code automatisch |
+| Als Admin unter Grunddaten mit **+** einen Raum und eine Ablage anlegen | Übergeordneter Eintrag ist vorgewählt, neuer Wert wird übernommen. Katalogeinträge werden sofort gespeichert |
+| In Staging eine zweite Epoche über **+** ergänzen und denselben Namen erneut eingeben | Erste Auswahl bleibt erhalten, **Vorhandenen übernehmen** wird angeboten |
+| Als Admin eine Art in den Detaildaten und einen Schätzer bei Bewertungen ergänzen | Die Einträge sind ausgewählt und nach dem Speichern beim erneuten Öffnen vorhanden |
+| Dieselben Formulare ohne Adminrechte öffnen | Bestehende Werte sind auswählbar, das **+** zur Katalogpflege fehlt |
 | Ein Exponat anlegen | erhält `EXP-JJJJ-0001` |
 | Eine Beilage hochladen | erscheint und lässt sich herunterladen |
 | Beilagen-URL, `config/db.profile.php`, `database/v2/01_ddl.sql` direkt aufrufen | **403 Forbidden** — die Sperre greift |

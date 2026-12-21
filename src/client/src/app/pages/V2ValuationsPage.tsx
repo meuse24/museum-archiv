@@ -5,7 +5,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -21,12 +20,15 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { createValuation, listValuations } from '../api/reports';
+import { useAuth } from '../auth/AuthContext';
+import { CatalogField } from './CatalogField';
 import { listWizardCatalog } from '../api/wizard';
 import { useToast } from '../hooks/useToast';
 import { formatEuro } from './reportUtils';
 import { CATALOG_STALE_TIME } from '../api/catalogs';
 
 export function V2ValuationsPage() {
+  const { user } = useAuth();
   const id = Number(useParams().id);
   const validId = Number.isInteger(id) && id > 0;
   const queryClient = useQueryClient();
@@ -97,15 +99,8 @@ export function V2ValuationsPage() {
             error={!yearValid}
             helperText={yearValid ? ' ' : '1900 bis 2200'}
           />
-          <TextField
-            size="small" select label="Schätzer" value={estimator} sx={{ minWidth: 200 }}
-            onChange={(event) => setEstimator(event.target.value)} helperText=" "
-          >
-            <MenuItem value="">– nicht angegeben –</MenuItem>
-            {(estimators.data ?? []).map((item) => (
-              <MenuItem key={item.id} value={String(item.id)}>{item.bezeichnung}</MenuItem>
-            ))}
-          </TextField>
+          <CatalogField label="Schätzer" resource="schaetzer" scope="v2-catalog" isAdmin={user?.role === 'admin'}
+            items={estimators.data} value={estimator} onChange={setEstimator} />
         </Stack>
         <TextField size="small" label="Anmerkung" value={note} onChange={(event) => setNote(event.target.value)} />
         <Stack direction="row" justifyContent="flex-end">

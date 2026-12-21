@@ -140,7 +140,7 @@ export const helpSections: HelpSection[] = [
           </li>
           <li>
             <strong>Grunddaten.</strong> Epoche, Standort, Herkunft, Zustand, Wert, die beiden Textfelder und
-            zuletzt die Bezeichnung.
+            zuletzt die Bezeichnung. Fehlt eine Ablage, wählen Sie zuerst Standort und Raum. Admins können dann über <strong>+</strong> eine Ablage ergänzen (Abschnitt 12).
           </li>
         </ol>
         <Typography variant="subtitle2" sx={{ mt: 2 }}>Objektnummer</Typography>
@@ -259,7 +259,7 @@ export const helpSections: HelpSection[] = [
       <ul>
         <li>Aufruf über <code>Bewertungen</code> in der Detailansicht.</li>
         <li>Eine Bewertung wird <strong>nie überschrieben</strong>. Jede neue Schätzung kommt als weitere Zeile dazu — so bleibt die Wertentwicklung über die Jahre sichtbar.</li>
-        <li>Je Bewertung: Betrag in Euro, Bewertungsjahr, optional Schätzer und Anmerkung.</li>
+        <li>Je Bewertung: Betrag in Euro, Bewertungsjahr, optional Schätzer und Anmerkung. Admins können fehlende Schätzer direkt mit <strong>+</strong> ergänzen.</li>
         <li>Genau eine Zeile ist als <em>aktuell</em> gekennzeichnet: die mit dem jüngsten Bewertungsjahr, bei Gleichstand die zuletzt erfasste.</li>
         <li>Nur diese aktuelle Bewertung zählt im Versicherungsreport.</li>
         <li>Eine erste Bewertung lässt sich auch schon bei der Erfassung in Schritt 3 eintragen.</li>
@@ -297,12 +297,14 @@ export const helpSections: HelpSection[] = [
     body: (
       <>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Alle Auswahllisten pflegt das Museum selbst — das ist der Grundgedanke des Datenmodells.
+          Fehlt ein Auswahlwert? Prüfen Sie zuerst die Schreibweise und die übergeordnete Auswahl. Eine Ablage erscheint nur im zugehörigen Raum.
         </Typography>
         <ul>
+          <li>Als Admin können Sie beim Erfassen und Bearbeiten über <strong>+</strong> neben dem Feld einen Wert ergänzen. Geben Sie die Bezeichnung ein und wählen Sie <strong>Anlegen und übernehmen</strong>. Bei Mehrfachauswahl bleiben bisherige Werte ausgewählt.</li>
+          <li>Gibt es den Wert bereits, wählen Sie <strong>Vorhandenen übernehmen</strong>. Einen stillgelegten Wert können Sie unter <strong>Kataloge</strong> reaktivieren.</li>
+          <li>Der neue Eintrag ist sofort für alle verfügbar und bleibt auch beim Abbrechen des Formulars erhalten. Speichern Sie das Exponat oder die Bewertung separat.</li>
+          <li>Für Zuordnungen, Verwendungsgruppen, Dienstgrade, Zustand und Verfügbarkeit nutzen Admins die Katalogverwaltung. Ohne Adminrechte bitten Sie einen Admin um Ergänzung.</li>
           <li>Menüpunkt <code>Kataloge</code> (nur Admins): anlegen, umbenennen, sortieren, stilllegen, reaktivieren, zusammenführen.</li>
-          <li><strong>Fehlt beim Erfassen ein Wert, legen Sie ihn in der Liste an</strong> — nicht in ein Freitextfeld tippen. Nur was in der Liste steht, findet man später wieder und kann es auszählen.</li>
-          <li>Der Wizard verlinkt dafür direkt in die Katalogverwaltung.</li>
           <li><strong>Stilllegen statt löschen:</strong> Ein stillgelegter Wert verschwindet aus den Auswahlfeldern, bereits erfasste Exponate behalten ihn.</li>
           <li><strong>Zusammenführen</strong> räumt Dubletten auf: Alle Verweise wandern auf den Zielwert, der Ausgangswert wird stillgelegt. Für den Fall, dass zwei Erfasser denselben Wert unabhängig angelegt haben.</li>
           <li>Standort → Raum → Ablage hängen zusammen: Ein neuer Raum wird immer unter einem Standort angelegt.</li>

@@ -1,12 +1,14 @@
 // Formularwert beim Laden erhalten, MUI nur vorhandene Optionen übergeben.
 export function catalogSelection(
-  value: string,
+  value: string | number,
   items: readonly { id: number }[] | undefined,
   disabled = false,
 ) {
-  const missing = value !== '' && !items?.some((item) => String(item.id) === value);
+  // MUI liefert bei numerischen MenuItem-Werten Zahlen, geladene Formulare enthalten Text.
+  const selected = String(value);
+  const missing = selected !== '' && !items?.some((item) => String(item.id) === selected);
   return {
-    value: missing ? '' : value,
+    value: missing ? '' : selected,
     disabled: disabled || !items,
     error: missing && !!items,
     helperText: missing && items ? 'Auswahl nicht mehr verfügbar. Bitte neu auswählen.' : undefined,

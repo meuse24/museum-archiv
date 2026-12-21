@@ -211,7 +211,15 @@ liefern 404 und werden nie als Tabellenname übernommen;
 
 - `GET /api/v1/kataloge/{name}/verwaltung` — auch stillgelegte Werte samt
   `active`, bei hierarchischen Katalogen zusätzlich `parent_id`
-- `POST /api/v1/kataloge/{name}` — `{ code, bezeichnung, sortierung?, parent_id? }`
+- `POST /api/v1/kataloge/{name}` — `{ bezeichnung, sortierung?, parent_id?, nur_neu?, hat_unterart? }`.
+  Der Server erzeugt den dauerhaften `code` aus der Bezeichnung und gegebenenfalls
+  dem übergeordneten Eintrag, etwa `st_frastanz__buero` für „Büro“ in Frastanz.
+  Bereits vergebene Codes erhalten einen Zusatz wie `_2` oder `_3`. Der Code
+  bleibt auf 60 Zeichen begrenzt. Ältere Clients dürfen `code` weiterhin vorgeben.
+  Die Schnellanlage setzt `nur_neu: true`. Bei einer vorhandenen Bezeichnung
+  unter demselben übergeordneten Eintrag folgt HTTP 409 mit `catalog_duplicate`.
+  Das gilt auch für stillgelegte Werte. Nur bei `ausruestungsarten` ist
+  `hat_unterart` zulässig. Der Wert `true` macht die Taschenart erforderlich.
 - `PATCH /api/v1/kataloge/{name}/{id}` — `bezeichnung`, `sortierung` und/oder
   `active`; der `code` bleibt unveränderlich
 - `DELETE /api/v1/kataloge/{name}/{id}` — `204`, setzt nur `aktiv = 0`;

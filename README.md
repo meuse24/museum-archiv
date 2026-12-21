@@ -44,10 +44,14 @@ Dateien.
 Versicherungsreport. Prüflisten dokumentieren wiederkehrende Kontrollen.
 Druckansichten und Export stehen für einzelne Objekte und Listen bereit.
 
-**Kataloge.** Sämtliche Auswahllisten pflegt das Museum selbst. Es gibt
-bewusst kein Freitextventil und kein „Sonstiges": fehlt ein Wert, wird er in
-der Katalogverwaltung angelegt. Werte lassen sich stilllegen und
-zusammenführen, wobei bestehende Referenzen transaktional umgehängt werden.
+**Kataloge.** Administratoren können über **+** direkt im Erfassungsformular
+fehlende Werte anlegen, etwa eine Epoche, eine Inventarart oder einen Schätzer.
+Der Eintrag wird sofort im Katalog gespeichert und ausgewählt. Bei Mehrfachauswahl
+bleiben die bisherigen Werte markiert. Das Exponat oder die Bewertung wird
+separat gespeichert. Für Zustand und Verfügbarkeit sowie zum Stilllegen,
+Reaktivieren und Zusammenführen dient die Katalogverwaltung.
+Die [Anleitung zur Katalogpflege](src/docs/features/kataloge.md) zeigt alle
+19 Kataloge mit **+**, die Abhängigkeiten und die Vergabe stabiler Codes.
 
 **Besucheransicht.** Über einen Exponat-Code erreichbare öffentliche Seite
 ohne Anmeldung, gedacht für QR-Codes an der Vitrine.
@@ -455,8 +459,23 @@ bleiben ausschließlich per SSH zugänglich. Details stehen in
 
 ## Build und Deployment
 
-> Kurzanleitung für Erstinstallation und Aktualisierung:
-> [`src/docs/development/initialisierung-und-deployment.md`](src/docs/development/initialisierung-und-deployment.md).
+### World4You über SSH
+
+Im Projektordner den passenden Befehl für das Ziel aus `.env.deployment` wählen.
+Das [Deployment-Skript](src/scripts/deploy-world4you.ps1) baut das Paket automatisch.
+
+| Aufgabe | PowerShell 7 |
+|---|---|
+| Erstinstallation lokal planen | `pwsh -File src/scripts/deploy-world4you.ps1 -InitialInstall -PlanOnly` |
+| [Leeres Ziel einrichten](src/docs/development/initialisierung-und-deployment.md#einmalig-erste-installation) | `pwsh -File src/scripts/deploy-world4you.ps1 -InitialInstall` |
+| Update auf dem Server prüfen | `pwsh -File src/scripts/deploy-world4you.ps1 -CheckOnly` |
+| [Bestehende Installation aktualisieren](src/docs/development/initialisierung-und-deployment.md#jede-aktualisierung) | `pwsh -File src/scripts/deploy-world4you.ps1` |
+
+Die [Kurz-Checkliste](src/docs/development/initialisierung-und-deployment.md#kurz-checkliste)
+fasst die Vorbereitungen zusammen. Die [Live-Abnahme](src/docs/development/initialisierung-und-deployment.md#stand-der-live-abnahme)
+dokumentiert die Tests auf World4You-Staging.
+
+### Paket separat mit Docker bauen
 
 ```bash
 docker compose run --rm frontend npm run build
@@ -498,6 +517,7 @@ pwsh -File src/scripts/run-world4you-maintenance.ps1 -PlanOnly
 | `.env` | Docker Compose und lokale Datenbank |
 | `.env.deployment` | SSH-Ziel, Schlüsselpfad, Anwendungsverzeichnis, Backup-Pfad und optionale FTPS-Daten |
 | `src/config/system.profile.php` | Lokaler Betriebsmodus und Freigaben für Initialisierung und Demo |
+| `src/config/admin.remote.php` | Admin-Konto, das jede Erstinstallation auf dem Server anlegt (Klartextpasswort) |
 | `src/config/db.remote.php` | Datenbank beim Provider |
 | `src/config/webdav.remote.php` | WebDAV-Zugang |
 | `src/config/mail.remote.php` | SMTP über World4You |

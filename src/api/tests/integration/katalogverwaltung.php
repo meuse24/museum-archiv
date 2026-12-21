@@ -30,12 +30,58 @@ try {
 
 $pdo->beginTransaction();
 try {
+    $frastanz = (int) $pdo->query("SELECT id FROM katalog_standort WHERE code = 'st_frastanz'")->fetchColumn();
+    $daten = ['bezeichnung' => 'Ausstellungsraum', 'parent_id' => $frastanz];
+    $ausstellung = $verwaltung->anlegen('admin', 'raeume', $daten);
+    assertKatalogverwaltung($ausstellung['code'] === 'st_frastanz__ausstellungsraum', 'Standort fehlt im Raumcode');
+    $verwaltung->anlegen('admin', 'raeume', ['parent_id' => $frastanz, 'bezeichnung' => 'Depot', 'nur_neu' => true]);
+    $tasche = $verwaltung->anlegen('admin', 'ausruestungsarten', [
+        'bezeichnung' => 'Spezialtaschen', 'hat_unterart' => true, 'nur_neu' => true,
+    ]);
+    $arten = array_column($lesen->flach('ausruestungsarten'), 'hat_unterart', 'id');
+    assertKatalogverwaltung($tasche['hat_unterart'] === 1 && (int) $arten[$tasche['id']] === 1, 'Taschenart fehlt');
+    $regal = $verwaltung->anlegen('admin', 'ablagen', [
+        'bezeichnung' => 'Büro / Große KÄSTEN – Öl', 'parent_id' => (int) $ausstellung['id'],
+    ]);
+    assertKatalogverwaltung($regal['code'] === 'st_frastanz__ausstellungsraum__buero_grosse_kaesten_oel', 'Umschrift oder Hierarchie falsch');
+    $neu = $verwaltung->aktualisieren('admin', 'raeume', (int) $ausstellung['id'], ['bezeichnung' => 'Saal']);
+    assertKatalogverwaltung($neu['code'] === $ausstellung['code'], 'Umbenennen hat den Code verändert');
+    $verwaltung->stilllegen('admin', 'raeume', (int) $ausstellung['id']);
+    try {
+        $verwaltung->anlegen('admin', 'raeume', ['parent_id' => $frastanz, 'bezeichnung' => 'saal', 'nur_neu' => true]);
+        throw new RuntimeException('Stillgelegtes Duplikat über die Schnellanlage angelegt');
+    } catch (KatalogDuplikatException) {
+    }
+    foreach ([2, 3] as $nr) {
+        $weiterer = $verwaltung->anlegen('admin', 'raeume', $daten);
+        assertKatalogverwaltung($weiterer['code'] === $ausstellung['code'] . '_' . $nr, 'Nummerierung falsch');
+    }
+    $lang = ['bezeichnung' => str_repeat('Ä', 150)];
+    $lang1 = $verwaltung->anlegen('admin', 'standorte', $lang);
+    $lang2 = $verwaltung->anlegen('admin', 'standorte', $lang);
+    assertKatalogverwaltung(strlen($lang1['code']) === 60 && strlen($lang2['code']) === 60
+        && str_ends_with($lang2['code'], '_2'), 'Code zu lang oder Zusatz abgeschnitten');
+    $kind = $verwaltung->anlegen('admin', 'raeume', ['bezeichnung' => 'Archiv', 'parent_id' => (int) $lang1['id']]);
+    assertKatalogverwaltung(str_ends_with($kind['code'], '__archiv'), 'Langer Standort verdrängt Raumnamen');
+
+    $typ = (int) $pdo->query("SELECT id FROM katalog_detailtyp WHERE code = 'dt_uniform'")->fetchColumn();
+    foreach (['zuordnungen', 'epochen', 'verfuegbarkeiten', 'herkunftsarten', 'zustaende', 'zustandsanmerkungen',
+        'schaetzer', 'verwendungsgruppen', 'dienstgrade', 'abzeichenarten', 'abzeichenmaterialien', 'uniformarten',
+        'abzeichentraeger', 'ausruestungsarten', 'taschenarten', 'waffenarten', 'inventararten', 'sachzuordnungen',
+        'dienststellen', 'darstellungen', 'datentraegerarten'] as $name) {
+        $eingabe = ['bezeichnung' => 'Ä & ß'];
+        if ($name === 'uniformarten') { $eingabe['parent_id'] = $typ; }
+        $eintrag = $verwaltung->anlegen('admin', $name, $eingabe);
+        assertKatalogverwaltung(str_ends_with($eintrag['code'], 'ae_ss'), "Code für $name falsch");
+    }
+
     $standort = $verwaltung->anlegen('admin', 'standorte', [
         'code' => 'test_st_' . $suffix,
         'bezeichnung' => 'Teststandort',
         'sortierung' => 321,
     ]);
     assertKatalogverwaltung($standort['bezeichnung'] === 'Teststandort', 'Location creation failed');
+    assertKatalogverwaltung($standort['code'] === 'test_st_' . $suffix, 'Vorgegebener API-Code geändert');
 
     $raum = $verwaltung->anlegen('admin', 'raeume', [
         'code' => 'test_ra_' . $suffix,

@@ -45,6 +45,7 @@ export const CatalogItemSchema = z.object({
   bezeichnung: z.string(),
   sortierung: z.number(),
   active: Boolish,
+  hat_unterart: Boolish.optional(),
   parent_id: z.number().nullable().optional(),
 }).passthrough();
 
@@ -58,7 +59,13 @@ export function listCatalogAdmin(resource: string) {
   });
 }
 
-export function createCatalogItem(resource: string, payload: { code: string; bezeichnung: string; sortierung: number; parent_id?: number | null }) {
+export function createCatalogItem(resource: string, payload: {
+  bezeichnung: string;
+  sortierung: number;
+  parent_id?: number | null;
+  hat_unterart?: boolean;
+  nur_neu?: boolean;
+}) {
   return apiFetch<CatalogItem>(`/kataloge/${resource}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

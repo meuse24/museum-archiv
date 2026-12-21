@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(), create: vi.fn(), catalog: vi.fn(), error: vi.fn(), success: vi.fn(),
 }));
 
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { role: 'admin' } }) }));
 vi.mock('../hooks/useToast', () => ({ useToast: () => ({ error: mocks.error, success: mocks.success, info: vi.fn() }) }));
 vi.mock('../api/reports', () => ({ listValuations: mocks.list, createValuation: mocks.create }));
 vi.mock('../api/wizard', () => ({ listWizardCatalog: mocks.catalog }));

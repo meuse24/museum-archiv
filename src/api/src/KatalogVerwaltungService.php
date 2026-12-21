@@ -12,6 +12,10 @@ final class KatalogValidierungException extends InvalidArgumentException
 {
 }
 
+final class KatalogDuplikatException extends RuntimeException
+{
+}
+
 final class KatalogVerwaltungService extends MuseumRepository
 {
     /** @var array<string, array{table: string, parent: string|null, parent_table: string|null}> */
@@ -56,18 +60,28 @@ final class KatalogVerwaltungService extends MuseumRepository
         return $stmt->fetchAll();
     }
 
-    /** @param array{code: string, bezeichnung: string, sortierung?: int, parent_id?: int|null} $daten */
+    /** @param array{code?: string, bezeichnung: string, sortierung?: int, parent_id?: int|null, hat_unterart?: bool, nur_neu?: bool} $daten */
     public function anlegen(string $rolle, string $ressource, array $daten): array
     {
         $this->adminPruefen($rolle);
         $definition = $this->definition($ressource);
-        $code = $this->codePruefen($daten['code'] ?? '');
+        // Ältere API-Clients können weiterhin einen festen Code vorgeben.
+        $code = isset($daten['code']) ? $this->codePruefen($daten['code']) : null;
         $bezeichnung = $this->bezeichnungPruefen($daten['bezeichnung'] ?? '');
         $sortierung = $this->sortierungPruefen($daten['sortierung'] ?? 100);
 
         $spalten = ['code', 'bezeichnung', 'sortierung'];
         $werte = [':code', ':bezeichnung', ':sortierung'];
         $parameter = compact('code', 'bezeichnung', 'sortierung');
+        $nurNeu = ($daten['nur_neu'] ?? false) === true;
+        if (array_key_exists('hat_unterart', $daten)) {
+            if ($ressource !== 'ausruestungsarten' || !is_bool($daten['hat_unterart'])) {
+                throw new KatalogValidierungException('hat_unterart ist ungueltig');
+            }
+            $spalten[] = 'hat_unterart';
+            $werte[] = ':hat_unterart';
+            $parameter['hat_unterart'] = (int) $daten['hat_unterart'];
+        }
 
         if ($definition['parent'] !== null) {
             $parentId = $daten['parent_id'] ?? null;
@@ -82,24 +96,58 @@ final class KatalogVerwaltungService extends MuseumRepository
             $parameter['parent_id'] = $parentId;
         }
 
-        return $this->transaction(function (PDO $pdo) use ($definition, $spalten, $werte, $parameter): array {
+        return $this->transaction(function (PDO $pdo) use ($ressource, $definition, $spalten, $werte, $parameter, $nurNeu): array {
+            $parentCode = null;
             if ($definition['parent_table'] !== null && ($parameter['parent_id'] ?? null) !== null) {
                 $parent = $pdo->prepare(
-                    'SELECT id FROM ' . $definition['parent_table']
+                    'SELECT code FROM ' . $definition['parent_table']
                     . ' WHERE id = :parent_id AND aktiv = 1 AND deleted_at IS NULL FOR UPDATE'
                 );
                 $parent->execute(['parent_id' => $parameter['parent_id']]);
-                if ($parent->fetchColumn() === false) {
+                $parentCode = $parent->fetchColumn();
+                if ($parentCode === false) {
                     throw new KatalogValidierungException('parent_id ist nicht aktiv oder existiert nicht');
                 }
             }
 
+            // Bei der Schnellanlage auch stillgelegte Einträge derselben Ebene beachten.
+            if ($nurNeu) {
+                $sql = 'SELECT id FROM ' . $definition['table'] . ' WHERE deleted_at IS NULL AND bezeichnung = ?';
+                $args = [$parameter['bezeichnung']];
+                if ($definition['parent'] !== null) {
+                    $sql .= ' AND ' . $definition['parent'] . ' <=> ?';
+                    $args[] = $parameter['parent_id'];
+                }
+                $probe = $pdo->prepare($sql . ' LIMIT 1 FOR UPDATE');
+                $probe->execute($args);
+                if ($probe->fetchColumn() !== false) { throw new KatalogDuplikatException(); }
+            }
             $stmt = $pdo->prepare(
                 'INSERT INTO ' . $definition['table'] . ' (' . implode(', ', $spalten) . ') '
                 . 'VALUES (' . implode(', ', $werte) . ')'
             );
-            $stmt->execute($parameter);
-            return $this->finden($definition['table'], (int) $pdo->lastInsertId());
+            if ($parameter['code'] !== null) {
+                $stmt->execute($parameter);
+            } else {
+                $basis = $this->codeBasis($ressource, $parameter['bezeichnung'], $parentCode);
+                // Der eindeutige Index entscheidet auch bei gleichzeitigen Anfragen.
+                // Stillgelegte und gelöschte Werte behalten ihren Code.
+                for ($nr = 1; ; $nr++) {
+                    $suffix = $nr === 1 ? '' : '_' . $nr;
+                    $parameter['code'] = rtrim(substr($basis, 0, 60 - strlen($suffix)), '_') . $suffix;
+                    try {
+                        $stmt->execute($parameter);
+                        break;
+                    } catch (PDOException $e) {
+                        if (($e->errorInfo[1] ?? null) !== 1062) { throw $e; }
+                    }
+                }
+            }
+            $eintrag = $this->finden($definition['table'], (int) $pdo->lastInsertId());
+            if ($ressource === 'ausruestungsarten') {
+                $eintrag['hat_unterart'] = $parameter['hat_unterart'] ?? 0;
+            }
+            return $eintrag;
         });
     }
 
@@ -186,6 +234,30 @@ final class KatalogVerwaltungService extends MuseumRepository
         if ($rolle !== 'admin') {
             throw new KatalogBerechtigungException('Katalogpflege erfordert die Rolle admin');
         }
+    }
+
+    private function codeBasis(string $ressource, string $bezeichnung, ?string $parentCode): string
+    {
+        $text = strtr(mb_strtolower($bezeichnung, 'UTF-8'), [
+            'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss',
+        ]);
+        $name = trim((string) preg_replace('/[^a-z0-9]+/', '_', $text), '_');
+        if ($name === '') { $name = 'eintrag'; }
+        if ($parentCode !== null) {
+            // Auch bei einem langen Standort- oder Raumnamen Platz für das Kind lassen.
+            $prefix = rtrim(substr($parentCode, 0, 58 - min(20, strlen($name))), '_') . '__';
+        } else {
+            $prefix = match ($ressource) {
+                'standorte' => 'st_', 'epochen' => 'ep_', 'verfuegbarkeiten' => 'vf_',
+                'herkunftsarten' => 'hk_', 'zustaende' => 'zu_', 'zustandsanmerkungen' => 'za_',
+                'schaetzer' => 'sch_', 'verwendungsgruppen' => 'vg_', 'dienstgrade' => 'dg_',
+                'abzeichenarten' => 'ab_', 'abzeichenmaterialien' => 'am_', 'abzeichentraeger' => 'tr_',
+                'ausruestungsarten' => 'ar_', 'taschenarten' => 'ta_', 'waffenarten' => 'wa_',
+                'inventararten' => 'iv_', 'sachzuordnungen' => 'sz_', 'dienststellen' => 'ds_',
+                'darstellungen' => 'da_', 'datentraegerarten' => 'dtr_', 'zuordnungen' => '',
+            };
+        }
+        return strlen($prefix . $name) < 2 ? 'eintrag_' . $name : $prefix . $name;
     }
 
     private function codePruefen(mixed $code): string

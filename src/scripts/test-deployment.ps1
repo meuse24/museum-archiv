@@ -101,7 +101,7 @@ try {
     } while ($true)
 
     Set-Content -LiteralPath "$work/.env.deployment" -Value @(
-        'DEPLOY_HOST=localhost', "DEPLOY_PORT=$sshPort", 'DEPLOY_USER=deploy', "DEPLOY_SSH_KEY=$work/key",
+        'DEPLOY_HOST=127.0.0.1', "DEPLOY_PORT=$sshPort", 'DEPLOY_USER=deploy', "DEPLOY_SSH_KEY=$work/key",
         "DEPLOY_REMOTE_ROOT=$web", 'DEPLOY_BACKUP_ROOT=/srv/backup', 'DEPLOY_PHP=/usr/local/bin/php',
         "DEPLOY_URL=https://localhost:$httpsPort/archiv", 'DEPLOY_ENVIRONMENT=production')
 
@@ -125,7 +125,14 @@ try {
     Assert-Deployment 'Erstinstallation ohne Datenbankzugang abgelehnt' $false 'db.remote.php fehlt' @('-SkipBuild', '-InitialInstall')
     $database = "<?php return ['host' => 'mariadb', 'port' => '3306', 'name' => 'museum_test', 'user' => '$(Get-EnvValue 'MUSEUM_DB_USER')', 'pass' => '$(Get-EnvValue 'MUSEUM_DB_PASSWORD')'];"
     $database | & docker exec -i -u deploy $container sh -c "cat > $web/config/db.remote.php"
-    Assert-Deployment 'Erstinstallation' $true 'erfolgreich abgeschlossen' @('-SkipBuild', '-InitialInstall')
+    # Nur die reservierte Testdatenbank leeren. Die Rechte des Testbenutzers bleiben erhalten.
+    $null = Invoke-Tool 'docker' @('compose', 'exec', '-T', 'mariadb', 'sh', '-c',
+        'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE museum_test; CREATE DATABASE museum_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"')
+    $null = Invoke-Server 'mkdir -p uploads/beilagen && touch uploads/beilagen/probe'
+    Assert-Deployment 'Belegte Ablage vor Datenbankaufbau abgelehnt' $false 'liegen bereits Dateien' @('-SkipBuild', '-InitialInstall')
+    $null = Invoke-Server 'rm uploads/beilagen/probe'
+    Assert-Deployment 'Aufbau aus leerer Datenbank vor HTTPS-Fehler' $false 'Datenbank mit Grundkatalogen aufgebaut' @('-SkipBuild', '-InitialInstall') 'zertifikat.ps1'
+    Assert-Deployment 'Erstinstallation nach Abbruch' $true 'Vorhandene Datenbank geprueft' @('-SkipBuild', '-InitialInstall')
     $login = Invoke-Server 'curl -sk -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d "{\"username\":\"deploytest\",\"password\":\"deploy-test-1\"}" "https://localhost/archiv/api/v1/auth/index.php?_path=login"; find .deploy -name zugang'
     Assert-That 'Admin-Konto ist angelegt, seine Datei ist geloescht' ($login -eq '200') $login
     Assert-Deployment 'Rollback nach Erstinstallation abgelehnt' $false 'Keine Vorversion' @('-Rollback', (Get-ActiveRelease))

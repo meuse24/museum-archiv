@@ -15,6 +15,8 @@ describe('Hintergrundwissen zur Organisation der Daten', () => {
 
     expect(screen.getByRole('link', { name: 'Hintergrundwissen zur Organisation der Daten' }))
       .toHaveAttribute('href', '/hilfe/datenorganisation');
+    expect(screen.getByText('Vorhandenen übernehmen')).toBeInTheDocument();
+    expect(screen.getByText(/beim Abbrechen des Formulars/)).toBeInTheDocument();
     expect(screen.queryByText('Die Dienstmütze in einem vollständigen Ablauf')).not.toBeInTheDocument();
   });
 
@@ -31,8 +33,8 @@ describe('Hintergrundwissen zur Organisation der Daten', () => {
     expect(screen.getByText('Mütze', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Grunddaten und Detaildaten/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Das Katalogsystem/ })).toBeInTheDocument();
-    expect(screen.getByText(/kb_bergmuetze/)).toBeInTheDocument();
-    expect(screen.getByText(/Katalogänderungen werden von der Anwendung unmittelbar neu geladen/)).toBeInTheDocument();
+    expect(screen.getByText(/beim Anlegen automatisch/)).toBeInTheDocument();
+    expect(screen.getByText('Anlegen und übernehmen')).toBeInTheDocument();
     expect(screen.getByText(/Vor dem Zusammenführen fachlich prüfen/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Mehrfachauswahl/ })).toBeInTheDocument();
     expect(screen.getAllByText(/Vorschlag übernehmen/).length).toBeGreaterThan(0);
